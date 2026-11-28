@@ -110,14 +110,18 @@ function toCategoryCode(label) {
     Brasil: 'abertos',
     'Canais abertos': 'abertos',
     Esportes: 'esportes',
-    Futebol: 'esportes',
+    // Futebol, Filmes, Séries e Música ganharam código próprio: antes caíam em
+    // esportes/entretenimento/variedades, e o usuário que pedia "Futebol"
+    // recebia uma lista de 150 canais de esporte genérico.
+    Futebol: 'futebol',
     'Notícias': 'noticias',
-    Filmes: 'entretenimento',
-    'Séries': 'entretenimento',
+    Filmes: 'filmes',
+    'Séries': 'series',
     Infantil: 'infantis',
     'Documentários': 'documentarios',
-    Música: 'variedades',
+    'Música': 'musica',
     Variedades: 'variedades',
+    entretenimento: 'entretenimento',
   }
   return map[label] || 'variedades'
 }
@@ -174,10 +178,14 @@ export function accessFor(user) {
 export const LIVE_CATEGORIES = [
   { code: 'abertos', label: 'Canais abertos' },
   { code: 'esportes', label: 'Esportes' },
+  { code: 'futebol', label: 'Futebol' },
   { code: 'noticias', label: 'Notícias' },
+  { code: 'filmes', label: 'Filmes' },
+  { code: 'series', label: 'Séries' },
   { code: 'entretenimento', label: 'Entretenimento' },
   { code: 'documentarios', label: 'Documentários' },
-  { code: 'infantis', label: 'Infantis' },
+  { code: 'musica', label: 'Música' },
+  { code: 'infantis', label: 'Infantil' },
   { code: 'variedades', label: 'Variedades' },
 ]
 
