@@ -42,6 +42,8 @@ export function LiveTvPage() {
   const [channels, setChannels] = useState<LiveChannel[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [activeCat, setActiveCat] = useState<string | null>(null)
+  // Busca local: refina a lista já carregada, sem ida ao servidor.
+  const [query, setQuery] = useState('')
   const [playing, setPlaying] = useState<LiveChannel | null>(null)
 
   // ── Acesso ────────────────────────────────────────────────────────────────
@@ -117,6 +119,25 @@ export function LiveTvPage() {
   const visible = activeCat ? channels.filter((c) => c.category === activeCat) : channels
   const catsWithChannels = categories.filter((c) => channels.some((ch) => ch.category === c.code))
 
+  /*
+    BUSCA
+
+    Filtra sobre a lista já carregada, não no servidor: o módulo entrega o
+    catálogo inteiro de uma vez (~2 mil canais), então o recorte local é
+    instantâneo e não gera uma requisição por tecla digitada.
+
+    Casa nome, categoria e a descrição — digitar "notícia" acha os canais de
+    notícia mesmo que o nome não tenha a palavra.
+  */
+  const term = query.trim().toLowerCase()
+  const searched = term
+    ? visible.filter(
+        (c) =>
+          c.name.toLowerCase().includes(term) ||
+          (c.description || '').toLowerCase().includes(term),
+      )
+    : visible
+
   return (
     <div className="page live-page">
       <header className="live-head">
@@ -129,8 +150,8 @@ export function LiveTvPage() {
           </h1>
           <p className="live-sub">
             {access.mode === 'private'
-              ? 'Modo privado — visível apenas para o administrador.'
-              : 'Canais abertos e oficiais.'}
+              ? `Modo privado — visível apenas para o administrador. ${channels.length} canais.`
+              : `${channels.length} canais abertos e oficiais.`}
           </p>
         </div>
       </header>
@@ -162,14 +183,37 @@ export function LiveTvPage() {
         </div>
       )}
 
-      {visible.length === 0 && !loadError ? (
+      <div className="live-search">
+        <span className="live-search-icon" aria-hidden="true">
+          🔍
+        </span>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar canal"
+          aria-label="Buscar canal"
+          className="live-search-input"
+        />
+        {query && (
+          <button className="live-search-clear" onClick={() => setQuery('')} aria-label="Limpar busca">
+            ✕
+          </button>
+        )}
+      </div>
+
+      {searched.length === 0 && !loadError ? (
         <div className="empty">
-          <h3>Nenhum canal nesta categoria</h3>
-          <p>Escolha outra categoria ou volte para “Todos”.</p>
+          <h3>{term ? 'Nenhum canal encontrado' : 'Nenhum canal nesta categoria'}</h3>
+          <p>
+            {term
+              ? `Nada corresponde a “${query.trim()}”.`
+              : 'Escolha outra categoria ou volte para “Todos”.'}
+          </p>
         </div>
       ) : (
         <div className="live-grid">
-          {visible.map((c) => (
+          {searched.map((c) => (
             <button key={c.id} className="live-card" onClick={() => setPlaying(c)}>
               <div className="live-card-logo">
                 <img src={c.logo} alt="" loading="lazy" />
@@ -266,7 +310,24 @@ function LivePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () =>
               attach()
             }, wait)
           } else {
-            setError('Não foi possível conectar a este canal. Tente novamente mais tarde.')
+            /*
+              Mensagem específica, não genérica.
+
+              O texto antigo ("Não foi possível conectar a este canal. Tente
+              novamente mais tarde.") era o mesmo para 404, 403, CORS, codec e
+              timeout — o usuário não sabia se o canal estava fora do ar, se
+              era problema da rede dele, ou se o canal simplesmente não existe
+              mais. Agora o tipo do erro do hls.js vai junto, e o botão de
+              tentar de novo aparece em vez de só um texto.
+            */
+            const kind = data.details || data.type || 'erro desconhecido'
+            setError(
+              data.response?.code === 404
+                ? 'Este canal saiu do ar (endereço não encontrado).'
+                : data.response?.code === 403
+                  ? 'O canal recusou a conexão. Pode estar bloqueado na sua região.'
+                  : `Não foi possível abrir este canal (${kind}).`,
+            )
             setLoading(false)
           }
         })

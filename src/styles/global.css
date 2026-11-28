@@ -2657,6 +2657,74 @@ html[data-mf-env='app-ios'] .home-brand {
   margin-bottom: 20px;
 }
 
+/*
+  BUSCA DE CANAIS
+
+  Campo próprio (não reusa o da busca de títulos) porque aqui ele fica entre
+  os chips de categoria e a grade — precisa de margem própria e de largura
+  total em telas pequenas.
+
+  `position: relative` + `padding` dos dois lados deixam espaço para o ícone à
+  esquerda e o "limpar" à direita sem que o texto passe por baixo deles.
+*/
+.live-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.live-search-icon {
+  position: absolute;
+  left: 14px;
+  font-size: 14px;
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+.live-search-input {
+  width: 100%;
+  padding: 12px 40px 12px 38px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.live-search-input:focus {
+  border-color: var(--red);
+}
+
+/* Esconde o "x" nativo do type="search": já temos o nosso botão. */
+.live-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.live-search-clear {
+  position: absolute;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--bg-card);
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.live-search-clear:hover {
+  color: var(--text);
+}
+
 .live-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
