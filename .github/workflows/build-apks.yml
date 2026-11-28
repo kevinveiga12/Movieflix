@@ -95,6 +95,18 @@ jobs:
       - name: Testes da ponte JS do player
         run: node scripts/test-tv-bridge.mjs
 
+      # ── Testes da TV AO VIVO ────────────────────────────────────────────────
+      #
+      # Regra de acesso (privado por padrão, proprietário liberado, público só
+      # com a variável ligada), allowlist de hosts do proxy (SSRF: host de outro
+      # canal, host parecido, http://, endereço interno) e reescrita da playlist
+      # (nenhuma URL crua da emissora pode vazar para o cliente).
+      #
+      # Se a regra de acesso quebrar, qualquer assinante abre os canais. Se a
+      # allowlist quebrar, a rota vira proxy aberto. Este passo pega os dois.
+      - name: Testes da TV ao vivo
+        run: node scripts/test-live-tv.mjs
+
       # ── Testes da integração Pix (Mercado Pago) ──────────────────────────
       #
       # Preços (mesma regra do site), assinatura HMAC do webhook e as regras

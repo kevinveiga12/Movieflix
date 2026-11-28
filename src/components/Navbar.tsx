@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
+import { fetchLiveAccess } from '../lib/liveTv'
 import { SearchIcon, HomeIcon, FilmIcon, TvIcon, HeartIcon, ClockIcon, UserIcon, DownloadIcon } from './Icons'
 
 const LINKS = [
@@ -12,11 +13,56 @@ const LINKS = [
   { to: '/planos', label: 'Planos', icon: UserIcon },
 ]
 
+/**
+ * Aba da TV ao vivo.
+ *
+ * Só entra na lista quando o SERVIDOR diz que este usuário pode ver. A
+ * pergunta é feita uma vez por sessão (e de novo quando a conta muda).
+ *
+ * Isto é interface, não segurança: quem digitar /tv-ao-vivo na barra de
+ * endereço cai na página, que também consulta o servidor e recusa. E as rotas
+ * de canais e de vídeo devolvem 403 sem autorização.
+ */
+function useLiveTvVisible() {
+  const { user } = useAuth()
+  const [visible, setVisible] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    if (!user) {
+      setVisible(false)
+      return
+    }
+    fetchLiveAccess()
+      .then((a) => {
+        if (!cancelled) setVisible(Boolean(a?.allowed))
+      })
+      .catch(() => {
+        if (!cancelled) setVisible(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user?.id])
+
+  return visible
+}
+
 export function Navbar() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { user, profile } = useAuth()
   const [scrolled, setScrolled] = useState(false)
+  const liveVisible = useLiveTvVisible()
+
+  // A aba da TV ao vivo entra depois de Séries, e só para quem tem acesso.
+  const links = liveVisible
+    ? [
+        ...LINKS.slice(0, 3),
+        { to: '/tv-ao-vivo', label: 'TV ao vivo', icon: TvIcon },
+        ...LINKS.slice(3),
+      ]
+    : LINKS
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24)
@@ -39,7 +85,7 @@ export function Navbar() {
         </Link>
 
         <div className="nav-links">
-          {LINKS.map((l) => (
+          {links.map((l) => (
             <Link
               key={l.to}
               to={l.to}
@@ -75,7 +121,7 @@ export function Navbar() {
       </nav>
 
       <nav className="mobile-nav" aria-label="Navegação principal">
-        {LINKS.map((l) => {
+        {links.map((l) => {
           const Icon = l.icon
           return (
             <Link key={l.to} to={l.to} className={pathname === l.to ? 'active' : ''}>

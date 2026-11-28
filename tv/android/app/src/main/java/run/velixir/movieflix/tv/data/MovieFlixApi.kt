@@ -345,6 +345,32 @@ class MovieFlixApi(
     suspend fun adminStats(): AdminStats =
         json.decodeFromString(get("/api/admin/stats", auth = true))
 
+    // ── TV AO VIVO ───────────────────────────────────────────────────────────
+    //
+    // Módulo independente. Nenhuma destas chamadas toca catálogo, player de
+    // filmes, assinatura ou pagamento.
+    //
+    // `access` responde 200 mesmo quando o acesso é negado (com allowed=false):
+    // é informação, não erro. Só 401 (sem sessão) vira exceção — e nesse caso a
+    // aba simplesmente não aparece.
+
+    suspend fun liveAccess(): LiveAccess =
+        json.decodeFromString(get("/api/live-tv/access", auth = true))
+
+    suspend fun liveChannels(): LiveChannelsResponse =
+        json.decodeFromString(get("/api/live-tv/channels", auth = true))
+
+    /**
+     * URL ABSOLUTA do manifesto de um canal.
+     *
+     * O servidor devolve caminhos relativos (`/api/live-tv/stream/...`) porque
+     * no navegador a origem já é a do site. No app não existe origem: o
+     * ExoPlayer precisa de URL completa, senão fica em 0:00 com tela preta —
+     * exatamente o bug que já aconteceu no player de filmes.
+     */
+    fun liveStreamUrl(channelId: String): String =
+        "$baseUrl/api/live-tv/stream?c=${enc(channelId)}"
+
     // ── Reprodução ──────────────────────────────────────────────────────────
 
     /**

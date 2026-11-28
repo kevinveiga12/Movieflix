@@ -1,0 +1,224 @@
+/**
+ * TV AO VIVO — rotas.
+ *
+ *   GET /api/live-tv/access   → o usuário pode ver a aba? (sempre autenticado)
+ *   GET /api/live-tv/channels → lista de canais (autenticado + autorizado)
+ *   GET /api/live-tv/stream   → proxy HLS do canal (autenticado + autorizado)
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * POR QUE O PROXY EXISTE
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 1. CORS. Nem todo CDN de emissora manda `Access-Control-Allow-Origin` para o
+ *    nosso domínio. Servindo pelo nosso host, a origem passa a ser a nossa.
+ *
+ * 2. AUTORIZAÇÃO. Se o cliente recebesse a URL crua, qualquer pessoa com o
+ *    link assistiria — inclusive quem não tem acesso. Aqui a URL real NUNCA
+ *    sai do servidor: o cliente pede `/api/live-tv/stream?c=<id>&u=<uri>` e o
+ *    servidor confere a sessão e o e-mail ANTES de buscar.
+ *
+ * 3. SSRF. `u` só pode apontar para os hosts da allowlist do canal escolhido.
+ *    Sem isso a rota seria um proxy aberto para qualquer endereço interno.
+ *
+ * O proxy NÃO aplica limite de qualidade: TV ao vivo é um recurso separado e
+ * o pedido proíbe mexer no sistema de qualidade dos filmes/séries.
+ */
+import { Router } from 'express'
+import { Readable } from 'node:stream'
+import { resolveUser, bearer } from '../lib/entitlement.js'
+import {
+  accessFor,
+  findChannel,
+  isAllowedLiveHost,
+  publicChannel,
+  LIVE_CHANNELS,
+  LIVE_CATEGORIES,
+} from '../lib/live-tv.js'
+
+export const liveTvRouter = Router()
+
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
+const OPEN_TIMEOUT_MS = 15_000
+
+/**
+ * Middleware: exige sessão válida E autorização para a TV ao vivo.
+ *
+ * A ordem importa. Primeiro a sessão (401 se não houver), depois a
+ * autorização (403 se houver sessão mas o e-mail não tiver acesso). Assim um
+ * visitante anônimo não descobre se o recurso existe.
+ */
+async function requireLiveAccess(req, res, next) {
+  try {
+    const token = bearer(req)
+    if (!token) return res.status(401).json({ error: 'Sessão necessária.' })
+
+    const { user, error, status } = await resolveUser(token)
+    if (!user) return res.status(status ?? 401).json({ error: error ?? 'Sessão inválida.' })
+
+    const access = accessFor(user)
+    if (!access.allowed) {
+      return res.status(403).json({ error: 'TV ao vivo disponível apenas para o administrador.' })
+    }
+
+    req.liveUser = user
+    req.liveAccess = access
+    next()
+  } catch (e) {
+    console.error('[MovieFlix] live-tv access:', e?.message)
+    res.status(500).json({ error: 'Falha ao validar acesso.' })
+  }
+}
+
+/**
+ * GET /api/live-tv/access
+ *
+ * Responde SEMPRE 200 para quem tem sessão — inclusive quando o acesso é
+ * negado. O cliente precisa saber que o recurso existe e está em modo privado
+ * para decidir se mostra a aba; um 403 aqui obrigaria o frontend a tratar erro
+ * para uma resposta que é, na verdade, uma informação normal.
+ *
+ * Para visitante anônimo: 401 (não há o que decidir sem sessão).
+ */
+liveTvRouter.get('/access', async (req, res) => {
+  try {
+    const token = bearer(req)
+    if (!token) return res.status(401).json({ error: 'Sessão necessária.' })
+
+    const { user, error, status } = await resolveUser(token)
+    if (!user) return res.status(status ?? 401).json({ error: error ?? 'Sessão inválida.' })
+
+    const access = accessFor(user)
+    res.set('Cache-Control', 'no-store')
+    res.json({
+      allowed: access.allowed,
+      mode: access.mode,
+      reason: access.reason,
+      // Só o proprietário vê o rótulo; os demais não precisam saber quem é.
+      owner: access.reason === 'owner',
+    })
+  } catch (e) {
+    console.error('[MovieFlix] live-tv/access:', e?.message)
+    res.status(500).json({ error: 'Falha ao validar acesso.' })
+  }
+})
+
+/** GET /api/live-tv/channels — lista autorizada. */
+liveTvRouter.get('/channels', requireLiveAccess, (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  res.json({
+    mode: req.liveAccess.mode,
+    categories: LIVE_CATEGORIES,
+    channels: LIVE_CHANNELS.map(publicChannel),
+  })
+})
+
+/**
+ * GET /api/live-tv/stream?c=<canal>&u=<uri>
+ *
+ * `u` é a URI a buscar. Quando ausente, serve o manifesto mestre do canal.
+ * As URIs filhas do manifesto são reescritas para voltarem por aqui, então o
+ * player nunca fala com o CDN da emissora diretamente.
+ */
+liveTvRouter.get('/stream', requireLiveAccess, async (req, res) => {
+  const channelId = typeof req.query.c === 'string' ? req.query.c : ''
+  const channel = findChannel(channelId)
+  if (!channel) return res.status(404).json({ error: 'canal_desconhecido' })
+
+  const requested = typeof req.query.u === 'string' && req.query.u ? req.query.u : channel.url
+  if (!isAllowedLiveHost(channel, requested)) {
+    return res.status(403).json({ error: 'host_not_allowed' })
+  }
+
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), OPEN_TIMEOUT_MS)
+
+  try {
+    const upstream = await fetch(requested, {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: {
+        'User-Agent': UA,
+        Accept: '*/*',
+        ...(req.headers.range ? { Range: String(req.headers.range) } : {}),
+      },
+    })
+
+    clearTimeout(timer)
+
+    if (!upstream.ok && upstream.status !== 206) {
+      return res.status(upstream.status === 404 ? 404 : 502).json({
+        error: 'upstream',
+        status: upstream.status,
+      })
+    }
+
+    const type = upstream.headers.get('content-type') ?? ''
+    const isPlaylist = /mpegurl/i.test(type) || /\.m3u8(\?|$)/i.test(requested)
+
+    res.setHeader('Access-Control-Allow-Origin', '*')
+    res.setHeader('Accept-Ranges', 'bytes')
+    const len = upstream.headers.get('content-length')
+    if (len) res.setHeader('Content-Length', len)
+    const range = upstream.headers.get('content-range')
+    if (range) res.setHeader('Content-Range', range)
+
+    if (isPlaylist) {
+      const text = await upstream.text()
+      res.setHeader('Content-Type', 'application/vnd.apple.mpegurl')
+      res.setHeader('Cache-Control', 'no-store')
+      return res.status(upstream.status).send(rewriteLivePlaylist(text, requested, channel.id))
+    }
+
+    const segType = /javascript|text\/plain/i.test(type) || !type ? 'video/mp4' : type
+    res.setHeader('Content-Type', segType)
+    res.setHeader('Cache-Control', 'public, max-age=60')
+    res.status(upstream.status)
+
+    if (!upstream.body) return res.end()
+
+    const nodeStream = Readable.fromWeb(upstream.body)
+    nodeStream.on('error', () => res.destroy())
+    res.on('close', () => nodeStream.destroy())
+    nodeStream.pipe(res)
+  } catch (err) {
+    clearTimeout(timer)
+    if (res.headersSent) return res.destroy()
+    const aborted = err?.name === 'AbortError'
+    return res.status(aborted ? 504 : 502).json({ error: aborted ? 'timeout' : 'proxy_failed' })
+  }
+})
+
+/**
+ * Reescreve as URIs de uma playlist para passarem pelo proxy.
+ *
+ * Mesma ideia do proxy de filmes, mas SEM teto de qualidade e com o id do
+ * canal no lugar do referer: cada URI filha carrega `c=<id>`, então o
+ * middleware de acesso roda de novo em cada segmento. Um link copiado do
+ * manifesto não serve para ninguém sem sessão autorizada.
+ */
+function rewriteLivePlaylist(text, baseUrl, channelId) {
+  const base = new URL(baseUrl)
+
+  const proxify = (uri) => {
+    const abs = new URL(uri, base).toString()
+    // A extensão no caminho importa: alguns players de TV recusam segmentos
+    // cuja URL não termina numa extensão conhecida.
+    const ext = /\.m3u8(\?|$)/i.test(abs) ? 'index.m3u8' : 'seg.mp4'
+    const qs = new URLSearchParams({ c: channelId, u: abs })
+    return `/api/live-tv/stream/${ext}?${qs.toString()}`
+  }
+
+  return text
+    .split('\n')
+    .map((line) => {
+      const t = line.trim()
+      if (!t) return line
+      if (t.startsWith('#')) {
+        return line.replace(/URI="([^"]+)"/g, (_m, uri) => `URI="${proxify(uri)}"`)
+      }
+      return proxify(t)
+    })
+    .join('\n')
+}

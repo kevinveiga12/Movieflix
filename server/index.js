@@ -18,6 +18,8 @@ import { plansRouter } from './routes/plans.js'
 import { appsRouter, publicAppsRouter } from './routes/apps.js'
 import { streamRouter } from './routes/stream.js'
 import megaembedRouter from './routes/megaembed.js'
+// TV AO VIVO — módulo independente, acesso privado do proprietário por padrão.
+import { liveTvRouter } from './routes/live-tv.js'
 import { paymentsRouter, paymentsAdminRouter } from './routes/mercadopago-pay.js'
 import { validateAccessToken } from './lib/mercadopago.js'
 import { reconcilePending } from './lib/subscription-activation.js'
@@ -199,6 +201,11 @@ app.use('/api/profiles', profilesRouter)
 // Integração MegaEmbed. O router responde 404 quando MEGAEMBED_ENABLED não é
 // 'true' — com a flag desligada (padrão) nada muda no player em produção.
 app.use('/api/megaembed', megaembedRouter)
+
+// TV AO VIVO. Router próprio, com autenticação e autorização por e-mail dentro
+// dele — não passa pelo accessRouter nem pelo requireAdmin. Fica separado de
+// propósito: nada aqui compartilha estado com filmes, séries ou pagamentos.
+app.use('/api/live-tv', liveTvRouter)
 
 // Frontend estático (build do Vite)
 const dist = path.join(__dirname, '..', 'dist')

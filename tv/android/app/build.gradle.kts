@@ -80,9 +80,23 @@ android {
           saiu com versionCode 18, igual ao 1.0.16 já publicado. O atualizador
           só instala quando `versionCode > instalado`, então quem já estava no
           1.0.16 nunca receberia a correção. 19 garante a entrega.
+
+          1.0.18 — TV AO VIVO (módulo independente, acesso privado).
+
+          Nova aba "TV ao vivo" no menu, com canais públicos/oficiais em HLS.
+          Player PRÓPRIO (TvLivePlayer.kt), separado do player de filmes: nada
+          de retomada, cadeia de fontes ou teto de qualidade — TV ao vivo tem
+          outra regra. O player de filmes/séries não foi tocado.
+
+          A aba só aparece quando o SERVIDOR libera (`/api/live-tv/access`).
+          Estado inicial: PRIVADO, só o proprietário. As rotas de canais e de
+          vídeo devolvem 403 sem autorização — esconder a aba não é a proteção.
+
+          versionCode 20: o atualizador só instala quando `versionCode >
+          instalado`, e o 1.0.17 saiu como 19.
         */
-        versionCode = 19
-        versionName = "1.0.17"
+        versionCode = 20
+        versionName = "1.0.18"
 
         val api = (project.findProperty("movieflixApi") as String?) ?: "https://movieflix.velixir.run"
         buildConfigField("String", "API_BASE_URL", "\"$api\"")

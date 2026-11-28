@@ -18,6 +18,8 @@ import { SettingsPage, DownloadPage } from './pages/SettingsPages'
 import { PlansPage } from './pages/PlansPage'
 import { PixPaymentPage } from './pages/PixPaymentPage'
 import { SeriesPage } from './pages/SeriesPage'
+// TV AO VIVO — carregada sob demanda: só quem tem acesso baixa o chunk.
+const LiveTvPage = lazy(() => import('./pages/LiveTvPage').then((m) => ({ default: m.LiveTvPage })))
 
 // Player e admin são pesados — carregados sob demanda.
 const PlayerPage = lazy(() => import('./pages/PlayerPage').then((m) => ({ default: m.PlayerPage })))
@@ -107,6 +109,9 @@ export default function App() {
                   <Route path="/" element={<HomePage />} />
                   <Route path="/filmes" element={<CatalogPage kind="movie" />} />
                   <Route path="/series" element={<CatalogPage kind="tv" />} />
+                  {/* TV AO VIVO — a rota existe para todos, mas a página recusa
+                      quem não tem autorização (e as APIs devolvem 403). */}
+                  <Route path="/tv-ao-vivo" element={<LiveTvPage />} />
                   <Route path="/pesquisa" element={<SearchPage />} />
                   <Route path="/titulo/:type/:id" element={<TitleDetailPage />} />
                   <Route path="/serie/:id" element={<SeriesPage />} />

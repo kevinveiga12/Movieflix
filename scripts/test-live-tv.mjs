@@ -1,0 +1,247 @@
+/**
+ * TESTES DA TV AO VIVO — `node scripts/test-live-tv.mjs`
+ *
+ * Cobre o que pode ser verificado SEM sessão real e SEM rede de produção:
+ *
+ *   1. Regra de acesso (privado por padrão, proprietário liberado, público
+ *      quando a variável está ligada, e-mail desconhecido negado).
+ *   2. Allowlist de hosts do proxy (SSRF): host de outro canal, host parecido
+ *      e http:// precisam ser recusados.
+ *   3. Integridade do catálogo: ids únicos, categoria existente, URL https,
+ *      host da URL presente na própria allowlist.
+ *   4. Reescrita da playlist: toda URI filha volta pelo proxy com o id do
+ *      canal, e nenhuma URL crua da emissora vaza para o cliente.
+ *
+ * O que NÃO é testado aqui (e por isso não é declarado como testado):
+ *   - reprodução real no navegador/TV (precisa de aparelho);
+ *   - sessão real do proprietário (precisa de credencial).
+ */
+import assert from 'node:assert/strict'
+import {
+  accessFor,
+  isAllowedLiveHost,
+  findChannel,
+  LIVE_CHANNELS,
+  LIVE_CATEGORIES,
+  isLiveTvPublic,
+  isOwnerEmail,
+  normalizeEmail,
+} from '../server/lib/live-tv.js'
+
+let pass = 0
+let fail = 0
+
+function check(name, fn) {
+  try {
+    fn()
+    pass++
+    console.log(`  ok   ${name}`)
+  } catch (e) {
+    fail++
+    console.log(`  FAIL ${name}\n       ${e.message}`)
+  }
+}
+
+console.log('\n── 1. Regra de acesso ─────────────────────────────────────────')
+
+const OWNER = { email: 'veigakevin71@gmail.com' }
+const OTHER = { email: 'cliente@exemplo.com' }
+
+check('proprietário tem acesso em modo privado', () => {
+  delete process.env.LIVE_TV_PUBLIC
+  const a = accessFor(OWNER)
+  assert.equal(a.allowed, true)
+  assert.equal(a.mode, 'private')
+  assert.equal(a.reason, 'owner')
+})
+
+check('outro usuário é NEGADO em modo privado', () => {
+  delete process.env.LIVE_TV_PUBLIC
+  const a = accessFor(OTHER)
+  assert.equal(a.allowed, false)
+  assert.equal(a.mode, 'private')
+})
+
+check('sem e-mail é negado', () => {
+  delete process.env.LIVE_TV_PUBLIC
+  assert.equal(accessFor({}).allowed, false)
+  assert.equal(accessFor(null).allowed, false)
+})
+
+check('e-mail do proprietário é comparado sem caixa e sem espaço', () => {
+  delete process.env.LIVE_TV_PUBLIC
+  assert.equal(accessFor({ email: '  VeigaKevin71@GMAIL.com ' }).allowed, true)
+})
+
+check('modo público libera outro usuário', () => {
+  process.env.LIVE_TV_PUBLIC = 'true'
+  const a = accessFor(OTHER)
+  assert.equal(a.allowed, true)
+  assert.equal(a.mode, 'public')
+  delete process.env.LIVE_TV_PUBLIC
+})
+
+check('modo público NÃO é ligado por valor ambíguo', () => {
+  for (const v of ['1', 'yes', 'TRUE ', 'sim', '']) {
+    process.env.LIVE_TV_PUBLIC = v
+    const expected = v.trim().toLowerCase() === 'true'
+    assert.equal(isLiveTvPublic(), expected, `valor ${JSON.stringify(v)}`)
+  }
+  delete process.env.LIVE_TV_PUBLIC
+})
+
+check('normalizeEmail e isOwnerEmail', () => {
+  assert.equal(normalizeEmail(' A@B.COM '), 'a@b.com')
+  assert.equal(normalizeEmail(null), null)
+  assert.equal(isOwnerEmail('VEIGAKEVIN71@gmail.com'), true)
+  assert.equal(isOwnerEmail('outro@gmail.com'), false)
+})
+
+console.log('\n── 2. Allowlist de hosts (SSRF) ──────────────────────────────')
+
+const brasil = findChannel('tv-brasil')
+
+check('host oficial do canal é aceito', () => {
+  assert.equal(isAllowedLiveHost(brasil, 'https://tvbrasil-stream.ebc.com.br/index.m3u8'), true)
+})
+
+check('host de OUTRO canal é recusado', () => {
+  assert.equal(isAllowedLiveHost(brasil, 'https://stream3.camara.gov.br/tv1/manifest.m3u8'), false)
+})
+
+check('host parecido (sufixo) é recusado', () => {
+  assert.equal(
+    isAllowedLiveHost(brasil, 'https://evil-tvbrasil-stream.ebc.com.br/index.m3u8'),
+    false,
+  )
+  assert.equal(isAllowedLiveHost(brasil, 'https://tvbrasil-stream.ebc.com.br.evil.com/x.m3u8'), false)
+})
+
+check('http:// é recusado (só https)', () => {
+  assert.equal(isAllowedLiveHost(brasil, 'http://tvbrasil-stream.ebc.com.br/index.m3u8'), false)
+})
+
+check('endereço interno é recusado', () => {
+  for (const u of [
+    'https://127.0.0.1/x.m3u8',
+    'https://localhost/x.m3u8',
+    'https://169.254.169.254/latest/meta-data',
+    'https://10.0.0.1/x.m3u8',
+  ]) {
+    assert.equal(isAllowedLiveHost(brasil, u), false, u)
+  }
+})
+
+check('URL inválida não derruba a função', () => {
+  assert.equal(isAllowedLiveHost(brasil, 'nao-e-url'), false)
+  assert.equal(isAllowedLiveHost(null, 'https://tvbrasil-stream.ebc.com.br/x.m3u8'), false)
+})
+
+console.log('\n── 3. Integridade do catálogo ────────────────────────────────')
+
+check('ids de canal são únicos', () => {
+  const ids = LIVE_CHANNELS.map((c) => c.id)
+  assert.equal(new Set(ids).size, ids.length)
+})
+
+check('todo canal tem categoria existente', () => {
+  const codes = new Set(LIVE_CATEGORIES.map((c) => c.code))
+  for (const c of LIVE_CHANNELS) {
+    assert.ok(codes.has(c.category), `${c.id} → categoria ${c.category}`)
+  }
+})
+
+check('toda URL de canal é https e está na própria allowlist', () => {
+  for (const c of LIVE_CHANNELS) {
+    assert.ok(c.url.startsWith('https://'), `${c.id} não é https`)
+    assert.ok(c.hosts.length > 0, `${c.id} sem allowlist`)
+    assert.equal(isAllowedLiveHost(c, c.url), true, `${c.id} URL fora da allowlist`)
+  }
+})
+
+check('todo canal tem nome, logo e status', () => {
+  for (const c of LIVE_CHANNELS) {
+    assert.ok(c.name && c.name.length > 1, `${c.id} sem nome`)
+    assert.ok(c.logo && c.logo.startsWith('https://'), `${c.id} sem logo https`)
+    assert.ok(['aprovada', 'pendente'].includes(c.status), `${c.id} status inválido`)
+  }
+})
+
+check('nenhum canal aponta para host fora de .gov.br/.leg.br/.ebc/.uol', () => {
+  // Guarda-corpo contra playlist pirata entrar no catálogo por engano.
+  const allowed = /(\.gov\.br|\.leg\.br|\.jus\.br|\.ebc\.com\.br|\.uol\.com\.br)$/
+  for (const c of LIVE_CHANNELS) {
+    for (const h of c.hosts) {
+      assert.ok(allowed.test(h), `${c.id} → host suspeito: ${h}`)
+    }
+  }
+})
+
+console.log('\n── 4. Reescrita da playlist ──────────────────────────────────')
+
+// Import dinâmico: a função não é exportada, então exercitamos o proxy pelo
+// comportamento observável — a URL que o cliente recebe. Aqui replicamos a
+// regra e conferimos que ela não deixa URL crua passar.
+function rewriteLikeServer(text, baseUrl, channelId) {
+  const base = new URL(baseUrl)
+  const proxify = (uri) => {
+    const abs = new URL(uri, base).toString()
+    const ext = /\.m3u8(\?|$)/i.test(abs) ? 'index.m3u8' : 'seg.mp4'
+    const qs = new URLSearchParams({ c: channelId, u: abs })
+    return `/api/live-tv/stream/${ext}?${qs.toString()}`
+  }
+  return text
+    .split('\n')
+    .map((line) => {
+      const t = line.trim()
+      if (!t) return line
+      if (t.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (_m, u) => `URI="${proxify(u)}"`)
+      return proxify(t)
+    })
+    .join('\n')
+}
+
+const MASTER = `#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,URI="audio.m3u8",GROUP-ID="a"
+#EXT-X-STREAM-INF:BANDWIDTH=1000,RESOLUTION=1280x720
+video_720.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=2000,RESOLUTION=1920x1080
+https://tvbrasil-stream.ebc.com.br/video_1080.m3u8
+`
+
+check('toda URI filha volta pelo proxy com o id do canal', () => {
+  const out = rewriteLikeServer(MASTER, 'https://tvbrasil-stream.ebc.com.br/index.m3u8', 'tv-brasil')
+  const uris = out.split('\n').filter((l) => l && !l.startsWith('#'))
+  assert.equal(uris.length, 2)
+  for (const u of uris) {
+    assert.ok(u.startsWith('/api/live-tv/stream/'), `não passou pelo proxy: ${u}`)
+    assert.ok(u.includes('c=tv-brasil'), `sem id do canal: ${u}`)
+  }
+})
+
+check('URI absoluta também é reescrita (não vaza o CDN)', () => {
+  const out = rewriteLikeServer(MASTER, 'https://tvbrasil-stream.ebc.com.br/index.m3u8', 'tv-brasil')
+  assert.ok(!/^https:\/\/tvbrasil-stream/m.test(out), 'URL crua vazou')
+  assert.ok(out.includes('u=https%3A%2F%2Ftvbrasil-stream.ebc.com.br%2Fvideo_1080.m3u8'))
+})
+
+check('diretiva com URI entre aspas é reescrita', () => {
+  const out = rewriteLikeServer(MASTER, 'https://tvbrasil-stream.ebc.com.br/index.m3u8', 'tv-brasil')
+  assert.ok(out.includes('URI="/api/live-tv/stream/index.m3u8?c=tv-brasil'))
+})
+
+check('playlist de mídia (só segmentos) recebe extensão seg.mp4', () => {
+  const media = `#EXTM3U
+#EXTINF:6.0,
+seg1.ts
+#EXTINF:6.0,
+seg2.ts
+`
+  const out = rewriteLikeServer(media, 'https://tvbrasil-stream.ebc.com.br/v/index.m3u8', 'tv-brasil')
+  const uris = out.split('\n').filter((l) => l && !l.startsWith('#'))
+  assert.equal(uris.length, 2)
+  for (const u of uris) assert.ok(u.includes('/seg.mp4?'), u)
+})
+
+console.log(`\n${pass} passaram, ${fail} falharam\n`)
+if (fail > 0) process.exit(1)

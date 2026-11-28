@@ -360,11 +360,20 @@ fun TvSidebar(
     onSelect: (String) -> Unit,
     email: String?,
     isAdmin: Boolean = false,
+    /**
+     * TV ao vivo liberada pelo SERVIDOR para esta conta.
+     *
+     * Vem de `/api/live-tv/access`, nunca de uma regra local. `false` por
+     * padrão: a aba só aparece depois de um "sim" do backend.
+     */
+    liveAllowed: Boolean = false,
 ) {
     val items = buildList {
         add("home" to "Início")
         add("movies" to "Filmes")
         add("series" to "Séries")
+        // TV AO VIVO entra depois de Séries, como terceira aba do catálogo.
+        if (liveAllowed) add("livetv" to "TV ao vivo")
         add("genres" to "Categorias")
         add("search" to "Buscar")
         add("favorites" to "Favoritos")

@@ -84,6 +84,8 @@ sealed interface TvRoute {
     data object Home : TvRoute
     data object Movies : TvRoute
     data object Series : TvRoute
+    /** TV AO VIVO — módulo independente, liberado pelo servidor. */
+    data object LiveTv : TvRoute
     data object Genres : TvRoute
     data object Search : TvRoute
     data object Favorites : TvRoute
@@ -176,6 +178,19 @@ fun MovieFlixTvApp(
             // REDIRECIONA para a página de atualização — não sobrepõe nada.
             route = TvRoute.Update
         }
+    }
+
+    /*
+      TV AO VIVO — pergunta ao servidor se esta conta pode ver.
+
+      Roda quando a sessão aparece (login) e quando ela muda. Sem sessão, o
+      ViewModel já marca `liveAllowed = false` e a aba não é desenhada.
+
+      Isto é só a interface: quem protege de verdade são as rotas
+      `/api/live-tv/*`, que devolvem 403 sem autorização.
+    */
+    LaunchedEffect(s.loggedIn, s.email) {
+        vm.checkLiveAccess()
     }
 
     // Rota inicial vinda do intent (captura no CI).
@@ -300,6 +315,7 @@ fun MovieFlixTvApp(
                     TvRoute.Home -> "home"
                     TvRoute.Movies -> "movies"
                     TvRoute.Series -> "series"
+                    TvRoute.LiveTv -> "livetv"
                     TvRoute.Genres -> "genres"
                     TvRoute.Search -> "search"
                     TvRoute.Favorites -> "favorites"
@@ -318,6 +334,7 @@ fun MovieFlixTvApp(
                     route = when (key) {
                         "movies" -> TvRoute.Movies
                         "series" -> TvRoute.Series
+                        "livetv" -> TvRoute.LiveTv
                         "genres" -> TvRoute.Genres
                         "search" -> TvRoute.Search
                         "favorites" -> TvRoute.Favorites
@@ -330,7 +347,7 @@ fun MovieFlixTvApp(
                         "account" -> if (s.loggedIn) TvRoute.Account else TvRoute.Login
                         else -> TvRoute.Home
                     }
-                }, s.email, s.isAdmin)
+                }, s.email, s.isAdmin, s.liveAllowed)
 
                 Box(Modifier.weight(1f)) {
                     when (r) {
@@ -345,6 +362,7 @@ fun MovieFlixTvApp(
                         )
                         TvRoute.Movies -> TvCatalogScreen(vm, "movie") { route = TvRoute.Detail(it) }
                         TvRoute.Series -> TvCatalogScreen(vm, "tv") { route = TvRoute.Detail(it) }
+                        TvRoute.LiveTv -> TvLiveScreen(vm)
                         TvRoute.Genres -> TvGenresScreen(vm) { route = TvRoute.Detail(it) }
                         TvRoute.Search -> TvSearchScreen(vm) { route = TvRoute.Detail(it) }
                         TvRoute.Favorites -> TvFavoritesScreen(vm) { route = TvRoute.Detail(it) }

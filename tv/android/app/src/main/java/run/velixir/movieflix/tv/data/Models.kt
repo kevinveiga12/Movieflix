@@ -332,3 +332,42 @@ data class HistoryRow(
     @SerialName("episode_id") val episodeId: String? = null,
     @SerialName("updated_at") val updatedAt: String = "",
 )
+
+// ── TV AO VIVO ───────────────────────────────────────────────────────────────
+//
+// Espelha server/lib/live-tv.js. O app NUNCA recebe a URL da emissora: só o
+// caminho do proxy (`/api/live-tv/stream?c=<id>`), que exige sessão autorizada
+// em cada requisição. Por isso não existe campo de URL aqui.
+
+@Serializable
+data class LiveAccess(
+    val allowed: Boolean = false,
+    val mode: String = "private",
+    val reason: String = "",
+    val owner: Boolean = false,
+)
+
+@Serializable
+data class LiveCategory(
+    val code: String = "",
+    val label: String = "",
+)
+
+@Serializable
+data class LiveChannel(
+    val id: String = "",
+    val name: String = "",
+    val category: String = "",
+    val logo: String = "",
+    val description: String = "",
+    val status: String = "aprovada",
+    val source: String = "",
+    val live: Boolean = true,
+)
+
+@Serializable
+data class LiveChannelsResponse(
+    val mode: String = "private",
+    val categories: List<LiveCategory> = emptyList(),
+    val channels: List<LiveChannel> = emptyList(),
+)

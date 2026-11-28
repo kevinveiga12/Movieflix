@@ -2584,3 +2584,321 @@ html[data-mf-env='app-ios'] .home-brand {
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+
+/* ==========================================================================
+   TV AO VIVO
+   Módulo independente. Nenhuma regra aqui alcança o player de filmes/séries:
+   todas as classes começam com `live-`.
+   ========================================================================== */
+
+.live-page {
+  padding-bottom: 64px;
+}
+
+.live-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.live-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: clamp(28px, 4vw, 42px);
+  letter-spacing: 0.5px;
+  margin: 0;
+}
+
+.live-sub {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(223, 10, 21, 0.14);
+  border: 1px solid rgba(223, 10, 21, 0.4);
+  color: var(--mf-red-bright);
+  font-family: 'Inter', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mf-red-bright);
+  box-shadow: 0 0 0 0 rgba(255, 45, 45, 0.7);
+  animation: live-pulse 1.8s infinite;
+  flex: none;
+}
+
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 45, 45, 0.6); }
+  70% { box-shadow: 0 0 0 7px rgba(255, 45, 45, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 45, 45, 0); }
+}
+
+.live-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.live-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.live-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  color: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.live-card:hover,
+.live-card:focus-visible {
+  transform: translateY(-3px);
+  border-color: rgba(223, 10, 21, 0.55);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  outline: none;
+}
+
+.live-card-logo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 118px;
+  padding: 18px;
+  background: linear-gradient(160deg, #1b1b25, #0e0e14);
+  border-bottom: 1px solid var(--border);
+}
+
+.live-card-logo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.5));
+}
+
+.live-card-live {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.live-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 14px;
+}
+
+.live-card-body strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.live-card-body span {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.live-card-body em {
+  color: var(--text-dim);
+  font-size: 10.5px;
+  font-style: normal;
+  letter-spacing: 0.2px;
+}
+
+/* ── Player ─────────────────────────────────────────────────────────────── */
+
+.live-player-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.88);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.live-player {
+  position: relative;
+  width: min(1200px, 100%);
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+}
+
+.live-video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #000;
+  object-fit: contain;
+}
+
+.live-player-loading,
+.live-player-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--text-soft);
+  font-size: 14px;
+  text-align: center;
+  padding: 24px;
+  pointer-events: none;
+}
+
+.live-player-error {
+  pointer-events: auto;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.live-player-ui {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0,0,0,0.65) 0%, transparent 22%, transparent 72%, rgba(0,0,0,0.75) 100%);
+}
+
+.live-player-ui.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.live-player-top,
+.live-player-bottom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 18px;
+}
+
+.live-player-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.live-player-title img {
+  height: 30px;
+  width: auto;
+  object-fit: contain;
+}
+
+.live-player-title strong {
+  display: block;
+  font-size: 15px;
+}
+
+.live-player-title span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--mf-red-bright);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.live-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.live-icon-btn:hover {
+  background: var(--mf-red);
+  border-color: var(--mf-red);
+}
+
+.live-player-live-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.live-player-spacer {
+  flex: 1;
+}
+
+@media (max-width: 640px) {
+  .live-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .live-card-logo {
+    height: 88px;
+    padding: 12px;
+  }
+  .live-player-backdrop {
+    padding: 0;
+  }
+  .live-player {
+    border-radius: 0;
+    width: 100%;
+  }
+}

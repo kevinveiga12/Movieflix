@@ -12,6 +12,8 @@ import run.velixir.movieflix.tv.data.ApiException
 import run.velixir.movieflix.tv.data.CardCharge
 import run.velixir.movieflix.tv.data.FavoriteRow
 import run.velixir.movieflix.tv.data.HistoryRow
+import run.velixir.movieflix.tv.data.LiveCategory
+import run.velixir.movieflix.tv.data.LiveChannel
 import run.velixir.movieflix.tv.data.MovieFlixApi
 import run.velixir.movieflix.tv.data.Plan
 import run.velixir.movieflix.tv.data.PixCharge
@@ -77,6 +79,20 @@ data class TvState(
     val genre: String? = null,
     /** Termo da pesquisa direta da tela de Filmes/Séries (vazio = sem busca). */
     val catalogQuery: String = "",
+
+    // ── TV AO VIVO ───────────────────────────────────────────────────────────
+    /**
+     * O servidor liberou a TV ao vivo para esta conta?
+     *
+     * `false` por padrão: a aba só aparece depois de uma resposta POSITIVA do
+     * servidor. Nunca é ligada por conta própria.
+     */
+    val liveAllowed: Boolean = false,
+    val liveMode: String = "private",
+    val liveCategories: List<LiveCategory> = emptyList(),
+    val liveChannels: List<LiveChannel> = emptyList(),
+    val liveLoading: Boolean = false,
+    val liveError: String? = null,
 )
 
 /**
@@ -146,6 +162,53 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearToast() = update { it.copy(toast = null) }
+
+    // ── TV AO VIVO ───────────────────────────────────────────────────────────
+    //
+    // Duas etapas, de propósito:
+    //   1. `checkLiveAccess()` pergunta ao servidor se esta conta pode ver.
+    //      Só depois de um "sim" a aba aparece no menu.
+    //   2. `loadLiveChannels()` busca a lista — e o servidor confere de novo.
+    //
+    // Nenhuma das duas decide nada localmente: quem autoriza é o backend.
+
+    fun checkLiveAccess() {
+        if (!session.accessToken.isNullOrBlank()) {
+            viewModelScope.launch {
+                val a = runCatching { api.liveAccess() }.getOrNull()
+                update {
+                    it.copy(
+                        liveAllowed = a?.allowed == true,
+                        liveMode = a?.mode ?: "private",
+                    )
+                }
+            }
+        } else {
+            update { it.copy(liveAllowed = false) }
+        }
+    }
+
+    fun loadLiveChannels() {
+        update { it.copy(liveLoading = true, liveError = null) }
+        viewModelScope.launch {
+            val r = runCatching { api.liveChannels() }
+            update {
+                val ok = r.getOrNull()
+                it.copy(
+                    liveLoading = false,
+                    liveCategories = ok?.categories ?: emptyList(),
+                    liveChannels = ok?.channels ?: emptyList(),
+                    liveMode = ok?.mode ?: it.liveMode,
+                    liveError = if (ok == null) {
+                        "Não foi possível carregar os canais."
+                    } else null,
+                )
+            }
+        }
+    }
+
+    /** URL absoluta do manifesto — o ExoPlayer precisa dela completa. */
+    fun liveStreamUrl(channelId: String): String = api.liveStreamUrl(channelId)
 
     fun loadHome() {
         viewModelScope.launch {
