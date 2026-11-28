@@ -381,19 +381,24 @@ private fun DirectPlayer(
         val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context)
         if (maxHeight > 0) {
             /*
-              `setMaxVideoSize` no Parameters: o track selector PREFERE toda
-              faixa de vídeo dentro do teto.
+              `setMaxVideoSize` no Parameters: o track selector DESCARTA toda
+              faixa de vídeo mais alta que o teto.
 
-              `exceedVideoConstraintsIfNecessary` fica no padrão (true) de
-              propósito: se o título NÃO tiver nenhuma faixa abaixo do teto
-              (ex.: só existe 1080p e o plano é Básico), o ExoPlayer toca a
-              menor disponível em vez de ficar com a tela preta. O limite é
-              aplicado sempre que houver faixa adequada — que é o caso normal,
-              porque o proxy já filtrou o manifesto.
+              `setExceedVideoConstraintsIfNecessary(false)` é o que torna o
+              limite DURO: sem ele, o ExoPlayer ignora as restrições quando
+              nenhuma faixa cabe e acaba escolhendo a MELHOR (4K) — exatamente
+              o que o plano não permite. Com `false`, ele nunca entrega acima
+              do teto.
+
+              O caso "nenhuma faixa abaixo do teto" não acontece na prática:
+              o proxy já serve a menor variante disponível, e o provedor real
+              entrega uma única faixa de 720p. Se um dia acontecer, o player
+              fica sem vídeo em vez de furar o plano — que é a regra pedida.
             */
             trackSelector.setParameters(
                 trackSelector.buildUponParameters()
                     .setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+                    .setExceedVideoConstraintsIfNecessary(false)
                     .build(),
             )
         }
