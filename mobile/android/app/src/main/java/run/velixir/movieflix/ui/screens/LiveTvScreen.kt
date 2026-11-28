@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +65,10 @@ import run.velixir.movieflix.ui.theme.MfSans
  * o nome e o selo AO VIVO. Quando o logo falha, cai nas iniciais do canal —
  * sem isso, metade dos cards ficaria com um retângulo vazio, porque muitos
  * canais do catálogo não têm `tvg-logo`.
+ *
+ * O filtro é LOCAL: o servidor manda a lista inteira uma vez e a tela recorta
+ * por categoria e busca. Com 2 mil canais isso é instantâneo e evita uma ida
+ * ao servidor a cada tecla.
  */
 @Composable
 fun LiveTvScreen(
@@ -71,14 +76,24 @@ fun LiveTvScreen(
     onPlay: (LiveChannel) -> Unit,
 ) {
     val s by vm.state.collectAsState()
-    var query by remember { mutableStateOf(s.liveQuery) }
+    var query by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
-        if (s.liveChannels.isEmpty()) vm.loadLive()
+        if (s.liveChannels.isEmpty() && !s.liveLoading) vm.loadLive()
+    }
+
+    // Recorte local: categoria + busca.
+    val visible = remember(s.liveChannels, s.liveCategory, query) {
+        s.liveChannels.filter { ch ->
+            val okCat = s.liveCategory.isBlank() || ch.category == s.liveCategory
+            val okQ = query.isBlank() ||
+                ch.name.contains(query, ignoreCase = true) ||
+                ch.category.contains(query, ignoreCase = true)
+            okCat && okQ
+        }
     }
 
     Column(Modifier.fillMaxSize().background(MfColors.Bg)) {
-        // Cabeçalho
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -92,7 +107,11 @@ fun LiveTvScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    if (s.liveTotal > 0) "${s.liveTotal} canais disponíveis" else "Carregando canais…",
+                    when {
+                        s.liveLoading -> "Carregando canais…"
+                        s.liveChannels.isNotEmpty() -> "${s.liveChannels.size} canais disponíveis"
+                        else -> "Canais ao vivo"
+                    },
                     color = MfColors.TextMuted,
                     fontFamily = MfSans,
                     fontSize = 12.sp,
@@ -101,57 +120,95 @@ fun LiveTvScreen(
             LiveBadge()
         }
 
-        // Busca
-        SearchField(
-            value = query,
-            onValueChange = {
-                query = it
-                vm.loadLive(query = it)
-            },
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        // Chips de categoria
-        if (s.liveCategories.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(s.liveCategories) { cat ->
-                    val count = s.liveCounts[cat] ?: 0
-                    Chip(
-                        label = if (count > 0) "$cat · $count" else cat,
-                        selected = s.liveCategory == cat,
-                        onClick = { vm.loadLive(category = cat) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-
         when {
             s.liveLoading && s.liveChannels.isEmpty() -> LoadingBox()
+
             s.liveError != null && s.liveChannels.isEmpty() ->
                 ErrorBox(s.liveError!!) { vm.loadLive() }
-            s.liveChannels.isEmpty() ->
-                EmptyState("Nenhum canal nesta categoria.", "📺")
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(s.liveChannels, key = { it.id }) { ch ->
-                    LiveChannelCard(ch) { onPlay(ch) }
+
+            // Sem permissão: explica o motivo em vez de mostrar grade vazia.
+            !s.liveAllowed && s.liveChannels.isEmpty() -> NoAccessBox(s.liveReason)
+
+            else -> {
+                SearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+
+                if (s.liveCategories.isNotEmpty()) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item {
+                            Chip(
+                                label = "Todos",
+                                selected = s.liveCategory.isBlank(),
+                                onClick = { vm.filterLive(category = "") },
+                            )
+                        }
+                        items(s.liveCategories) { cat ->
+                            Chip(
+                                label = cat.label,
+                                selected = s.liveCategory == cat.code,
+                                onClick = { vm.filterLive(category = cat.code) },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+
+                if (visible.isEmpty()) {
+                    EmptyState("Nenhum canal nesta categoria.", "📺")
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(visible, key = { it.id }) { ch ->
+                            LiveChannelCard(ch) { onPlay(ch) }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/** Selo vermelho "AO VIVO" com o ponto pulsante. */
+/** Aviso de acesso restrito, com o motivo que o servidor informou. */
+@Composable
+private fun NoAccessBox(reason: String) {
+    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("🔒", fontSize = 34.sp)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "TV ao vivo indisponível",
+                color = MfColors.Text,
+                fontFamily = MfDisplay,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                when (reason) {
+                    "sem_email" -> "Entre com uma conta para assistir aos canais ao vivo."
+                    "privado" -> "Os canais ao vivo ainda não estão liberados para a sua conta."
+                    else -> "Este recurso está em modo privado."
+                },
+                color = MfColors.TextMuted,
+                fontFamily = MfSans,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
 @Composable
 private fun LiveBadge() {
     Row(
@@ -163,17 +220,10 @@ private fun LiveBadge() {
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(MfColors.Red))
         Spacer(Modifier.width(5.dp))
-        Text(
-            "AO VIVO",
-            color = MfColors.Red,
-            fontFamily = MfSans,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        Text("AO VIVO", color = MfColors.Red, fontFamily = MfSans, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 
-/** Campo de busca com o visual do app (não usa TextField do Material). */
 @Composable
 private fun SearchField(
     value: String,
@@ -193,22 +243,13 @@ private fun SearchField(
             Spacer(Modifier.width(8.dp))
             Box(Modifier.weight(1f)) {
                 if (value.isEmpty()) {
-                    Text(
-                        "Buscar canal",
-                        color = MfColors.TextDim,
-                        fontFamily = MfSans,
-                        fontSize = 13.sp,
-                    )
+                    Text("Buscar canal", color = MfColors.TextDim, fontFamily = MfSans, fontSize = 13.sp)
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = true,
-                    textStyle = TextStyle(
-                        color = MfColors.Text,
-                        fontFamily = MfSans,
-                        fontSize = 13.sp,
-                    ),
+                    textStyle = TextStyle(color = MfColors.Text, fontFamily = MfSans, fontSize = 13.sp),
                     cursorBrush = SolidColor(MfColors.Red),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -262,7 +303,6 @@ private fun LiveChannelCard(ch: LiveChannel, onClick: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                 )
             }
-            // Selo AO VIVO no canto
             Row(
                 Modifier
                     .align(Alignment.TopStart)
@@ -290,7 +330,6 @@ private fun LiveChannelCard(ch: LiveChannel, onClick: () -> Unit) {
     }
 }
 
-/** Iniciais do canal, para quando não há logo. */
 private fun initials(name: String): String {
     val words = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
     return when {

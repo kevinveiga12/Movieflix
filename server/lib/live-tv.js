@@ -37,6 +37,91 @@
  * entrar aqui — ver `scripts/test-live-tv.mjs` e o relatório da entrega.
  */
 
+import { readFileSync, statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const CATALOG_PATH = join(here, '..', 'data', 'live-channels.json')
+
+/**
+ * CATÁLOGO IMPORTADO
+ *
+ * Os canais curados abaixo (4 emissoras oficiais) continuam sendo a base
+ * verificada à mão. A eles somam-se os canais do arquivo
+ * `server/data/live-channels.json`, gerado por `scripts/import-live-channels.mjs`,
+ * que só grava o que reproduziu de verdade (manifesto + primeiro segmento).
+ *
+ * Por que somar em vez de substituir: os 4 curados têm URL oficial e
+ * documentada; os importados vêm de playlists públicas e podem sair do ar a
+ * qualquer momento. Manter os dois separados permite que uma importação ruim
+ * não derrube os canais que já funcionavam.
+ *
+ * O arquivo é relido quando muda (mtime), então uma importação nova entra no
+ * ar sem reiniciar o processo nem recompilar o app.
+ */
+let importedCache = null
+let importedMtime = 0
+
+function loadImported() {
+  let mtime = 0
+  try {
+    mtime = statSync(CATALOG_PATH).mtimeMs
+  } catch {
+    return []
+  }
+  if (importedCache && mtime === importedMtime) return importedCache
+
+  try {
+    const raw = JSON.parse(readFileSync(CATALOG_PATH, 'utf8'))
+    const list = Array.isArray(raw) ? raw : raw.channels || []
+    importedCache = list.map((c) => ({
+      id: c.id,
+      name: c.name,
+      // O catálogo usa rótulos ("Notícias"); o módulo usa códigos ("noticias").
+      category: toCategoryCode(c.category),
+      logo: c.logo || '',
+      description: '',
+      url: c.url,
+      // A allowlist é o host da própria URL do canal. O proxy só busca ali.
+      hosts: [safeHost(c.url)].filter(Boolean),
+      status: 'aprovada',
+      source: c.source || 'catálogo importado',
+      imported: true,
+    }))
+    importedMtime = mtime
+    return importedCache
+  } catch {
+    return []
+  }
+}
+
+function safeHost(u) {
+  try {
+    return new URL(u).hostname
+  } catch {
+    return null
+  }
+}
+
+/** Rótulo do catálogo → código de categoria do módulo. */
+function toCategoryCode(label) {
+  const map = {
+    Brasil: 'abertos',
+    'Canais abertos': 'abertos',
+    Esportes: 'esportes',
+    Futebol: 'esportes',
+    'Notícias': 'noticias',
+    Filmes: 'entretenimento',
+    'Séries': 'entretenimento',
+    Infantil: 'infantis',
+    'Documentários': 'documentarios',
+    Música: 'variedades',
+    Variedades: 'variedades',
+  }
+  return map[label] || 'variedades'
+}
+
 /** E-mails com acesso à TV ao vivo. Hoje: só o proprietário. */
 const OWNER_EMAILS = ['veigakevin71@gmail.com']
 
@@ -106,7 +191,7 @@ export const LIVE_CATEGORIES = [
  * `hosts` é a allowlist do proxy: só estes domínios podem ser buscados por
  * `/api/live-tv/stream`. Sem isso a rota seria um proxy aberto (SSRF).
  */
-export const LIVE_CHANNELS = [
+const CURATED_CHANNELS = [
   {
     id: 'tv-brasil',
     name: 'TV Brasil',
@@ -153,9 +238,38 @@ export const LIVE_CHANNELS = [
   },
 ]
 
+/**
+ * Todos os canais: os curados primeiro, depois os importados.
+ *
+ * Curados na frente porque são os de URL oficial — se um importado tiver o
+ * mesmo id, o curado ganha.
+ */
+export function allLiveChannels() {
+  const curated = CURATED_CHANNELS
+  const seen = new Set(curated.map((c) => c.id))
+  const extra = loadImported().filter((c) => c.id && !seen.has(c.id))
+  return [...curated, ...extra]
+}
+
+/** Compatibilidade: quem importava LIVE_CHANNELS continua funcionando. */
+export const LIVE_CHANNELS = new Proxy([], {
+  get(_t, prop) {
+    const list = allLiveChannels()
+    if (prop === 'length') return list.length
+    if (prop === Symbol.iterator) return list[Symbol.iterator].bind(list)
+    if (prop === 'map') return list.map.bind(list)
+    if (prop === 'filter') return list.filter.bind(list)
+    if (prop === 'find') return list.find.bind(list)
+    if (prop === 'slice') return list.slice.bind(list)
+    if (prop === 'forEach') return list.forEach.bind(list)
+    const idx = Number(prop)
+    return Number.isInteger(idx) ? list[idx] : undefined
+  },
+})
+
 /** Canal por id (ou null). */
 export function findChannel(id) {
-  return LIVE_CHANNELS.find((c) => c.id === id) ?? null
+  return allLiveChannels().find((c) => c.id === id) ?? null
 }
 
 /**

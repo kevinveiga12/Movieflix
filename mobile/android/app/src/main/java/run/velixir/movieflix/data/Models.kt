@@ -342,9 +342,13 @@ data class HistoryRow(
  * Canal do catálogo de TV ao vivo.
  *
  * O app NUNCA recebe a URL de origem: o servidor devolve só o `id`, e a
- * reprodução passa por `/api/live/hls/{id}`. Isso mantém o proxy fechado
- * (o cliente não pode pedir uma URL arbitrária) e permite trocar a origem de
- * um canal no servidor sem atualizar o app.
+ * reprodução passa por `/api/live-tv/stream?c={id}`. Isso mantém o proxy
+ * fechado (o cliente não pode pedir uma URL arbitrária) e permite trocar a
+ * origem de um canal no servidor sem atualizar o app.
+ *
+ * `category` vem como CÓDIGO (`abertos`, `noticias`, `esportes`…), não como
+ * rótulo — o rótulo é resolvido na interface, para que mudar o texto de uma
+ * categoria não exija mexer no servidor.
  */
 @Serializable
 data class LiveChannel(
@@ -352,28 +356,32 @@ data class LiveChannel(
     val name: String = "",
     val logo: String = "",
     val category: String = "",
-    val country: String = "INT",
-    val open: Boolean = false,
+    val description: String = "",
+    val status: String = "",
+    val source: String = "",
+    val live: Boolean = true,
 )
 
+/** Resposta de `/api/live-tv/channels`. */
 @Serializable
 data class LiveChannelsResponse(
-    val total: Int = 0,
-    val items: List<LiveChannel> = emptyList(),
-    val meta: LiveMeta? = null,
+    val mode: String = "private",
+    val categories: List<LiveCategory> = emptyList(),
+    val channels: List<LiveChannel> = emptyList(),
 )
 
+/** Categoria como o servidor a define: código + rótulo. */
 @Serializable
-data class LiveMeta(
-    val total: Int = 0,
-    val brazilian: Int = 0,
-    val international: Int = 0,
-    val generatedAt: String? = null,
+data class LiveCategory(
+    val code: String = "",
+    val label: String = "",
 )
 
+/** Resposta de `/api/live-tv/access`. */
 @Serializable
-data class LiveCategoriesResponse(
-    val categories: List<String> = emptyList(),
-    val counts: Map<String, Int> = emptyMap(),
-    val meta: LiveMeta? = null,
+data class LiveAccessResponse(
+    val allowed: Boolean = false,
+    val mode: String = "private",
+    val reason: String = "",
+    val owner: Boolean = false,
 )

@@ -100,40 +100,38 @@ class MovieFlixApi(
         json.decodeFromString(get("/api/db/series/$tmdbId/episodes"))
 
     // ── TV AO VIVO ────────────────────────────────────────────────────────────
+    //
+    // Fala com o módulo `/api/live-tv/*`, que já existia no servidor e é
+    // PRIVADO por padrão (só o proprietário vê). Todas as chamadas levam o
+    // token de sessão: sem ele o servidor responde 401/403 e a aba não abre.
+    //
+    // O catálogo tem mais de 2 mil canais, então a filtragem é feita no
+    // SERVIDOR — o app nunca baixa a lista inteira.
+
+    /** Acesso do usuário logado à TV ao vivo. */
+    suspend fun liveAccess(): LiveAccessResponse =
+        json.decodeFromString(get("/api/live-tv/access", auth = true))
 
     /**
-     * Catálogo de canais. O servidor pagina; `limit=0` traz tudo.
-     * A URL de origem não vem no JSON — só o `id`.
-     */
-    suspend fun liveChannels(
-        category: String = "Todos",
-        q: String = "",
-        limit: Int = 0,
-        offset: Int = 0,
-    ): LiveChannelsResponse {
-        val path = buildString {
-            append("/api/live/channels?category=")
-            append(java.net.URLEncoder.encode(category, "UTF-8"))
-            if (q.isNotBlank()) {
-                append("&q=")
-                append(java.net.URLEncoder.encode(q, "UTF-8"))
-            }
-            append("&limit=$limit&offset=$offset")
-        }
-        return json.decodeFromString(get(path))
-    }
-
-    suspend fun liveCategories(): LiveCategoriesResponse =
-        json.decodeFromString(get("/api/live/categories"))
-
-    /**
-     * URL de reprodução de um canal, já apontando para o nosso proxy.
+     * Canais autorizados.
      *
-     * O ExoPlayer recebe esta URL e busca o manifesto aqui; o servidor resolve
-     * a origem pelo `id`. É o que evita CORS e Referer no aparelho.
+     * O servidor devolve a lista completa (não pagina) porque o módulo foi
+     * desenhado assim; o filtro por categoria e a busca são aplicados aqui,
+     * sobre a lista já carregada. Com 2 mil itens isso é rápido e evita uma
+     * ida ao servidor a cada tecla digitada.
+     */
+    suspend fun liveChannels(): LiveChannelsResponse =
+        json.decodeFromString(get("/api/live-tv/channels", auth = true))
+
+    /**
+     * URL de reprodução de um canal, apontando para o proxy do servidor.
+     *
+     * O ExoPlayer busca o manifesto aqui; o servidor resolve a origem pelo
+     * `id` e valida o host contra a allowlist do canal. É o que evita CORS e
+     * Referer no aparelho — e o que impede o proxy de virar acesso aberto.
      */
     fun liveStreamUrl(channelId: String): String =
-        "$baseUrl/api/live/hls/${java.net.URLEncoder.encode(channelId, "UTF-8")}"
+        "$baseUrl/api/live-tv/stream?c=${java.net.URLEncoder.encode(channelId, "UTF-8")}"
 
     /**
      * Títulos que o provedor realmente serve.

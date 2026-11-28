@@ -12,6 +12,7 @@ import run.velixir.movieflix.data.ApiException
 import run.velixir.movieflix.data.CardCharge
 import run.velixir.movieflix.data.FavoriteRow
 import run.velixir.movieflix.data.HistoryRow
+import run.velixir.movieflix.data.LiveCategory
 import run.velixir.movieflix.data.LiveChannel
 import run.velixir.movieflix.data.MovieFlixApi
 import run.velixir.movieflix.data.Plan
@@ -53,13 +54,14 @@ data class UiState(
     val toast: String? = null,
     // ── TV AO VIVO ──
     val liveChannels: List<LiveChannel> = emptyList(),
-    val liveCategories: List<String> = emptyList(),
-    val liveCounts: Map<String, Int> = emptyMap(),
-    val liveCategory: String = "Todos",
+    val liveCategories: List<LiveCategory> = emptyList(),
+    val liveCategory: String = "",
     val liveQuery: String = "",
     val liveLoading: Boolean = false,
     val liveError: String? = null,
-    val liveTotal: Int = 0,
+    val liveAllowed: Boolean = false,
+    val liveMode: String = "private",
+    val liveReason: String = "",
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -118,30 +120,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Carrega o catálogo de canais.
      *
-     * A categoria e a busca são aplicadas no SERVIDOR, não aqui: o catálogo
-     * tem mais de 2 mil canais e filtrar no aparelho custaria memória e tempo
-     * de abertura. O app guarda só a página que está mostrando.
+     * O servidor devolve a lista inteira de uma vez (o módulo foi desenhado
+     * assim). O filtro por categoria e a busca são aplicados AQUI, sobre a
+     * lista já em memória — com 2 mil itens isso é instantâneo e evita uma
+     * ida ao servidor a cada tecla digitada.
+     *
+     * O acesso é conferido antes: o módulo é privado por padrão, e sem
+     * permissão a aba mostra o motivo em vez de uma grade vazia.
      */
-    fun loadLive(category: String? = null, query: String? = null) {
+    fun loadLive() {
         viewModelScope.launch {
-            val cat = category ?: _state.value.liveCategory
-            val q = query ?: _state.value.liveQuery
-            update { it.copy(liveLoading = true, liveError = null, liveCategory = cat, liveQuery = q) }
+            update { it.copy(liveLoading = true, liveError = null) }
             try {
-                val resp = api.liveChannels(category = cat, q = q)
-                val cats = runCatching { api.liveCategories() }.getOrNull()
+                val access = api.liveAccess()
+                if (!access.allowed) {
+                    update {
+                        it.copy(
+                            liveLoading = false,
+                            liveAllowed = false,
+                            liveMode = access.mode,
+                            liveReason = access.reason,
+                        )
+                    }
+                    return@launch
+                }
+                val resp = api.liveChannels()
                 update {
                     it.copy(
                         liveLoading = false,
-                        liveChannels = resp.items,
-                        liveTotal = resp.total,
-                        liveCategories = cats?.categories ?: it.liveCategories,
-                        liveCounts = cats?.counts ?: it.liveCounts,
+                        liveAllowed = true,
+                        liveMode = resp.mode,
+                        liveChannels = resp.channels,
+                        liveCategories = resp.categories,
+                        liveCategory = it.liveCategory.ifBlank { "" },
                     )
                 }
             } catch (e: Exception) {
                 update { it.copy(liveLoading = false, liveError = friendly(e)) }
             }
+        }
+    }
+
+    /** Aplica categoria e busca sobre a lista já carregada. */
+    fun filterLive(category: String? = null, query: String? = null) {
+        update {
+            it.copy(
+                liveCategory = category ?: it.liveCategory,
+                liveQuery = query ?: it.liveQuery,
+            )
         }
     }
 
