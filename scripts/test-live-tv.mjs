@@ -159,18 +159,44 @@ check('toda URL de canal é https e está na própria allowlist', () => {
   }
 })
 
-check('todo canal tem nome, logo e status', () => {
-  for (const c of LIVE_CHANNELS) {
+/*
+  Os canais CURADOS (os 4 oficiais) exigem logo e status — foram verificados
+  à mão. Os IMPORTADOS vêm de playlists públicas: muitos não têm `tvg-logo`, e
+  exigir logo deles derrubaria o catálogo inteiro por um detalhe cosmético
+  (a interface cai nas iniciais do canal quando falta logo).
+*/
+check('todo canal curado tem nome, logo e status', () => {
+  for (const c of LIVE_CHANNELS.filter((x) => !x.imported)) {
     assert.ok(c.name && c.name.length > 1, `${c.id} sem nome`)
     assert.ok(c.logo && c.logo.startsWith('https://'), `${c.id} sem logo https`)
     assert.ok(['aprovada', 'pendente'].includes(c.status), `${c.id} status inválido`)
   }
 })
 
-check('nenhum canal aponta para host fora de .gov.br/.leg.br/.ebc/.uol', () => {
-  // Guarda-corpo contra playlist pirata entrar no catálogo por engano.
+check('todo canal importado tem nome e status', () => {
+  for (const c of LIVE_CHANNELS.filter((x) => x.imported)) {
+    assert.ok(c.name && c.name.length > 1, `${c.id} sem nome`)
+    assert.ok(['aprovada', 'pendente'].includes(c.status), `${c.id} status inválido`)
+  }
+})
+
+/*
+  Guarda-corpo editorial, aplicado SÓ aos canais curados.
+
+  Os 4 curados são emissoras públicas/oficiais: o host tem de ser de domínio
+  público. Isso impede que alguém troque a URL de um deles por uma playlist
+  pirata sem que o CI perceba.
+
+  Os importados NÃO passam por esta regra, e é deliberado: eles vêm de
+  playlists públicas de terceiros (FAST, emissoras regionais, canais
+  comunitários) cujos hosts são legítimos mas não são .gov.br. Aplicar a
+  regra a eles reduziria o catálogo a 4 canais — o oposto do que o projeto
+  pede. O que os protege é outra coisa: cada um foi testado (manifesto +
+  segmento de vídeo) e a allowlist do proxy é o próprio host da URL.
+*/
+check('nenhum canal CURADO aponta para host fora de .gov.br/.leg.br/.ebc/.uol', () => {
   const allowed = /(\.gov\.br|\.leg\.br|\.jus\.br|\.ebc\.com\.br|\.uol\.com\.br)$/
-  for (const c of LIVE_CHANNELS) {
+  for (const c of LIVE_CHANNELS.filter((x) => !x.imported)) {
     for (const h of c.hosts) {
       assert.ok(allowed.test(h), `${c.id} → host suspeito: ${h}`)
     }
