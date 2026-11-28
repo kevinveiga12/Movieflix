@@ -2,7 +2,7 @@
   "version": "1.0.18",
   "versionCode": 20,
   "apkUrl": "https://movieflix.velixir.run/api/apps/tv/download",
-  "sha256": "a1bc278bbb1b33b7d7ab42ec4db405bd3844bf027bc669f6703370f174153d46",
+  "sha256": "4a6e64582c36ccf51686b66cf853357a7eddd13214ebb5c04254e54641e8fbbc",
   "notes": [
     "Controle remoto corrigido na tela de pagamento com cartão: agora dá para descer do número para validade, CVV e nome, e chegar ao botão Pagar",
     "Teclado na tela abre e fecha sozinho ao navegar entre os campos do cartão, com foco visível em cada campo",
@@ -16,6 +16,6 @@
     "Proteção contra a tela de descanso durante a reprodução"
   ],
   "mandatory": false,
-  "publishedAt": "2026-11-28T23:00:33Z",
+  "publishedAt": "2026-11-28T23:16:07Z",
   "minSupportedVersionCode": 0
 }
