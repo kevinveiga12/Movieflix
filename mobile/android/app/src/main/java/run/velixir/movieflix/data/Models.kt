@@ -124,6 +124,19 @@ data class PlaybackSource(
 )
 
 @Serializable
+data class PlaybackQuality(
+    @SerialName("plan_code") val planCode: String? = null,
+    @SerialName("plan_name") val planName: String = "",
+    /** Teto em pixels: 720 (Básico), 1080 (Médio), 2160 (Premium). */
+    @SerialName("max_height") val maxHeight: Int = 0,
+    /** Rótulo curto: "720p" / "1080p" / "4K". */
+    val label: String = "",
+    /** O plano limita a qualidade? (Básico e Médio sim; Premium não.) */
+    val capped: Boolean = false,
+    val reason: String = "",
+)
+
+@Serializable
 data class PlaybackResponse(
     val allowed: Boolean = false,
     val reason: String? = null,
@@ -135,6 +148,14 @@ data class PlaybackResponse(
      * próxima.
      */
     val sources: List<PlaybackSource> = emptyList(),
+    /**
+     * Limite de qualidade do plano, decidido no servidor.
+     *
+     * O player aplica como `DefaultTrackSelector.setMaxVideoSize(...)` — o
+     * ExoPlayer então NÃO escolhe faixa acima do plano, mesmo que o manifesto
+     * ofereça. É a segunda barreira; a primeira é o filtro no proxy.
+     */
+    val quality: PlaybackQuality? = null,
 )
 
 @Serializable

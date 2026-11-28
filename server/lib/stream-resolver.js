@@ -42,6 +42,8 @@
  * chama cai no modo embed de sempre — o player nunca fica sem caminho.
  */
 
+import { signStreamParams } from './video-quality.js'
+
 /** UA de navegador real: os provedores devolvem 403 para UA de robô. */
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -791,7 +793,7 @@ export async function resolveMp4Stream({ embedUrl, timeoutMs = 9000 }) {
  * navegador as resolvesse sozinho, pediria ao CDN do provedor — e o CORS
  * recusaria. Aqui cada URI vira uma URL absoluta do nosso `/api/stream`.
  */
-export function rewritePlaylist(text, baseUrl, referer) {
+export function rewritePlaylist(text, baseUrl, referer, cap = 0) {
   const base = new URL(baseUrl)
   const proxify = (uri) => {
     const abs = new URL(uri, base).toString()
@@ -800,7 +802,20 @@ export function rewritePlaylist(text, baseUrl, referer) {
     // players de TV fazem a mesma checagem. O nome é decorativo — quem manda
     // é `u` — mas precisa existir.
     const ext = /\.m3u8(\?|$)/i.test(abs) ? 'index.m3u8' : 'seg.mp4'
-    return `/api/stream/${ext}?u=${encodeURIComponent(abs)}&r=${encodeURIComponent(referer)}`
+    /**
+     * O LIMITE DE QUALIDADE VIAJA COM A URL.
+     *
+     * Quando o manifesto foi servido com um teto (`cap`), cada URI filha
+     * (variante, playlist de mídia, segmento) precisa carregar o MESMO teto e
+     * a MESMA assinatura. Sem isso, o player poderia pedir a variante 4K
+     * diretamente ao proxy e o limite morreria na primeira troca de faixa.
+     */
+    const qs = new URLSearchParams({ u: abs, r: referer })
+    if (cap > 0) {
+      qs.set('q', String(cap))
+      qs.set('s', signStreamParams({ u: abs, r: referer, cap }))
+    }
+    return `/api/stream/${ext}?${qs.toString()}`
   }
 
   return text

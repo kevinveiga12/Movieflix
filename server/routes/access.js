@@ -21,6 +21,8 @@ import {
   MEGAEMBED_ONLY,
 } from '../lib/megaembed.js'
 import { resolvePlaybackChain, recentPlaybackDecisions, breakerStatus } from '../lib/playback-chain.js'
+import { qualityForAccess, signedStreamUrl } from '../lib/video-quality.js'
+import { isAllowedStreamHost } from '../lib/stream-resolver.js'
 import { isKidsRequest } from '../lib/profile-context.js'
 import { isKidsContent } from '../lib/profiles.js'
 
@@ -165,6 +167,17 @@ router.post('/playback/authorize', strict, async (req, res, next) => {
     recordDenial({ tmdbId, reason: 'allowed', userId: auth.user.id })
 
     /**
+     * LIMITE DE QUALIDADE DO PLANO — decidido AQUI, a cada autorização.
+     *
+     * Lido de `accessState` (que lê `app_metadata`), então upgrade/downgrade
+     * vale na próxima reprodução. O teto vai junto com as URLs assinadas, e o
+     * proxy `/api/stream` filtra o manifesto por ele — o player não recebe
+     * faixa acima do plano.
+     */
+    const quality = qualityForAccess(auth.access)
+    const maxHeight = quality.max_height
+
+    /**
      * MODO DIRETO vs EMBED.
      *
      * Se o admin cadastrou um ARQUIVO (.mp4/.m3u8), ele é a única fonte: o
@@ -179,7 +192,25 @@ router.post('/playback/authorize', strict, async (req, res, next) => {
 
     let sources
     if (isDirect) {
-      sources = [{ id: 'direct', label: 'Arquivo', url: sourceUrl, mode: 'direct', verified: true }]
+      /**
+       * Arquivo cadastrado pelo admin.
+       *
+       * Se for um HLS do provedor (host permitido), passa pelo proxy assinado
+       * com o teto — o filtro do manifesto vale igual. Se for um arquivo em
+       * outro host (ex.: MP4 num CDN próprio), não há manifesto para filtrar:
+       * o limite fica com o player (hls.js/ExoPlayer), que recusa faixa acima
+       * do plano.
+       */
+      const proxied = /^https:\/\//i.test(sourceUrl) && isAllowedStreamHost(sourceUrl)
+      const url = proxied
+        ? signedStreamUrl({
+            url: sourceUrl,
+            referer: 'https://v2.watchplay.shop/',
+            maxHeight,
+            kind: /\.m3u8(\?|#|$)/i.test(sourceUrl) ? 'index.m3u8' : 'video.mp4',
+          })
+        : sourceUrl
+      sources = [{ id: 'direct', label: 'Arquivo', url, mode: 'direct', verified: true }]
     } else {
       /**
        * ══════════════════════════════════════════════════════════════════════
@@ -206,7 +237,7 @@ router.post('/playback/authorize', strict, async (req, res, next) => {
       const e = title.type === 'tv' || season != null ? episode : null
 
       sources = MEGAEMBED_ONLY === false
-        ? await resolvePlaybackChain({ tmdbId, season: s, episode: e })
+        ? await resolvePlaybackChain({ tmdbId, season: s, episode: e, maxHeight })
         : []
 
       /**
@@ -245,6 +276,13 @@ router.post('/playback/authorize', strict, async (req, res, next) => {
         label: auth.access?.reason === 'plan' ? 'Plano ativo' : 'Mês grátis',
         expires_at: auth.access?.plan?.expires_at ?? auth.access?.trialEndsAt ?? null,
       },
+      /**
+       * Limite de qualidade do plano — o player usa isto para:
+       *   • aplicar a segunda barreira (hls.autoLevelCapping / maxVideoSize);
+       *   • mostrar a qualidade em uso;
+       *   • avisar "seu plano permite até 1080p" quando `capped`.
+       */
+      quality,
       access: auth.access ?? null,
     })
   } catch (e) {
@@ -278,6 +316,9 @@ router.get('/subscription', strict, async (req, res, next) => {
         : null,
       active: state.allowed,
       access: state,
+      // Limite de qualidade do plano — a tela de conta mostra "seu plano
+      // permite até 1080p" sem precisar abrir o player.
+      quality: qualityForAccess(state),
     })
   } catch (e) {
     next(e)

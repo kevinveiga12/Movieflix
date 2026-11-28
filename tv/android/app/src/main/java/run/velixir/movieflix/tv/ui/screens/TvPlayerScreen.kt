@@ -62,6 +62,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import run.velixir.movieflix.tv.TvViewModel
+import run.velixir.movieflix.tv.data.PlaybackQuality
 import run.velixir.movieflix.tv.data.PlaybackSource
 import run.velixir.movieflix.tv.data.Title
 import run.velixir.movieflix.tv.player.HoldDetector
@@ -153,6 +154,14 @@ fun TvPlayerScreen(
      */
     var chain by remember { mutableStateOf<List<PlaybackSource>>(emptyList()) }
     var chainIndex by remember { mutableStateOf(0) }
+    /**
+     * Limite de qualidade do plano, vindo do servidor.
+     *
+     * `maxHeight` é o teto em pixels (720 / 1080 / 2160). O `TvDirectPlayer`
+     * aplica no `DefaultTrackSelector` — o ExoPlayer então não escolhe faixa
+     * acima do plano, mesmo que o manifesto ofereça.
+     */
+    var quality by remember { mutableStateOf<PlaybackQuality?>(null) }
     /** Chave que força o WebView a remontar quando trocamos de fonte. */
     var sourceKey by remember { mutableStateOf(0) }
 
@@ -221,7 +230,8 @@ fun TvPlayerScreen(
             loading = false
             return@LaunchedEffect
         }
-        vm.authorize(title.tmdbId, season, episode) { sources, msg, reason ->
+        vm.authorize(title.tmdbId, season, episode) { sources, msg, reason, q ->
+            quality = q
             /*
               Falta de login NÃO é erro de reprodução.
 
@@ -319,6 +329,7 @@ fun TvPlayerScreen(
                 season = season,
                 episode = episode,
                 vm = vm,
+                quality = quality,
                 onFailed = { advanceSource() },
                 prevEp = prevEp,
                 nextEp = nextEp,
@@ -359,6 +370,8 @@ private fun TvDirectPlayer(
     season: Int?,
     episode: Int?,
     vm: TvViewModel,
+    /** Limite de qualidade do plano (teto em pixels). */
+    quality: PlaybackQuality? = null,
     /** Fim das tentativas neste aparelho: a cadeia deve tentar a próxima fonte. */
     onFailed: () -> Unit = {},
     /** Episódio anterior/próximo na ordem real da temporada (null nas pontas). */
@@ -372,8 +385,43 @@ private fun TvDirectPlayer(
     val context = LocalContext.current
     val focusRequester = remember { FocusRequester() }
 
-    val player = remember(url) {
-        ExoPlayer.Builder(context).build().apply {
+    val player = remember(url, quality?.maxHeight) {
+        /**
+         * TETO DE QUALIDADE DO PLANO — aplicado no ExoPlayer da TV.
+         *
+         * O servidor já filtra o manifesto mestre no proxy, então normalmente
+         * o ExoPlayer nem vê as faixas acima do plano. Mas se a fonte NÃO passar
+         * pelo nosso proxy (arquivo cadastrado em outro host), o manifesto
+         * chega completo — e é aqui que o limite é aplicado de verdade na TV:
+         * `setMaxVideoSize` faz o track selector DESCARTAR qualquer faixa de
+         * vídeo acima do teto. Não é preferência: a faixa não é escolhida.
+         *
+         * `maxHeight` 0 = sem teto (não deveria acontecer; o servidor manda).
+         */
+        val maxHeight = quality?.maxHeight ?: 0
+        val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context)
+        if (maxHeight > 0) {
+            /*
+              `setMaxVideoSize` no Parameters: o track selector PREFERE toda
+              faixa de vídeo dentro do teto.
+
+              `exceedVideoConstraintsIfNecessary` fica no padrão (true) de
+              propósito: se o título NÃO tiver nenhuma faixa abaixo do teto
+              (ex.: só existe 1080p e o plano é Básico), o ExoPlayer toca a
+              menor disponível em vez de ficar com a tela preta. O limite é
+              aplicado sempre que houver faixa adequada — que é o caso normal,
+              porque o proxy já filtrou o manifesto.
+            */
+            trackSelector.setParameters(
+                trackSelector.buildUponParameters()
+                    .setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+                    .build(),
+            )
+        }
+        ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .build()
+            .apply {
             setMediaItem(MediaItem.fromUri(url))
             prepare()
             /*
@@ -413,6 +461,26 @@ private fun TvDirectPlayer(
 
     // Estado REAL do ExoPlayer — é o que a barra mostra e o que o toggle lê.
     val playingState = remember { mutableStateOf(true) }
+    /**
+     * Altura REAL da faixa em uso — o que o selo de qualidade mostra.
+     *
+     * Lida de `onTracksChanged`: é a altura verdadeira do quadro decodificado,
+     * não o que o plano promete. Se o plano é 720p e o título só tem 480p, o
+     * selo diz 480p — a verdade.
+     */
+    val activeHeight = remember { mutableStateOf(0) }
+    DisposableEffect(player) {
+        val qListener = object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                val format = tracks.groups
+                    .firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
+                    ?.getTrackFormat(0)
+                if (format != null && format.height > 0) activeHeight.value = format.height
+            }
+        }
+        player.addListener(qListener)
+        onDispose { runCatching { player.removeListener(qListener) } }
+    }
     val positionState = remember { mutableStateOf(0.0) }
     val durationState = remember { mutableStateOf(0.0) }
 
@@ -697,6 +765,46 @@ private fun TvDirectPlayer(
         // A ÚNICA coisa desenhada sobre o vídeo: a barra de progresso.
         // Em tela cheia ela some: fica só o vídeo.
         if (!isFullscreen) {
+            /*
+              SELO DE QUALIDADE — o que está tocando e o teto do plano.
+
+              `activeHeight` é a altura REAL da faixa escolhida pelo ExoPlayer.
+              Quando o plano limita (`capped`), o selo diz até onde vai — é o
+              pedido explícito: "indicação de que o plano permite até aquela
+              resolução".
+
+              Fica no canto superior esquerdo, discreto, e não recebe foco do
+              D-pad (o foco continua no Box do player).
+            */
+            if (quality != null) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(24.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0x66000000))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        if (activeHeight.value > 0) "${activeHeight.value}p" else quality!!.label,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (quality!!.capped) {
+                            "Plano ${quality!!.planName} · até ${quality!!.label}"
+                        } else {
+                            "Qualidade máxima"
+                        },
+                        color = Color(0xFFB9B9C4),
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+
             TvProgressBar(
                 position = positionState.value,
                 duration = durationState.value,

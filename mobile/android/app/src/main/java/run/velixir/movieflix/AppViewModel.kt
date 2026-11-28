@@ -15,6 +15,7 @@ import run.velixir.movieflix.data.HistoryRow
 import run.velixir.movieflix.data.MovieFlixApi
 import run.velixir.movieflix.data.Plan
 import run.velixir.movieflix.data.PixCharge
+import run.velixir.movieflix.data.PlaybackQuality
 import run.velixir.movieflix.data.PlaybackSource
 import run.velixir.movieflix.data.Season
 import run.velixir.movieflix.data.SessionStore
@@ -419,10 +420,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         tmdbId: Long,
         season: Int?,
         episode: Int?,
-        onResult: (sources: List<PlaybackSource>, message: String?) -> Unit,
+        onResult: (sources: List<PlaybackSource>, message: String?, quality: PlaybackQuality?) -> Unit,
     ) {
         if (!session.isLoggedIn) {
-            onResult(emptyList(), "Crie sua conta ou entre para assistir.")
+            onResult(emptyList(), "Crie sua conta ou entre para assistir.", null)
             return
         }
         viewModelScope.launch {
@@ -434,12 +435,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val chain = r.sources.ifEmpty {
                         r.source?.let { listOf(it) } ?: emptyList()
                     }
-                    onResult(chain, null)
+                    // Limite de qualidade do plano — o player aplica no
+                    // DefaultTrackSelector (maxVideoSize).
+                    onResult(chain, null, r.quality)
                 } else {
-                    onResult(emptyList(), r.message ?: "Não foi possível liberar este título.")
+                    onResult(emptyList(), r.message ?: "Não foi possível liberar este título.", null)
                 }
             } catch (e: Exception) {
-                onResult(emptyList(), friendly(e))
+                onResult(emptyList(), friendly(e), null)
             }
         }
     }

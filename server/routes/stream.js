@@ -1,5 +1,5 @@
 /**
- * PROXY DO STREAM — `/api/stream?u=<url>&r=<referer>`
+ * PROXY DO STREAM — `/api/stream?u=<url>&r=<referer>&q=<teto>&s=<assinatura>`
  *
  * Existe por dois motivos, e os dois são obrigatórios:
  *
@@ -12,6 +12,24 @@
  *      responde 403. O navegador não deixa a gente forjar Referer, o servidor
  *      deixa.
  *
+ * ══════════════════════════════════════════════════════════════════════════════
+ * LIMITE DE QUALIDADE POR PLANO — AQUI É ONDE ELE É APLICADO DE VERDADE
+ * ══════════════════════════════════════════════════════════════════════════════
+ *
+ * O player recebe do servidor uma URL assinada com o teto do plano (`q`) e a
+ * assinatura (`s`). Quando o que se pede é um manifesto MESTRE (o que lista as
+ * variantes 480p/720p/1080p/4K), este proxy:
+ *
+ *   • lê as variantes;
+ *   • descarta as que estão ACIMA do teto;
+ *   • serve a MELHOR variante abaixo do teto (ou a menor, se nada couber);
+ *   • reescreve as URIs filhas carregando o MESMO teto e a MESMA assinatura.
+ *
+ * Ou seja: o cliente nunca recebe a lista com 4K quando o plano é Básico. Não é
+ * uma dica para o player — é o manifesto que ele recebe. E como a assinatura
+ * cobre `u`, `r` e `q`, trocar `q=720` por `q=2160` na barra de endereço faz a
+ * assinatura deixar de bater e o proxy recusar (403).
+ *
  * Segurança: `u` só pode apontar para os hosts de vídeo do provedor
  * (`isAllowedStreamHost`) e `r` só pode ser um dos Referers do provedor
  * (`isAllowedReferer`). Sem isso a rota seria um proxy aberto (SSRF).
@@ -22,6 +40,7 @@
 import { Router } from 'express'
 import { Readable } from 'node:stream'
 import { isAllowedStreamHost, isAllowedReferer, rewritePlaylist } from '../lib/stream-resolver.js'
+import { filterMasterPlaylist, verifyStreamSig } from '../lib/video-quality.js'
 
 export const streamRouter = Router()
 
@@ -34,10 +53,30 @@ const OPEN_TIMEOUT_MS = 15_000
 streamRouter.get(['/stream', '/stream.m3u8', '/stream/:name'], async (req, res) => {
   const raw = typeof req.query.u === 'string' ? req.query.u : ''
   const referer = typeof req.query.r === 'string' ? req.query.r : ''
+  const capRaw = typeof req.query.q === 'string' ? req.query.q : ''
+  const sig = typeof req.query.s === 'string' ? req.query.s : ''
 
   if (!raw) return res.status(400).json({ error: 'missing_u' })
   if (!isAllowedStreamHost(raw)) return res.status(403).json({ error: 'host_not_allowed' })
   if (!isAllowedReferer(referer)) return res.status(403).json({ error: 'referer_not_allowed' })
+
+  /**
+   * Teto de qualidade.
+   *
+   * `q` presente ⇒ a URL veio do player e TEM de estar assinada. Sem assinatura
+   * válida, recusamos: é o que impede alguém de pedir `q=2160` no plano Básico.
+   *
+   * `q` ausente ⇒ chamada legada (scripts de teste, URLs antigas em cache). O
+   * proxy funciona como antes, sem filtro — mas o player nunca gera URL assim.
+   */
+  let cap = 0
+  if (capRaw) {
+    cap = Number(capRaw)
+    if (!Number.isFinite(cap) || cap <= 0) return res.status(400).json({ error: 'bad_quality' })
+    if (!verifyStreamSig({ u: raw, r: referer, cap, sig })) {
+      return res.status(403).json({ error: 'bad_signature' })
+    }
+  }
 
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), OPEN_TIMEOUT_MS)
@@ -75,9 +114,29 @@ streamRouter.get(['/stream', '/stream.m3u8', '/stream/:name'], async (req, res) 
     if (isPlaylist) {
       // Playlist é texto e pequena: reescrevemos as URIs para passarem por aqui.
       const text = await upstream.text()
+
+      /**
+       * FILTRO DO MANIFESTO MESTRE.
+       *
+       * Só age quando há teto (`cap > 0`) e o texto é um mestre (tem
+       * `#EXT-X-STREAM-INF`). Uma playlist de MÍDIA (só segmentos) passa
+       * intacta — ela já é a variante escolhida.
+       */
+      let body = text
+      if (cap > 0) {
+        const filtered = filterMasterPlaylist(text, cap)
+        body = filtered.text
+        // Diagnóstico para o painel/teste: qual faixa foi servida.
+        res.setHeader('X-MovieFlix-Quality-Cap', String(cap))
+        if (filtered.applied && filtered.chosen) {
+          res.setHeader('X-MovieFlix-Quality-Served', String(filtered.chosen.height || 0))
+        }
+        if (filtered.capped) res.setHeader('X-MovieFlix-Quality-Capped', '1')
+      }
+
       res.setHeader('Content-Type', 'application/vnd.apple.mpegurl')
       res.setHeader('Cache-Control', 'no-store')
-      return res.status(upstream.status).send(rewritePlaylist(text, raw, referer))
+      return res.status(upstream.status).send(rewritePlaylist(body, raw, referer, cap))
     }
 
     // O CDN do provedor rotula os segmentos fMP4 como `text/javascript`

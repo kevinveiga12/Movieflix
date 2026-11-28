@@ -1866,6 +1866,43 @@ h4 {
   color: var(--text-muted);
 }
 
+/*
+  SELO DE QUALIDADE DO PLAYER.
+
+  Mostra a resolução REAL em uso e, quando o plano limita, até onde ele vai.
+  Discreto de propósito: fica abaixo do subtítulo, no canto do título, e não
+  disputa o clique com o vídeo (pointer-events: none).
+*/
+.player-quality {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  pointer-events: none;
+  flex-wrap: wrap;
+}
+
+.player-quality-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.5;
+}
+
+.player-quality-plan {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+
 .player-bottom {
   padding: clamp(16px, 2.5vw, 32px);
 }

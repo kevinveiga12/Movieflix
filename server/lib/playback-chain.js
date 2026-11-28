@@ -57,6 +57,7 @@ import {
   resolveMp4Stream,
   fetchOptions,
 } from './stream-resolver.js'
+import { signedStreamUrl } from './video-quality.js'
 
 /**
  * Provedores que podem abrir anúncio.
@@ -151,9 +152,18 @@ export function breakerStatus() {
  * Nunca lança: qualquer falha de um provedor vira um item a menos na cadeia, e
  * o motivo fica registrado em `recentPlaybackDecisions()`.
  */
-export async function resolvePlaybackChain({ tmdbId, season = null, episode = null }) {
+export async function resolvePlaybackChain({ tmdbId, season = null, episode = null, maxHeight = 0 }) {
   const id = String(tmdbId ?? '').trim()
   if (!/^\d+$/.test(id)) return []
+
+  /**
+   * Teto de qualidade do plano do cliente.
+   *
+   * Toda URL de HLS/MP4 que sai daqui é ASSINADA com este teto. O proxy
+   * `/api/stream` filtra o manifesto mestre por ele — é a aplicação real do
+   * limite. `0` (sem teto) só acontece em chamadas internas de diagnóstico.
+   */
+  const cap = Number(maxHeight) || 0
 
   const isEpisode = season != null && episode != null
   const sources = []
@@ -172,7 +182,7 @@ export async function resolvePlaybackChain({ tmdbId, season = null, episode = nu
       sources.push({
         id: 'direct',
         label: r.stream.label || 'Servidor principal',
-        url: `/api/stream.m3u8?u=${encodeURIComponent(r.stream.url)}&r=${encodeURIComponent(r.stream.referer)}`,
+        url: signedStreamUrl({ url: r.stream.url, referer: r.stream.referer, maxHeight: cap, kind: 'index.m3u8' }),
         mode: 'direct',
         verified: true,
         provider: 'watchplay',
@@ -243,7 +253,7 @@ export async function resolvePlaybackChain({ tmdbId, season = null, episode = nu
         sources.push({
           id: 'embedplayer-hls',
           label: stream.label || 'Servidor alternativo',
-          url: `/api/stream.m3u8?u=${encodeURIComponent(stream.url)}&r=${encodeURIComponent(stream.referer)}`,
+          url: signedStreamUrl({ url: stream.url, referer: stream.referer, maxHeight: cap, kind: 'index.m3u8' }),
           mode: 'direct',
           verified: true,
           provider: 'embedplayer',
@@ -285,7 +295,7 @@ export async function resolvePlaybackChain({ tmdbId, season = null, episode = nu
         sources.push({
           id: 'blogger-mp4',
           label: s.label || 'Servidor alternativo',
-          url: `/api/stream/video.mp4?u=${encodeURIComponent(s.url)}&r=${encodeURIComponent(s.referer)}`,
+          url: signedStreamUrl({ url: s.url, referer: s.referer, maxHeight: cap, kind: 'video.mp4' }),
           mode: 'direct',
           verified: true,
           provider: 'blogger',
@@ -305,7 +315,7 @@ export async function resolvePlaybackChain({ tmdbId, season = null, episode = nu
           sources.push({
             id: 'mp4-direct',
             label: s.label || 'Servidor alternativo',
-            url: `/api/stream/video.mp4?u=${encodeURIComponent(s.url)}&r=${encodeURIComponent(s.referer)}`,
+            url: signedStreamUrl({ url: s.url, referer: s.referer, maxHeight: cap, kind: 'video.mp4' }),
             mode: 'direct',
             verified: true,
             provider: 'mp4',

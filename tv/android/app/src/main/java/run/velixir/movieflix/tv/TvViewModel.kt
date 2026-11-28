@@ -15,6 +15,7 @@ import run.velixir.movieflix.tv.data.HistoryRow
 import run.velixir.movieflix.tv.data.MovieFlixApi
 import run.velixir.movieflix.tv.data.Plan
 import run.velixir.movieflix.tv.data.PixCharge
+import run.velixir.movieflix.tv.data.PlaybackQuality
 import run.velixir.movieflix.tv.data.PlaybackSource
 import run.velixir.movieflix.tv.data.Season
 import run.velixir.movieflix.tv.data.SessionStore
@@ -680,13 +681,13 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         tmdbId: Long,
         season: Int?,
         episode: Int?,
-        onResult: (List<PlaybackSource>, String?, String?) -> Unit,
+        onResult: (List<PlaybackSource>, String?, String?, PlaybackQuality?) -> Unit,
     ) {
         if (!session.isLoggedIn) {
             // Sem sessão: NÃO é erro de reprodução — é falta de login. O 3º
             // argumento ("unauthenticated") faz a tela mandar ao login em vez
             // de mostrar a mensagem com "Voltar".
-            onResult(emptyList(), "Entre na sua conta para assistir.", "unauthenticated")
+            onResult(emptyList(), "Entre na sua conta para assistir.", "unauthenticated", null)
             return
         }
         viewModelScope.launch {
@@ -698,9 +699,11 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                     val chain = r.sources.ifEmpty {
                         r.source?.let { listOf(it) } ?: emptyList()
                     }
-                    onResult(chain, null, null)
+                    // Limite de qualidade do plano — o player aplica no
+                    // DefaultTrackSelector (maxVideoSize).
+                    onResult(chain, null, null, r.quality)
                 } else {
-                    onResult(emptyList(), r.message ?: "Não foi possível liberar este título.", r.reason)
+                    onResult(emptyList(), r.message ?: "Não foi possível liberar este título.", r.reason, null)
                 }
             } catch (e: Exception) {
                 /*
@@ -722,10 +725,10 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                     // 401 = sessão inválida: manda ao login, não mostra erro.
-                    onResult(emptyList(), friendly(e), "unauthenticated")
+                    onResult(emptyList(), friendly(e), "unauthenticated", null)
                     return@launch
                 }
-                onResult(emptyList(), friendly(e), null)
+                onResult(emptyList(), friendly(e), null, null)
             }
         }
     }

@@ -168,6 +168,21 @@ export interface PlaybackAuth {
     verified?: boolean | null
   }>
   plan?: { code: string | null; label: string; expires_at: string | null }
+  /**
+   * Limite de qualidade do plano, decidido no servidor.
+   *
+   * `max_height` é o teto em pixels (720 / 1080 / 2160). O player aplica como
+   * segunda barreira (`hls.autoLevelCapping`) e mostra a qualidade em uso.
+   * `capped` = o plano limita a qualidade (Básico e Médio).
+   */
+  quality?: {
+    plan_code: string | null
+    plan_name: string
+    max_height: number
+    label: string
+    capped: boolean
+    reason: string
+  }
   requiredPlan?: string | null
   subscription?: { plan_code: string | null; status: string; expires_at: string | null } | null
 }

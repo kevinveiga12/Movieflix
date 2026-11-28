@@ -170,6 +170,17 @@ export function PlayerPage() {
    */
   const [paused, setPaused] = useState(false)
 
+  /**
+   * LIMITE DE QUALIDADE DO PLANO (decidido no servidor).
+   *
+   * `quality.max_height` é o teto em pixels. O servidor já filtra o manifesto
+   * mestre no proxy; aqui aplicamos a SEGUNDA barreira no hls.js
+   * (`autoLevelCapping`) — cobre fonte que não passa pelo nosso proxy.
+   */
+  const [quality, setQuality] = useState<PlaybackAuth['quality'] | null>(null)
+  /** Altura REAL da faixa em uso (do hls.js ou do <video>), em pixels. */
+  const [activeHeight, setActiveHeight] = useState(0)
+
   // ── Login obrigatório ────────────────────────────────────────────────────
   useEffect(() => {
     if (authLoading || user) return
@@ -230,6 +241,8 @@ export function PlayerPage() {
     setError(null)
     setNotFound(false)
     setStalled(false)
+    setQuality(null)
+    setActiveHeight(0)
 
     authorizePlayback({
       tmdbId: id,
@@ -239,6 +252,7 @@ export function PlayerPage() {
       if (cancelled) return
       setAuth(result)
       setAuthChecking(false)
+      setQuality(result.quality ?? null)
 
       if (result.allowed) {
         /**
@@ -316,12 +330,53 @@ export function PlayerPage() {
 
     const isHls = /\.m3u8(\?|#|$)/i.test(source.url)
 
+    /**
+     * TETO DE QUALIDADE DO PLANO — segunda barreira no hls.js.
+     *
+     * O servidor já filtra o manifesto mestre no proxy, então normalmente o
+     * hls.js nem vê as faixas acima do plano. Mas se a fonte NÃO passar pelo
+     * nosso proxy (arquivo cadastrado em outro host), o manifesto chega
+     * completo — e é aqui que o limite é aplicado de verdade no cliente:
+     * `autoLevelCapping` trava o nível máximo que o hls.js pode escolher.
+     *
+     * `maxHeight` 0 = sem teto (não deveria acontecer; o servidor sempre manda).
+     */
+    const maxHeight = quality?.max_height ?? 0
+
     if (isHls && !video.canPlayType('application/vnd.apple.mpegurl')) {
       if (Hls.isSupported()) {
         const hls = new Hls({ enableWorker: true, lowLatencyMode: false })
         hlsRef.current = hls
         hls.loadSource(source.url)
         hls.attachMedia(video)
+
+        /**
+         * Aplica o teto assim que o manifesto é lido.
+         *
+         * `levels` só existe depois de MANIFEST_PARSED. Escolhemos o índice da
+         * MAIOR faixa cuja altura cabe no plano e travamos ali. Se nenhuma
+         * couber, travamos no nível 0 (o mais baixo) — nunca liberamos o topo.
+         */
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (!maxHeight || !hls.levels?.length) return
+          let capIndex = -1
+          let bestHeight = 0
+          hls.levels.forEach((lvl, i) => {
+            const h = lvl.height || 0
+            if (h > 0 && h <= maxHeight && h >= bestHeight) {
+              bestHeight = h
+              capIndex = i
+            }
+          })
+          hls.autoLevelCapping = capIndex >= 0 ? capIndex : 0
+        })
+
+        // Qualidade REAL em uso — o que o selo do player mostra.
+        hls.on(Hls.Events.LEVEL_SWITCHED, (_e, data) => {
+          const lvl = hls.levels?.[data.level]
+          if (lvl?.height) setActiveHeight(lvl.height)
+        })
+
         hls.on(Hls.Events.ERROR, (_e, data) => {
           if (data.fatal) {
             setError('Não foi possível carregar o vídeo. Tente outro servidor.')
@@ -353,6 +408,29 @@ export function PlayerPage() {
       hlsRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, quality?.max_height])
+
+  /**
+   * QUALIDADE EM USO — leitura do <video>.
+   *
+   * Cobre o HLS nativo (Safari) e o MP4, onde não há `LEVEL_SWITCHED` do
+   * hls.js. `videoHeight` é a altura REAL do quadro decodificado — é o número
+   * honesto para o selo do player.
+   */
+  useEffect(() => {
+    if (source?.mode !== 'direct') return
+    const v = videoRef.current
+    if (!v) return
+    const read = () => {
+      if (v.videoHeight) setActiveHeight(v.videoHeight)
+    }
+    read()
+    v.addEventListener('loadedmetadata', read)
+    v.addEventListener('resize', read)
+    return () => {
+      v.removeEventListener('loadedmetadata', read)
+      v.removeEventListener('resize', read)
+    }
   }, [source])
 
   // ── Progresso: modo direto ───────────────────────────────────────────────
@@ -990,6 +1068,31 @@ export function PlayerPage() {
                 {title?.quality ? ` · ${title.quality}` : ''}
                 {title?.dublado_ptbr ? ' · Dublado (pt-BR)' : ''}
               </div>
+              {/*
+                SELO DE QUALIDADE — o que está tocando e o teto do plano.
+
+                Só no modo DIRETO: no embed o <video> é de outra origem e não
+                sabemos a resolução real. Mostrar ali seria adivinhar.
+
+                `activeHeight` é a altura REAL do quadro (hls.js ou <video>).
+                Quando o plano limita (`capped`), o selo diz até onde vai —
+                é o pedido explícito: "indicação de que o plano permite até
+                aquela resolução".
+              */}
+              {!isEmbed && quality ? (
+                <div className="player-quality" aria-live="polite">
+                  <span className="player-quality-badge">
+                    {activeHeight > 0 ? `${activeHeight}p` : quality.label}
+                  </span>
+                  {quality.capped ? (
+                    <span className="player-quality-plan">
+                      Plano {quality.plan_name} · até {quality.label}
+                    </span>
+                  ) : (
+                    <span className="player-quality-plan">Qualidade máxima</span>
+                  )}
+                </div>
+              ) : null}
             </div>
 
             <div className="player-top-actions">

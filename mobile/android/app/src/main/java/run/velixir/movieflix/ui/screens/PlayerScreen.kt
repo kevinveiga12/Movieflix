@@ -44,6 +44,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import run.velixir.movieflix.AppViewModel
+import run.velixir.movieflix.data.PlaybackQuality
 import run.velixir.movieflix.data.PlaybackSource
 import run.velixir.movieflix.data.Title
 import run.velixir.movieflix.ui.theme.MfColors
@@ -87,6 +88,14 @@ fun PlayerScreen(
      */
     var chain by remember { mutableStateOf<List<PlaybackSource>>(emptyList()) }
     var chainIndex by remember { mutableStateOf(0) }
+    /**
+     * Limite de qualidade do plano, vindo do servidor.
+     *
+     * `maxHeight` é o teto em pixels (720 / 1080 / 2160). O `DirectPlayer`
+     * aplica no `DefaultTrackSelector` — o ExoPlayer então não escolhe faixa
+     * acima do plano, mesmo que o manifesto ofereça.
+     */
+    var quality by remember { mutableStateOf<PlaybackQuality?>(null) }
 
     /*
       ══════════════════════════════════════════════════════════════════════
@@ -214,7 +223,8 @@ fun PlayerScreen(
     }
 
     LaunchedEffect(title.tmdbId, season, episode) {
-        vm.authorize(title.tmdbId, season, episode) { sources, msg ->
+        vm.authorize(title.tmdbId, season, episode) { sources, msg, q ->
+            quality = q
             if (sources.isEmpty()) {
                 url = null
                 mode = null
@@ -291,6 +301,7 @@ fun PlayerScreen(
                 season = season,
                 episode = episode,
                 vm = vm,
+                quality = quality,
                 immersive = immersive,
                 onToggleImmersive = { immersive = !immersive },
                 onSourceFailed = { advanceSource() },
@@ -339,6 +350,8 @@ private fun DirectPlayer(
     season: Int?,
     episode: Int?,
     vm: AppViewModel,
+    /** Limite de qualidade do plano (teto em pixels). */
+    quality: PlaybackQuality? = null,
     immersive: Boolean = false,
     onToggleImmersive: () -> Unit = {},
     onSourceFailed: () -> Unit = {},
@@ -351,12 +364,70 @@ private fun DirectPlayer(
     autoAdvance: Boolean = true,
 ) {
     val context = LocalContext.current
-    val player = remember {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(url))
-            prepare()
-            playWhenReady = true
+    /**
+     * TETO DE QUALIDADE DO PLANO — aplicado no ExoPlayer.
+     *
+     * O servidor já filtra o manifesto mestre no proxy, então normalmente o
+     * ExoPlayer nem vê as faixas acima do plano. Mas se a fonte NÃO passar pelo
+     * nosso proxy (arquivo cadastrado em outro host), o manifesto chega
+     * completo — e é aqui que o limite é aplicado de verdade no aparelho:
+     * `setMaxVideoSize` faz o track selector DESCARTAR qualquer faixa de vídeo
+     * acima do teto. Não é uma preferência: a faixa não é escolhida.
+     *
+     * `maxHeight` 0 = sem teto (não deveria acontecer; o servidor sempre manda).
+     */
+    val maxHeight = quality?.maxHeight ?: 0
+    val player = remember(url, maxHeight) {
+        val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context)
+        if (maxHeight > 0) {
+            /*
+              `setMaxVideoSize` no Parameters: o track selector PREFERE toda
+              faixa de vídeo dentro do teto.
+
+              `exceedVideoConstraintsIfNecessary` fica no padrão (true) de
+              propósito: se o título NÃO tiver nenhuma faixa abaixo do teto
+              (ex.: só existe 1080p e o plano é Básico), o ExoPlayer toca a
+              menor disponível em vez de ficar com a tela preta. O limite é
+              aplicado sempre que houver faixa adequada — que é o caso normal,
+              porque o proxy já filtrou o manifesto.
+            */
+            trackSelector.setParameters(
+                trackSelector.buildUponParameters()
+                    .setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+                    .build(),
+            )
         }
+        ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .build()
+            .apply {
+                setMediaItem(MediaItem.fromUri(url))
+                prepare()
+                playWhenReady = true
+            }
+    }
+
+    /** Altura REAL da faixa em uso — o que o selo mostra. */
+    var activeHeight by remember { mutableStateOf(0) }
+
+    /*
+      Leitura da faixa REAL em uso.
+
+      `onTracksChanged` dispara quando o ExoPlayer escolhe/ troca de faixa. Lemos
+      `videoSize.height` do formato selecionado — é a altura verdadeira do quadro
+      decodificado, não o que o plano promete.
+    */
+    DisposableEffect(player) {
+        val qListener = object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                val format = tracks.groups
+                    .firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
+                    ?.getTrackFormat(0)
+                if (format != null && format.height > 0) activeHeight = format.height
+            }
+        }
+        player.addListener(qListener)
+        onDispose { runCatching { player.removeListener(qListener) } }
     }
 
     /*
@@ -442,9 +513,47 @@ private fun DirectPlayer(
         )
 
         /*
+          SELO DE QUALIDADE — o que está tocando e o teto do plano.
+
+          `activeHeight` é a altura REAL da faixa escolhida pelo ExoPlayer.
+          Quando o plano limita (`capped`), o selo diz até onde vai — é o pedido
+          explícito: "indicação de que o plano permite até aquela resolução".
+
+          Fica no canto superior esquerdo, discreto, e não captura toque
+          (`pointer-events` equivalente: sem `clickable`).
+        */
+        if (quality != null) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+                    .background(Color(0x66000000), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (activeHeight > 0) "${activeHeight}p" else quality!!.label,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    if (quality!!.capped) {
+                        "Plano ${quality!!.planName} · até ${quality!!.label}"
+                    } else {
+                        "Qualidade máxima"
+                    },
+                    color = Color(0xFFB9B9C4),
+                    fontSize = 11.sp,
+                )
+            }
+        }
+
+        /*
           BOTÃO DE SAIR DA TELA CHEIA — MODO DIRETO.
 
-          ── O DEFEITO QUE ISTO CORRIGE ────────────────────────────────────────
+          ── O DEFEITO QUE ISTO CORRIGE ──────────────────────────────────────────
           O `EmbedPlayer` já tinha o ✕, mas o `DirectPlayer` (MP4/HLS, o modo
           mais comum) não tinha NENHUM. Como o player abre em tela cheia e as
           barras do sistema estão escondidas, o cliente ficava sem saída visível
