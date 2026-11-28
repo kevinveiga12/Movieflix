@@ -259,9 +259,21 @@ async function main() {
   const working = results.filter((r) => r.status === 'OK')
   console.log(`\nreproduzindo: ${working.length}`)
 
+  /*
+    SÓ HTTPS.
+
+    O proxy do servidor (`isAllowedLiveHost`) exige `https:` — é uma decisão
+    de segurança, não um detalhe: um manifesto em http pode ser alterado no
+    caminho e apontar para qualquer host. Um canal http, portanto, NUNCA
+    reproduziria no app; mantê-lo no catálogo só produziria card que não abre.
+    Na primeira importação isso descartou 340 canais.
+  */
+  const httpsOnly = working.filter((c) => /^https:\/\//i.test(c.playUrl || c.url))
+  console.log(`após exigir https: ${httpsOnly.length} (descartados ${working.length - httpsOnly.length})`)
+
   // Dedupe por nome normalizado, mantendo o de maior segmento
   const byName = new Map()
-  for (const c of working) {
+  for (const c of httpsOnly) {
     const k = normName(c.name) || c.url
     const prev = byName.get(k)
     if (!prev || (c.bytes || 0) > (prev.bytes || 0)) byName.set(k, c)

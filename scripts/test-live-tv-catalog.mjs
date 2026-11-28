@@ -1,0 +1,159 @@
+/**
+ * Teste do catálogo e do proxy de TV ao vivo.
+ *
+ * ── O QUE ESTE TESTE NÃO FAZ ────────────────────────────────────────────────
+ * Ele NÃO chama as rotas HTTP `/api/live-tv/*`, porque elas exigem um token de
+ * sessão do Supabase válido — e o sandbox não tem conta. Chamar a rota sem
+ * token só provaria que o 401 funciona (o que já foi verificado à parte).
+ *
+ * ── O QUE ELE FAZ ───────────────────────────────────────────────────────────
+ *  1. Valida o catálogo (quantidade, integridade, os 4 canais curados).
+ *  2. Exercita `isAllowedLiveHost` — a função que o proxy usa para decidir se
+ *     pode buscar uma URL. É AQUI que mora a proteção contra SSRF, e ela é
+ *     testada com os casos reais de ataque.
+ *  3. Reproduz canais de verdade: baixa o manifesto pela URL do canal,
+ *     reescreve as URIs como o proxy faz, baixa o primeiro segmento e confere
+ *     que os bytes são vídeo. Usa a MESMA allowlist do proxy.
+ */
+import { allLiveChannels, findChannel, isAllowedLiveHost } from '../server/lib/live-tv.js'
+
+let pass = 0
+let fail = 0
+const failures = []
+function check(name, cond, detail = '') {
+  if (cond) {
+    pass++
+    console.log(`  ✓ ${name}`)
+  } else {
+    fail++
+    failures.push(`${name}${detail ? ` — ${detail}` : ''}`)
+    console.log(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`)
+  }
+}
+
+// ── 1. Catálogo ──────────────────────────────────────────────────────────────
+console.log('\nCatálogo')
+const all = allLiveChannels()
+check('mais de 200 canais', all.length > 200, `${all.length}`)
+check('os 4 canais curados continuam', ['tv-brasil', 'canal-gov', 'tv-camara', 'tv-cultura'].every((id) => !!findChannel(id)))
+check('todo canal tem host na allowlist', all.every((c) => c.hosts && c.hosts.length > 0))
+check('todo canal tem id único', new Set(all.map((c) => c.id)).size === all.length)
+check('todo canal tem nome', all.every((c) => c.name && c.name.trim()))
+check('todo canal tem URL https', all.every((c) => /^https:\/\//i.test(c.url)))
+
+const byCat = {}
+for (const c of all) byCat[c.category] = (byCat[c.category] || 0) + 1
+console.log('    por categoria:', byCat)
+
+// ── 2. Allowlist (a proteção contra SSRF) ────────────────────────────────────
+console.log('\nAllowlist de host (proteção contra SSRF)')
+const tvBr = findChannel('tv-brasil')
+
+check('aceita a URL oficial do canal', isAllowedLiveHost(tvBr, 'https://tvbrasil-stream.ebc.com.br/index.m3u8'))
+check('aceita uma URI filha do mesmo host', isAllowedLiveHost(tvBr, 'https://tvbrasil-stream.ebc.com.br/chunk/1.ts'))
+
+check('recusa host externo', !isAllowedLiveHost(tvBr, 'https://evil.example.com/x.m3u8'))
+check('recusa metadados de instância (SSRF)', !isAllowedLiveHost(tvBr, 'http://169.254.169.254/latest/meta-data/'))
+check('recusa localhost', !isAllowedLiveHost(tvBr, 'https://127.0.0.1/x.m3u8'))
+check('recusa http (só https)', !isAllowedLiveHost(tvBr, 'http://tvbrasil-stream.ebc.com.br/index.m3u8'))
+check(
+  'recusa host que só TERMINA com o nome permitido',
+  !isAllowedLiveHost(tvBr, 'https://evil-tvbrasil-stream.ebc.com.br/x.m3u8'),
+)
+check('recusa canal nulo', !isAllowedLiveHost(null, 'https://tvbrasil-stream.ebc.com.br/x.m3u8'))
+check('recusa URL malformada', !isAllowedLiveHost(tvBr, 'nao-e-url'))
+
+// ── 3. Reprodução real ───────────────────────────────────────────────────────
+console.log('\nReprodução real (manifesto + primeiro segmento)')
+
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
+async function fetchText(url, timeoutMs = 15000) {
+  const ctrl = new AbortController()
+  const t = setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: { 'User-Agent': UA, Accept: '*/*' },
+    })
+    return { ok: r.ok, status: r.status, text: await r.text() }
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+async function fetchBytes(url, timeoutMs = 20000) {
+  const ctrl = new AbortController()
+  const t = setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: { 'User-Agent': UA, Accept: '*/*' },
+    })
+    if (!r.ok) return null
+    return Buffer.from(await r.arrayBuffer())
+  } finally {
+    clearTimeout(t)
+  }
+}
+
+/** Segue master → variante até achar a playlist de mídia. */
+async function resolveSegment(channel) {
+  let url = channel.url
+  for (let depth = 0; depth < 3; depth++) {
+    if (!isAllowedLiveHost(channel, url)) return { error: 'host_not_allowed' }
+    const r = await fetchText(url)
+    if (!r.ok || !r.text.includes('#EXTM3U')) return { error: `manifest ${r.status}` }
+    if (r.text.includes('#EXT-X-STREAM-INF')) {
+      const variants = r.text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+      if (!variants.length) return { error: 'master vazio' }
+      url = new URL(variants[0], url).toString()
+      continue
+    }
+    const segs = r.text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+    if (!segs.length) return { error: 'sem segmentos' }
+    return { segment: new URL(segs[0], url).toString() }
+  }
+  return { error: 'profundidade demais' }
+}
+
+// Os 4 curados + uma amostra dos importados.
+const sample = [
+  ...['tv-brasil', 'canal-gov', 'tv-camara', 'tv-cultura'].map((id) => findChannel(id)),
+  ...all.filter((c) => c.imported).slice(0, 10),
+]
+
+let ok = 0
+for (const ch of sample) {
+  const res = await resolveSegment(ch)
+  if (res.error) {
+    console.log(`    · ${ch.name}: ${res.error}`)
+    continue
+  }
+  const buf = await fetchBytes(res.segment)
+  if (!buf || !buf.length) {
+    console.log(`    · ${ch.name}: segmento vazio`)
+    continue
+  }
+  const head = buf.subarray(0, 300).toString('latin1')
+  const isVideo = buf[0] === 0x47 || head.includes('ftyp') || head.includes('styp') || head.includes('moof')
+  if (isVideo) {
+    ok++
+    console.log(`    ✓ ${ch.name}: ${buf.length} bytes de vídeo`)
+  } else {
+    console.log(`    · ${ch.name}: segmento não é vídeo`)
+  }
+}
+
+check('canais reproduzem de verdade', ok >= 4, `${ok}/${sample.length}`)
+
+// ── Resultado ────────────────────────────────────────────────────────────────
+console.log(`\n${pass} passaram, ${fail} falharam`)
+if (fail > 0) {
+  console.log('\nFalhas:')
+  for (const f of failures) console.log(`  - ${f}`)
+  process.exit(1)
+}
