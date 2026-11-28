@@ -187,7 +187,7 @@ fun MovieFlixTvApp(
       ViewModel já marca `liveAllowed = false` e a aba não é desenhada.
 
       Isto é só a interface: quem protege de verdade são as rotas
-      `/api/live-tv/*`, que devolvem 403 sem autorização.
+      `/api/live-tv/...`, que devolvem 403 sem autorização.
     */
     LaunchedEffect(s.loggedIn, s.email) {
         vm.checkLiveAccess()
