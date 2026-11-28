@@ -68,9 +68,21 @@ android {
             automaticamente quando há versão nova. Mostra versão instalada e
             disponível, tem botão "Atualizar" clicável pelo controle e, sem
             atualização, "Continuar" leva ao catálogo.
+
+          1.0.17 — limite de qualidade de vídeo por plano no ExoPlayer.
+
+          O teto do plano (Básico 720p, Médio 1080p, Premium 4K) agora é
+          aplicado de forma DURA: `setMaxVideoSize` + `setExceedVideoConstraintsIfNecessary(false)`.
+          Sem o segundo, o ExoPlayer ignora a restrição quando nenhuma faixa
+          cabe e escolhe a MELHOR — 4K no plano Básico.
+
+          Por que o versionCode subiu: o build anterior desta mesma correção
+          saiu com versionCode 18, igual ao 1.0.16 já publicado. O atualizador
+          só instala quando `versionCode > instalado`, então quem já estava no
+          1.0.16 nunca receberia a correção. 19 garante a entrega.
         */
-        versionCode = 18
-        versionName = "1.0.16"
+        versionCode = 19
+        versionName = "1.0.17"
 
         val api = (project.findProperty("movieflixApi") as String?) ?: "https://movieflix.velixir.run"
         buildConfigField("String", "API_BASE_URL", "\"$api\"")
