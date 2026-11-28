@@ -99,6 +99,42 @@ class MovieFlixApi(
     suspend fun seasons(tmdbId: Long): SeasonsResponse =
         json.decodeFromString(get("/api/db/series/$tmdbId/episodes"))
 
+    // ── TV AO VIVO ────────────────────────────────────────────────────────────
+
+    /**
+     * Catálogo de canais. O servidor pagina; `limit=0` traz tudo.
+     * A URL de origem não vem no JSON — só o `id`.
+     */
+    suspend fun liveChannels(
+        category: String = "Todos",
+        q: String = "",
+        limit: Int = 0,
+        offset: Int = 0,
+    ): LiveChannelsResponse {
+        val path = buildString {
+            append("/api/live/channels?category=")
+            append(java.net.URLEncoder.encode(category, "UTF-8"))
+            if (q.isNotBlank()) {
+                append("&q=")
+                append(java.net.URLEncoder.encode(q, "UTF-8"))
+            }
+            append("&limit=$limit&offset=$offset")
+        }
+        return json.decodeFromString(get(path))
+    }
+
+    suspend fun liveCategories(): LiveCategoriesResponse =
+        json.decodeFromString(get("/api/live/categories"))
+
+    /**
+     * URL de reprodução de um canal, já apontando para o nosso proxy.
+     *
+     * O ExoPlayer recebe esta URL e busca o manifesto aqui; o servidor resolve
+     * a origem pelo `id`. É o que evita CORS e Referer no aparelho.
+     */
+    fun liveStreamUrl(channelId: String): String =
+        "$baseUrl/api/live/hls/${java.net.URLEncoder.encode(channelId, "UTF-8")}"
+
     /**
      * Títulos que o provedor realmente serve.
      *

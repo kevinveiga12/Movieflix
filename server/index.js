@@ -17,6 +17,7 @@ import { dbCatalogRouter } from './routes/db-catalog.js'
 import { plansRouter } from './routes/plans.js'
 import { appsRouter, publicAppsRouter } from './routes/apps.js'
 import { streamRouter } from './routes/stream.js'
+import { liveRouter } from './routes/live.js'
 import megaembedRouter from './routes/megaembed.js'
 // TV AO VIVO — módulo independente, acesso privado do proprietário por padrão.
 import { liveTvRouter } from './routes/live-tv.js'
@@ -193,6 +194,11 @@ app.use('/api/mercadopago', mercadopagoWebhookRouter)
 // sessão: o player já autorizou o título, e o CDN do provedor não conhece
 // cookie nosso. A allowlist de hosts é o que impede uso como proxy aberto.
 app.use('/api', streamRouter)
+
+// TV AO VIVO. Vem antes do accessRouter pelo mesmo motivo do stream: o
+// catálogo é público e o proxy resolve a URL por id (nunca por URL do
+// cliente), então não há o que autorizar por sessão aqui.
+app.use('/api', liveRouter)
 
 app.use('/api', accessRouter)
 // Perfis da conta (limites por plano + perfil infantil).

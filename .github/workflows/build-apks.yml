@@ -33,6 +33,9 @@ on:
       - 'scripts/capture-tv-detail.sh'
       - 'scripts/capture-mobile-tabs.sh'
       - 'scripts/shot.sh'
+      - 'scripts/import-live-channels.mjs'
+      - 'scripts/test-live.mjs'
+      - 'server/data/live-channels.json'
       - '.github/workflows/build-apks.yml'
 
 jobs:
@@ -124,6 +127,15 @@ jobs:
       # `card_number` à função, este passo falha antes de chegar em produção.
       - name: Testes do pagamento com cartão
         run: node scripts/test-card.mjs
+
+      # ── Testes da TV ao vivo ───────────────────────────────────────────────
+      #
+      # Protege a meta do catálogo (>200 canais, >100 brasileiros), a
+      # integridade dos dados (id único, categoria válida, URL http) e — o mais
+      # importante — que o proxy NÃO aceite URL do cliente. Se alguém remover a
+      # checagem de origem, o proxy vira SSRF e este passo falha.
+      - name: Testes da TV ao vivo
+        run: node scripts/test-live.mjs
 
       # ── Testes da rota de capas (histórico/favoritos da TV) ────────────────
       #

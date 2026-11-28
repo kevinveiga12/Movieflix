@@ -12,6 +12,7 @@ import run.velixir.movieflix.data.ApiException
 import run.velixir.movieflix.data.CardCharge
 import run.velixir.movieflix.data.FavoriteRow
 import run.velixir.movieflix.data.HistoryRow
+import run.velixir.movieflix.data.LiveChannel
 import run.velixir.movieflix.data.MovieFlixApi
 import run.velixir.movieflix.data.Plan
 import run.velixir.movieflix.data.PixCharge
@@ -50,6 +51,15 @@ data class UiState(
     val adminStats: AdminStats? = null,
     val adminError: String? = null,
     val toast: String? = null,
+    // ── TV AO VIVO ──
+    val liveChannels: List<LiveChannel> = emptyList(),
+    val liveCategories: List<String> = emptyList(),
+    val liveCounts: Map<String, Int> = emptyMap(),
+    val liveCategory: String = "Todos",
+    val liveQuery: String = "",
+    val liveLoading: Boolean = false,
+    val liveError: String? = null,
+    val liveTotal: Int = 0,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -102,6 +112,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    // ── TV AO VIVO ────────────────────────────────────────────────────────────
+
+    /**
+     * Carrega o catálogo de canais.
+     *
+     * A categoria e a busca são aplicadas no SERVIDOR, não aqui: o catálogo
+     * tem mais de 2 mil canais e filtrar no aparelho custaria memória e tempo
+     * de abertura. O app guarda só a página que está mostrando.
+     */
+    fun loadLive(category: String? = null, query: String? = null) {
+        viewModelScope.launch {
+            val cat = category ?: _state.value.liveCategory
+            val q = query ?: _state.value.liveQuery
+            update { it.copy(liveLoading = true, liveError = null, liveCategory = cat, liveQuery = q) }
+            try {
+                val resp = api.liveChannels(category = cat, q = q)
+                val cats = runCatching { api.liveCategories() }.getOrNull()
+                update {
+                    it.copy(
+                        liveLoading = false,
+                        liveChannels = resp.items,
+                        liveTotal = resp.total,
+                        liveCategories = cats?.categories ?: it.liveCategories,
+                        liveCounts = cats?.counts ?: it.liveCounts,
+                    )
+                }
+            } catch (e: Exception) {
+                update { it.copy(liveLoading = false, liveError = friendly(e)) }
+            }
+        }
+    }
+
+    /** URL de reprodução de um canal (sempre pelo nosso proxy). */
+    fun liveUrl(channelId: String): String = api.liveStreamUrl(channelId)
 
     fun loadCatalog(kind: String, genre: String? = null) {
         viewModelScope.launch {

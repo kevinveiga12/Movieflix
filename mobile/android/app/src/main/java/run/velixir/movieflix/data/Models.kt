@@ -335,3 +335,45 @@ data class HistoryRow(
     @SerialName("episode_id") val episodeId: String? = null,
     @SerialName("updated_at") val updatedAt: String = "",
 )
+
+// ── TV AO VIVO ────────────────────────────────────────────────────────────────
+
+/**
+ * Canal do catálogo de TV ao vivo.
+ *
+ * O app NUNCA recebe a URL de origem: o servidor devolve só o `id`, e a
+ * reprodução passa por `/api/live/hls/{id}`. Isso mantém o proxy fechado
+ * (o cliente não pode pedir uma URL arbitrária) e permite trocar a origem de
+ * um canal no servidor sem atualizar o app.
+ */
+@Serializable
+data class LiveChannel(
+    val id: String = "",
+    val name: String = "",
+    val logo: String = "",
+    val category: String = "",
+    val country: String = "INT",
+    val open: Boolean = false,
+)
+
+@Serializable
+data class LiveChannelsResponse(
+    val total: Int = 0,
+    val items: List<LiveChannel> = emptyList(),
+    val meta: LiveMeta? = null,
+)
+
+@Serializable
+data class LiveMeta(
+    val total: Int = 0,
+    val brazilian: Int = 0,
+    val international: Int = 0,
+    val generatedAt: String? = null,
+)
+
+@Serializable
+data class LiveCategoriesResponse(
+    val categories: List<String> = emptyList(),
+    val counts: Map<String, Int> = emptyMap(),
+    val meta: LiveMeta? = null,
+)
