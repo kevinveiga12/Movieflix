@@ -1,4 +1,5 @@
 import { readAdminConfig } from './store.js'
+import { PLAN_MAX_HEIGHT, PLAN_QUALITY_LABEL } from './video-quality.js'
 
 /**
  * Preços dos planos — FONTE ÚNICA.
@@ -33,7 +34,7 @@ export const DEFAULT_PLANS = [
     price_cents: 1990,
     duration_days: 30,
     is_active: true,
-    features: ['Catálogo completo de filmes e séries', 'Qualidade HD', '1 tela por vez'],
+    features: ['Catálogo completo de filmes e séries', 'Qualidade até 720p', '1 tela por vez'],
   },
   {
     id: 'standard',
@@ -43,7 +44,7 @@ export const DEFAULT_PLANS = [
     price_cents: 2990,
     duration_days: 30,
     is_active: true,
-    features: ['Catálogo completo de filmes e séries', 'Qualidade Full HD', '2 telas ao mesmo tempo'],
+    features: ['Catálogo completo de filmes e séries', 'Qualidade até 1080p (Full HD)', '2 telas ao mesmo tempo'],
   },
   {
     id: 'premium',
@@ -55,7 +56,7 @@ export const DEFAULT_PLANS = [
     is_active: true,
     features: [
       'Catálogo completo de filmes e séries',
-      'Qualidade 4K quando disponível',
+      'Qualidade até 4K quando disponível',
       '4 telas ao mesmo tempo',
       'Suporte prioritário',
     ],
@@ -130,7 +131,28 @@ export async function resolvePlans() {
   }
   const config = await readAdminConfig()
   const base = fromDb.length > 0 ? fromDb : DEFAULT_PLANS
-  return applyAdminConfig(base, config)
+  const plans = applyAdminConfig(base, config)
+
+  /**
+   * TETO DE QUALIDADE EM CADA PLANO.
+   *
+   * A tela de planos passa a dizer a resolução EXATA que o plano entrega
+   * (720p / 1080p / 4K) — a mesma que o player aplica. Antes o texto era
+   * "Qualidade HD" / "Full HD", que não é a mesma coisa que 720p / 1080p e
+   * deixava o cliente sem saber o que esperar.
+   *
+   * Vem de `video-quality.js`, a fonte única da regra: se o mapa mudar, a tela
+   * e o player mudam juntos.
+   */
+  return plans.map((p) => {
+    const max = PLAN_MAX_HEIGHT[p.code]
+    if (!max) return p
+    return {
+      ...p,
+      max_height: max,
+      quality_label: PLAN_QUALITY_LABEL[p.code] ?? `${max}p`,
+    }
+  })
 }
 
 /**
