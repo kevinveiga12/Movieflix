@@ -124,3 +124,14 @@ curl -s https://movieflix.velixir.run/api/health
 
 Se o release mais novo falhar, publicar o último `Succeeded` mantém produção no
 código bom — nunca se aponta produção para um release `Failed`.
+
+## 2026-11-28 — release 292 falhou, 291 publicada
+
+A release 292 (commit `3ba951c`, o commit que publica o APK 1.0.17) falhou com o
+mesmo `404 (Not Found)` de retenção de fonte. A 291 (`a1f80c1`) compilou e foi
+publicada, mas é ANTERIOR ao commit do APK — então produção continuou servindo
+o 1.0.16.
+
+Lição: o commit que publica o APK precisa ele mesmo compilar. Quando ele falha,
+não basta publicar a release anterior: ela não contém o APK novo. Um commit
+seguinte (que reenvia a fonte) resolve, porque carrega o APK já comitado.
