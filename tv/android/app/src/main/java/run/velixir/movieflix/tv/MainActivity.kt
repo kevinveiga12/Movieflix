@@ -39,6 +39,7 @@ import run.velixir.movieflix.tv.ui.screens.TvGenresScreen
 import run.velixir.movieflix.tv.ui.screens.TvHistoryScreen
 import run.velixir.movieflix.tv.ui.screens.TvHomeScreen
 import run.velixir.movieflix.tv.ui.screens.TvLoginScreen
+import run.velixir.movieflix.tv.ui.screens.TvLiveScreen
 import run.velixir.movieflix.tv.ui.screens.TvCardScreen
 import run.velixir.movieflix.tv.ui.screens.TvPlansScreen
 import run.velixir.movieflix.tv.ui.screens.TvPixScreen
