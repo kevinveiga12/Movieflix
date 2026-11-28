@@ -2,6 +2,7 @@ import { Router } from 'express'
 import QRCode from 'qrcode'
 import { loadPlans } from '../lib/entitlement.js'
 import { readAdminConfig } from '../lib/store.js'
+import { PLAN_MAX_HEIGHT, PLAN_QUALITY_LABEL } from '../lib/video-quality.js'
 
 /**
  * Planos e tabela de preços por período.
@@ -227,6 +228,20 @@ router.get('/', async (req, res, next) => {
         ...p,
         price_label: brl(p.price_cents),
         periods,
+        /**
+         * TETO DE QUALIDADE DO PLANO.
+         *
+         * A tela de planos diz a resolução EXATA que o plano entrega
+         * (720p / 1080p / 4K) — a mesma que o player aplica. Vem de
+         * `video-quality.js`, a fonte única da regra: tela e reprodução não
+         * podem divergir.
+         */
+        ...(PLAN_MAX_HEIGHT[p.code]
+          ? {
+              max_height: PLAN_MAX_HEIGHT[p.code],
+              quality_label: PLAN_QUALITY_LABEL[p.code] ?? `${PLAN_MAX_HEIGHT[p.code]}p`,
+            }
+          : {}),
         // Mantém o link do plano mensal para quem já usava esse campo.
         whatsapp_url: periods[0].whatsapp_url,
       }
