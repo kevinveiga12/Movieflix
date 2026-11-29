@@ -371,3 +371,17 @@ data class LiveChannelsResponse(
     val categories: List<LiveCategory> = emptyList(),
     val channels: List<LiveChannel> = emptyList(),
 )
+
+/**
+ * Ticket de reprodução de um canal.
+ *
+ * O ExoPlayer busca o manifesto sem cabeçalho `Authorization`, então a rota
+ * `/api/live-tv/stream` respondia 401 e o canal não abria. O ticket é pedido
+ * com a sessão e vai em `?t=` na URL do player.
+ */
+@Serializable
+data class LiveTicket(
+    val ticket: String = "",
+    val expiresAt: Long = 0,
+    val channel: String = "",
+)

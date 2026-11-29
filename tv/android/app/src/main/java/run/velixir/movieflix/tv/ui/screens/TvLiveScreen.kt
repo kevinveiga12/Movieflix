@@ -30,7 +30,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +73,10 @@ fun TvLiveScreen(vm: TvViewModel) {
     val s by vm.state.collectAsState()
     var activeCat by remember { mutableStateOf<String?>(null) }
     var playing by remember { mutableStateOf<LiveChannel?>(null) }
+    // Ticket do canal em reprodução. Sem ele o ExoPlayer recebe 401.
+    var ticket by remember { mutableStateOf<String?>(null) }
+    var ticketError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     // Carrega a lista na primeira entrada. O servidor confere o acesso de novo
     // aqui — não confiamos no `liveAllowed` que veio do menu.
@@ -79,11 +85,16 @@ fun TvLiveScreen(vm: TvViewModel) {
     }
 
     // Player aberto: ocupa a tela inteira, sem o menu lateral.
-    playing?.let { ch ->
+    val ch = playing
+    val tk = ticket
+    if (ch != null && tk != null) {
         TvLivePlayer(
             channel = ch,
-            streamUrl = vm.liveStreamUrl(ch.id),
-            onClose = { playing = null },
+            streamUrl = vm.liveStreamUrl(ch.id, tk),
+            onClose = {
+                playing = null
+                ticket = null
+            },
         )
         return
     }
@@ -120,6 +131,18 @@ fun TvLiveScreen(vm: TvViewModel) {
         }
 
         Spacer(Modifier.height(16.dp))
+
+        // Falha ao autorizar o canal: avisa aqui, sem abrir um player que não
+        // vai tocar (antes o canal abria em tela preta por falta do ticket).
+        ticketError?.let { msg ->
+            Text(
+                msg,
+                color = MfColors.Red,
+                fontFamily = MfSans,
+                fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+        }
 
         if (cats.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -182,7 +205,20 @@ fun TvLiveScreen(vm: TvViewModel) {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(visible, key = { it.id }) { ch ->
-                        LiveChannelCard(ch) { playing = ch }
+                        LiveChannelCard(ch) {
+                            // Pede o ticket ANTES de abrir o player. Sem `?t=`
+                            // o ExoPlayer recebe 401 e o canal não toca.
+                            ticketError = null
+                            scope.launch {
+                                val t = vm.liveTicket(ch.id)
+                                if (t != null) {
+                                    ticket = t
+                                    playing = ch
+                                } else {
+                                    ticketError = "Não foi possível autorizar este canal."
+                                }
+                            }
+                        }
                     }
                 }
             }

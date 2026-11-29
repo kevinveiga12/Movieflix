@@ -367,9 +367,22 @@ class MovieFlixApi(
      * no navegador a origem já é a do site. No app não existe origem: o
      * ExoPlayer precisa de URL completa, senão fica em 0:00 com tela preta —
      * exatamente o bug que já aconteceu no player de filmes.
+     *
+     * O `ticket` é OBRIGATÓRIO. O ExoPlayer busca o manifesto sem cabeçalho
+     * `Authorization`, então sem `?t=` a rota respondia 401 e o canal não
+     * abria. O ticket é pedido com a sessão em `liveTicket()`.
      */
-    fun liveStreamUrl(channelId: String): String =
-        "$baseUrl/api/live-tv/stream?c=${enc(channelId)}"
+    fun liveStreamUrl(channelId: String, ticket: String): String =
+        "$baseUrl/api/live-tv/stream?c=${enc(channelId)}&t=${enc(ticket)}"
+
+    /**
+     * Ticket de reprodução de um canal (curto, preso ao canal).
+     *
+     * Pedido com a sessão; o player usa o valor em `?t=`. Sem isso o vídeo
+     * não abre, porque o player de mídia não envia cabeçalho de autorização.
+     */
+    suspend fun liveTicket(channelId: String): LiveTicket =
+        json.decodeFromString(get("/api/live-tv/ticket?c=${enc(channelId)}", auth = true))
 
     // ── Reprodução ──────────────────────────────────────────────────────────
 

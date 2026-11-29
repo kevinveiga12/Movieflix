@@ -208,7 +208,18 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** URL absoluta do manifesto — o ExoPlayer precisa dela completa. */
-    fun liveStreamUrl(channelId: String): String = api.liveStreamUrl(channelId)
+    fun liveStreamUrl(channelId: String, ticket: String): String =
+        api.liveStreamUrl(channelId, ticket)
+
+    /**
+     * Pede o ticket de reprodução de um canal.
+     *
+     * Chamado pela tela ANTES de abrir o player: sem `?t=` o ExoPlayer recebe
+     * 401 e o canal fica em tela preta. Devolve null se o servidor recusar —
+     * a tela mostra o erro em vez de abrir um player que não vai tocar.
+     */
+    suspend fun liveTicket(channelId: String): String? =
+        runCatching { api.liveTicket(channelId).ticket }.getOrNull()?.takeIf { it.isNotBlank() }
 
     fun loadHome() {
         viewModelScope.launch {
