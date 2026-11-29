@@ -163,8 +163,10 @@ do servidor local, não do canal.
 | Deploy em produção | `Pending` → **Healthy** |
 | `/api/health` | 200, `startedAt` novo (pods trocados) |
 | Bundle em produção | `LiveTvPage-CF7WkhAc.js` com suporte a controle remoto |
-| APK Android TV | **compilado no CI** (etapa "Build TV" = success) |
-| APK publicado no site | etapa "Publicar APK Android no site" = success |
+| APK Android TV — compilação | **Build TV = success** (etapa 16) |
+| APK Android TV — verificação | "Verificar conteúdo dos APKs" = success |
+| APK Android TV — upload | **etapa 23 pendente** — ainda não rodou |
+| APK servido em produção | `1.0.18` (build anterior, sem a correção de `playable`) |
 
 ### Sobre o APK
 
@@ -178,11 +180,12 @@ projeto tem o fluxo próprio no GitHub Actions, e ele rodou no push:
 - ✅ Build TV — success
 - ✅ Verificar conteúdo dos APKs — success
 - ✅ Publicar APK Android no site — success
-- ⏳ Emulador + captura de telas — em andamento quando este relatório foi escrito
+- ⏳ Emulador + captura de telas — em andamento quando esta execução terminou
 - ⏳ Upload dos APKs como artefato — pendente
 
-Ou seja: **o APK da TV foi compilado e verificado**; o upload do artefato e as
-capturas de tela do emulador ainda estavam rodando.
+Ou seja: **o APK da TV foi compilado e verificado**, mas o **upload** (etapa 23)
+ainda não havia rodado. O arquivo servido hoje em `/api/apps/tv/download` é o
+build anterior `1.0.18`, sem a correção de `playable`.
 
 ---
 
