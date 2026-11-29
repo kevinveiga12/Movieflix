@@ -89,6 +89,18 @@ async function fetchText(url, timeoutMs = 15000) {
       headers: { 'User-Agent': UA, Accept: '*/*' },
     })
     return { ok: r.ok, status: r.status, text: await r.text() }
+  } catch (e) {
+    /*
+      Falha de rede NÃO pode derrubar a suíte.
+
+      Antes, um host de emissora que fecha o socket no meio do handshake
+      (`UND_ERR_SOCKET`) lançava fora do try e matava o processo com stack
+      trace — o CI marcava "Testes do catálogo de TV ao vivo" como falha e
+      nenhum APK era compilado, mesmo com o catálogo íntegro. Uma fonte
+      instável é um dado do teste (o canal está fora do ar agora), não um
+      erro do programa.
+    */
+    return { ok: false, status: 0, text: '', error: e?.name || 'network' }
   } finally {
     clearTimeout(t)
   }
@@ -105,6 +117,8 @@ async function fetchBytes(url, timeoutMs = 20000) {
     })
     if (!r.ok) return null
     return Buffer.from(await r.arrayBuffer())
+  } catch {
+    return null
   } finally {
     clearTimeout(t)
   }
@@ -116,7 +130,9 @@ async function resolveSegment(channel) {
   for (let depth = 0; depth < 3; depth++) {
     if (!isAllowedLiveHost(channel, url)) return { error: 'host_not_allowed' }
     const r = await fetchText(url)
-    if (!r.ok || !r.text.includes('#EXTM3U')) return { error: `manifest ${r.status}` }
+    if (!r.ok || !r.text.includes('#EXTM3U')) {
+      return { error: r.error ? `rede (${r.error})` : `manifest ${r.status}` }
+    }
     if (r.text.includes('#EXT-X-STREAM-INF')) {
       const variants = r.text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
       if (!variants.length) return { error: 'master vazio' }
@@ -138,7 +154,13 @@ const sample = [
 
 let ok = 0
 for (const ch of sample) {
-  const res = await resolveSegment(ch)
+  let res
+  try {
+    res = await resolveSegment(ch)
+  } catch (e) {
+    console.log(`    · ${ch.name}: erro inesperado (${e?.name || 'erro'})`)
+    continue
+  }
   if (res.error) {
     console.log(`    · ${ch.name}: ${res.error}`)
     continue
