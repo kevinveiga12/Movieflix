@@ -13,6 +13,24 @@ import {
 import { PlayIcon, PauseIcon, VolumeIcon, FullscreenIcon, ArrowLeft } from '../components/Icons'
 
 /**
+ * Normaliza texto para busca: minúsculo, sem acento, sem pontuação.
+ *
+ * Existe porque o pedido exige aceitar pequenas variações de digitação:
+ * "noticia" precisa achar "Notícias", "musica" precisa achar "Música", e
+ * "rede tv" precisa achar "RedeTV!". `toLowerCase()` sozinho não resolve —
+ * "Notícias".toLowerCase() continua com o "í".
+ */
+function normalize(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
  * TV AO VIVO — página do site.
  *
  * ════════════════════════════════════════════════════════════════════════════
@@ -46,6 +64,8 @@ export function LiveTvPage() {
   // Busca local: refina a lista já carregada, sem ida ao servidor.
   const [query, setQuery] = useState('')
   const [playing, setPlaying] = useState<LiveChannel | null>(null)
+  // Canal sem link direto: avisamos DENTRO do MovieFlix, sem abrir site externo.
+  const [blocked, setBlocked] = useState<LiveChannel | null>(null)
 
   // ── Acesso ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -120,6 +140,9 @@ export function LiveTvPage() {
   const visible = activeCat ? channels.filter((c) => c.category === activeCat) : channels
   const catsWithChannels = categories.filter((c) => channels.some((ch) => ch.category === c.code))
 
+  /** Rótulo legível de uma categoria (para a busca casar "Notícias"). */
+  const labelOf = (code: string) => categories.find((c) => c.code === code)?.label ?? ''
+
   /*
     BUSCA
 
@@ -130,13 +153,16 @@ export function LiveTvPage() {
     Casa nome, categoria e a descrição — digitar "notícia" acha os canais de
     notícia mesmo que o nome não tenha a palavra.
   */
-  const term = query.trim().toLowerCase()
+  const term = normalize(query)
   const searched = term
-    ? visible.filter(
-        (c) =>
-          c.name.toLowerCase().includes(term) ||
-          (c.description || '').toLowerCase().includes(term),
-      )
+    ? visible.filter((c) => {
+        // Nome, descrição, categoria e fonte — normalizados (sem acento,
+        // minúsculo), para "noticia" achar "Notícias" e "musica" achar "Música".
+        const hay = normalize(
+          `${c.name} ${c.description || ''} ${c.category} ${c.source || ''} ${labelOf(c.category)}`,
+        )
+        return hay.includes(term)
+      })
     : visible
 
   return (
@@ -220,15 +246,16 @@ export function LiveTvPage() {
               className="live-card"
               onClick={() => {
                 /*
-                  CANAL SEM LINK DIRETO.
+                  REGRA: REPRODUÇÃO DENTRO DO MOVIEFLIX.
 
-                  Globo, SBT, Record, Band e RedeTV! não publicam HLS aberto:
-                  o sinal só existe no player oficial. Nesses casos não
-                  extraímos nem contornamos nada — abrimos a página oficial da
-                  emissora, que é o que ela permite.
+                  Antes, canal sem link direto abria `window.open(officialUrl)`
+                  — o usuário saía do app, exatamente o que o pedido proíbe.
+                  Agora mostramos um aviso DENTRO da página, explicando que o
+                  sinal daquela emissora só existe no player dela. Nenhum
+                  redirecionamento, nenhuma aba nova.
                 */
-                if (!c.playable && c.officialUrl) {
-                  window.open(c.officialUrl, '_blank', 'noopener,noreferrer')
+                if (!c.playable) {
+                  setBlocked(c)
                 } else {
                   setPlaying(c)
                 }
@@ -239,12 +266,14 @@ export function LiveTvPage() {
                 <span className="live-card-live">
                   <span className="live-dot" /> AO VIVO
                 </span>
-                {!c.playable && <span className="live-card-official">↗ site oficial</span>}
               </div>
               <div className="live-card-body">
                 <strong>{c.name}</strong>
                 <span>{c.description}</span>
                 <em>{c.source}</em>
+                {!c.playable && (
+                  <span className="live-card-official">só no app da emissora</span>
+                )}
               </div>
             </button>
           ))}
@@ -252,6 +281,29 @@ export function LiveTvPage() {
       )}
 
       {playing && <LivePlayer channel={playing} onClose={() => setPlaying(null)} />}
+
+      {blocked && (
+        <div className="live-player-backdrop" onClick={() => setBlocked(null)}>
+          <div className="live-blocked" onClick={(e) => e.stopPropagation()}>
+            <div className="live-blocked-logo">
+              <img src={blocked.logo} alt="" />
+            </div>
+            <h3>{blocked.name}</h3>
+            <p>
+              O sinal desta emissora não é distribuído em HLS aberto — ela só o
+              disponibiliza no próprio aplicativo. Por isso não é possível
+              reproduzi-la aqui dentro.
+            </p>
+            <p className="live-blocked-note">
+              Os canais que aparecem com o selo <strong>AO VIVO</strong> tocam
+              direto no MovieFlix.
+            </p>
+            <button className="btn btn--primary" onClick={() => setBlocked(null)}>
+              Entendi
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -274,6 +326,9 @@ function LivePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () =>
   const [paused, setPaused] = useState(false)
   const [muted, setMuted] = useState(false)
   const [showUi, setShowUi] = useState(true)
+  // Muda para forçar o efeito de montagem a rodar de novo (reconectar sem
+  // recarregar a página — recarregar tirava o usuário da TV ao vivo).
+  const [attempt, setAttempt] = useState(0)
 
   /** Reinicia o relógio do auto-hide. Chamado em toda interação. */
   function poke() {
@@ -405,7 +460,7 @@ function LivePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () =>
         video.load()
       }
     }
-  }, [channel.id])
+  }, [channel.id, attempt])
 
   // ── Estado real do vídeo ──────────────────────────────────────────────────
   useEffect(() => {
@@ -498,18 +553,18 @@ function LivePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () =>
             <button
               className="btn btn--primary btn--sm"
               onClick={() => {
+                /*
+                  RECONECTAR SEM RECARREGAR.
+
+                  Antes: `window.location.reload()` — o usuário perdia a aba,
+                  o canal e o scroll. Agora só incrementamos `attempt`, o que
+                  reexecuta o efeito de montagem: pede ticket novo, destrói o
+                  hls.js antigo e reanexa. Tudo dentro do player.
+                */
                 retries.current = 0
                 setError(null)
-                const video = videoRef.current
-                if (video) {
-                  hlsRef.current?.destroy()
-                  hlsRef.current = null
-                  video.removeAttribute('src')
-                  video.load()
-                }
-                // Remonta o efeito trocando a chave do canal não é possível aqui;
-                // recarregar a página do canal é o caminho mais simples e seguro.
-                window.location.reload()
+                setLoading(true)
+                setAttempt((n) => n + 1)
               }}
             >
               Tentar de novo

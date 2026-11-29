@@ -2795,6 +2795,29 @@ html[data-mf-env='app-ios'] .home-brand {
   padding: 12px 14px 14px;
 }
 
+/* Selo de canal sem link direto.
+   Antes esta classe não tinha CSS nenhum: o texto saía solto no canto do
+   card e sobrepunha o selo AO VIVO. Agora é um elemento de fluxo dentro do
+   corpo do card — sem posicionamento absoluto, sem sobreposição. */
+.live-card-official {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f4f4f6;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .live-card-body strong {
   font-size: 15px;
   font-weight: 700;
@@ -2969,4 +2992,59 @@ html[data-mf-env='app-ios'] .home-brand {
     border-radius: 0;
     width: 100%;
   }
+}
+
+/* ── Aviso de canal sem link direto ────────────────────────────────────────
+   Substitui o antigo `window.open(officialUrl)`. O usuário recebe a
+   explicação DENTRO do MovieFlix, sem sair do app. */
+.live-blocked {
+  width: min(440px, 92vw);
+  background: var(--surface, #16161c);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  padding: 28px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.live-blocked-logo {
+  width: 88px;
+  height: 88px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.live-blocked-logo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.live-blocked h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: var(--text, #f4f4f6);
+}
+
+.live-blocked p {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #c7c7cf;
+}
+
+.live-blocked-note {
+  font-size: 0.82rem !important;
+  opacity: 0.8;
+}
+
+.live-blocked .btn {
+  margin-top: 6px;
 }

@@ -29,7 +29,7 @@ import { resolveUser, bearer } from '../lib/entitlement.js'
 import {
   accessFor,
   findChannel,
-  isAllowedLiveHost,
+  allowedHostsFor,
   publicChannel,
   issueTicket,
   verifyTicket,
@@ -168,8 +168,34 @@ liveTvRouter.get(['/stream', '/stream/:ext'], async (req, res, next) => {
   if (!channel) return res.status(404).json({ error: 'canal_desconhecido' })
 
   const requested = typeof req.query.u === 'string' && req.query.u ? req.query.u : channel.url
-  if (!isAllowedLiveHost(channel, requested)) {
-    return res.status(403).json({ error: 'host_not_allowed' })
+
+  /*
+    ALLOWLIST DINÂMICA.
+
+    Antes: `isAllowedLiveHost(channel, requested)` comparava só com o host do
+    manifesto. 47 canais servem os segmentos em outro host (CDN de borda, S3,
+    field59, fkwi, maissbt…) e caíam em 403 aqui — o player ficava em
+    "Conectando…" para sempre.
+
+    Agora os hosts aceitos são derivados do próprio manifesto do canal (ver
+    `allowedHostsFor` em lib/live-tv.js), em cache por 10 min. O cliente
+    continua sem poder pedir host arbitrário: `u` só passa se estiver no
+    conjunto que o manifesto daquele canal referenciou.
+  */
+  const allowed = await allowedHostsFor(channel)
+  let requestedHost = ''
+  try {
+    const parsed = new URL(requested)
+    // Só https: http em claro permitiria downgrade e MITM no caminho.
+    if (parsed.protocol !== 'https:') {
+      return res.status(403).json({ error: 'protocol_not_allowed' })
+    }
+    requestedHost = parsed.hostname
+  } catch {
+    return res.status(400).json({ error: 'uri_invalida' })
+  }
+  if (!allowed.has(requestedHost)) {
+    return res.status(403).json({ error: 'host_not_allowed', host: requestedHost })
   }
 
   const ctrl = new AbortController()

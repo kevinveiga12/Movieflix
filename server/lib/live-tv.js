@@ -325,9 +325,39 @@ const OFFICIAL_ONLY_CHANNELS = [
  */
 export function allLiveChannels() {
   const curated = [...CURATED_CHANNELS, ...OFFICIAL_ONLY_CHANNELS]
-  const seen = new Set(curated.map((c) => c.id))
-  const extra = loadImported().filter((c) => c.id && !seen.has(c.id))
-  return [...curated, ...extra]
+  const imported = loadImported()
+
+  /*
+    PRECEDÊNCIA — CORREÇÃO DO CANAL "SOMBREADO".
+
+    Antes: curados sempre ganhavam. Só que `record` e `tv-cultura` existem nas
+    duas listas: o curado é `playable: false` (só site oficial) e o importado
+    tem HLS que reproduz de verdade. O curado sombreava o importado, então o
+    Record aparecia como "site oficial" mesmo havendo stream funcionando — e
+    quem tentasse tocar recebia 400 `uri_invalida`, porque o canal curado não
+    tem `url`.
+
+    Agora: um curado SEM link direto cede lugar a um importado COM link
+    direto. Curado com link direto continua ganhando (é URL oficial
+    documentada). Assim não perdemos a curadoria nem escondemos um canal que
+    funciona.
+  */
+  const importedById = new Map(imported.filter((c) => c.id).map((c) => [c.id, c]))
+
+  const merged = curated.map((c) => {
+    if (c.playable === false) {
+      const alt = importedById.get(c.id)
+      if (alt && alt.url) {
+        importedById.delete(c.id)
+        return alt
+      }
+    }
+    return c
+  })
+
+  const seen = new Set(merged.map((c) => c.id))
+  const extra = [...importedById.values()].filter((c) => c.id && !seen.has(c.id))
+  return [...merged, ...extra]
 }
 
 /** Compatibilidade: quem importava LIVE_CHANNELS continua funcionando. */
@@ -366,6 +396,150 @@ export function isAllowedLiveHost(channel, url) {
   } catch {
     return false
   }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * ALLOWLIST DINÂMICA — A CORREÇÃO DO "CONECTANDO…" INFINITO
+ * ══════════════════════════════════════════════════════════════════════════
+ *
+ * O BUG: a allowlist era só `channel.hosts`, ou seja, o host da URL do
+ * manifesto. Só que 47 dos 469 canais servem o manifesto num host e os
+ * SEGMENTOS em outro (CDN de borda, S3, field59, fkwi, maissbt…). O proxy
+ * reescrevia a URI do segmento para `/api/live-tv/stream?u=<outro host>`,
+ * `isAllowedLiveHost` recusava com 403, o hls.js via erro fatal, tentava 3
+ * vezes e desistia — e o usuário ficava em "Conectando a <canal>…" para
+ * sempre. O canal estava no ar; quem o quebrava era a nossa allowlist.
+ *
+ * A CORREÇÃO: o manifesto é a fonte de verdade sobre onde os segmentos
+ * moram. Buscamos o manifesto UMA vez (do host já confiável do canal),
+ * extraímos todos os hosts que ele referencia — variantes, segmentos, chaves
+ * e `URI="…"` — e passamos a aceitá-los para AQUELE canal. O resultado fica
+ * em cache por 10 min.
+ *
+ * Por que isso não abre buraco de SSRF: os hosts aceitos não vêm do cliente,
+ * vêm do manifesto servido por um host que já estava na allowlist curada. O
+ * cliente continua sem poder pedir host arbitrário — `u` só passa se estiver
+ * no conjunto derivado do manifesto daquele canal específico.
+ */
+
+const HOST_CACHE_TTL_MS = 10 * 60 * 1000
+const hostCache = new Map() // channelId -> { hosts:Set, at:number }
+
+const PROBE_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
+/** Extrai todos os hostnames referenciados por uma playlist HLS. */
+function hostsInPlaylist(text, baseUrl) {
+  const out = new Set()
+  const add = (raw) => {
+    try {
+      const u = new URL(raw, baseUrl)
+      if (u.protocol === 'https:') out.add(u.hostname)
+    } catch {
+      /* URI inválida: ignora */
+    }
+  }
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim()
+    if (!line) continue
+    if (line.startsWith('#')) {
+      // #EXT-X-KEY:URI="…", #EXT-X-MEDIA:URI="…", #EXT-X-MAP:URI="…"
+      const re = /URI="([^"]+)"/g
+      let m
+      while ((m = re.exec(line)) !== null) add(m[1])
+      continue
+    }
+    add(line)
+  }
+  return out
+}
+
+/**
+ * Hosts aceitos para um canal: os curados + os que o manifesto referencia.
+ *
+ * Nunca lança: se o manifesto não puder ser lido agora, devolve só os hosts
+ * curados (o comportamento antigo) em vez de derrubar a requisição.
+ */
+export async function allowedHostsFor(channel) {
+  if (!channel) return new Set()
+  const base = new Set(channel.hosts ?? [])
+
+  const cached = hostCache.get(channel.id)
+  if (cached && Date.now() - cached.at < HOST_CACHE_TTL_MS) {
+    return new Set([...base, ...cached.hosts])
+  }
+
+  const discovered = new Set()
+  try {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 8000)
+    const res = await fetch(channel.url, {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: { 'User-Agent': PROBE_UA, Accept: '*/*' },
+    })
+    clearTimeout(timer)
+    if (res.ok) {
+      // O host final (após redirects) também é confiável: foi o próprio CDN
+      // do canal que nos mandou para lá.
+      try {
+        discovered.add(new URL(res.url).hostname)
+      } catch {
+        /* ignore */
+      }
+      const text = await res.text()
+      for (const h of hostsInPlaylist(text, res.url || channel.url)) discovered.add(h)
+
+      // Master playlist: as variantes podem estar em outro host, e os
+      // segmentos ficam no host da variante. Uma segunda leitura resolve.
+      const variant = firstVariantUri(text, res.url || channel.url)
+      if (variant) {
+        try {
+          const vres = await fetch(variant, {
+            signal: AbortSignal.timeout(8000),
+            redirect: 'follow',
+            headers: { 'User-Agent': PROBE_UA, Accept: '*/*' },
+          })
+          if (vres.ok) {
+            discovered.add(new URL(vres.url).hostname)
+            const vtext = await vres.text()
+            for (const h of hostsInPlaylist(vtext, vres.url || variant)) discovered.add(h)
+          }
+        } catch {
+          /* variante falhou: seguimos com o que já temos */
+        }
+      }
+    }
+  } catch {
+    /* rede instável: cai no cache/base */
+  }
+
+  hostCache.set(channel.id, { hosts: discovered, at: Date.now() })
+  return new Set([...base, ...discovered])
+}
+
+/** Primeira URI de variante de um master playlist (ou null). */
+function firstVariantUri(text, baseUrl) {
+  const lines = text.split('\n').map((l) => l.trim())
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('#EXT-X-STREAM-INF')) {
+      for (let j = i + 1; j < lines.length; j++) {
+        if (lines[j] && !lines[j].startsWith('#')) {
+          try {
+            return new URL(lines[j], baseUrl).toString()
+          } catch {
+            return null
+          }
+        }
+      }
+    }
+  }
+  return null
+}
+
+/** Limpa o cache de hosts (usado pelo diagnóstico e pelos testes). */
+export function clearHostCache() {
+  hostCache.clear()
 }
 
 /**

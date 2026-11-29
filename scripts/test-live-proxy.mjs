@@ -1,0 +1,150 @@
+/**
+ * Teste de ponta a ponta do proxy da TV ao vivo, contra o servidor LOCAL.
+ *
+ * Gera o ticket com o mesmo segredo do servidor (LIVE_TV_TICKET_SECRET) e
+ * percorre o caminho real do player: manifesto -> variante -> primeiro
+ * segmento, tudo por /api/live-tv/stream.
+ *
+ * Antes da correção, os canais com segmento em outro host devolviam 403
+ * `host_not_allowed` e o player ficava em "Conectando…". Este teste falha se
+ * qualquer um deles voltar a dar 403.
+ *
+ * Uso: node scripts/test-live-proxy.mjs [--base http://127.0.0.1:3999]
+ */
+import { createHmac } from 'node:crypto'
+
+const args = process.argv.slice(2)
+const baseArg = args.indexOf('--base')
+const BASE = baseArg >= 0 ? args[baseArg + 1] : 'http://127.0.0.1:3999'
+const SECRET = process.env.LIVE_TV_TICKET_SECRET || 'testsecret123'
+
+/** Canais que quebravam antes da correção (segmento em host diferente). */
+const TARGETS = [
+  'sbt-news',
+  'red-bull-tv-br',
+  '30a-golf-kingdom',
+  '48-hours',
+  'abn-afghanistan',
+  'abc-wtvq-dt',
+  'akc-tv',
+  'times-brasil',
+  // Controle: canais que já funcionavam (mesmo host).
+  'sbt-interior',
+  'record',
+  'cnn-brasil',
+  'nickelodeon',
+]
+
+function ticket(channelId) {
+  const exp = Math.floor(Date.now() / 1000) + 3600
+  const payload = `${channelId}.${exp}`
+  const mac = createHmac('sha256', SECRET).update(payload).digest('base64url')
+  return `${payload}.${mac}`
+}
+
+function proxied(channelId, uri, t) {
+  const qs = new URLSearchParams({ c: channelId, t })
+  if (uri) qs.set('u', uri)
+  return `${BASE}/api/live-tv/stream?${qs.toString()}`
+}
+
+function firstVariant(text, base) {
+  const lines = text.split('\n').map((l) => l.trim())
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('#EXT-X-STREAM-INF')) {
+      for (let j = i + 1; j < lines.length; j++) {
+        if (lines[j] && !lines[j].startsWith('#')) return new URL(lines[j], base).toString()
+      }
+    }
+  }
+  return null
+}
+
+function firstSegment(text, base) {
+  for (const raw of text.split('\n')) {
+    const l = raw.trim()
+    if (!l || l.startsWith('#')) continue
+    return new URL(l, base).toString()
+  }
+  return null
+}
+
+/** Extrai a URI real de um segmento reescrito pelo proxy. */
+function unproxy(proxiedUrl) {
+  const u = new URL(proxiedUrl, BASE)
+  return u.searchParams.get('u')
+}
+
+let pass = 0
+let fail = 0
+const rows = []
+
+for (const id of TARGETS) {
+  const t = ticket(id)
+  const row = { id, manifest: null, variant: null, segment: null, bytes: 0, ok: false, note: '' }
+  try {
+    // 1. Manifesto pelo proxy
+    let res = await fetch(proxied(id, null, t), { signal: AbortSignal.timeout(20000) })
+    row.manifest = res.status
+    if (!res.ok) {
+      row.note = `manifesto ${res.status}`
+      throw new Error(row.note)
+    }
+    let text = await res.text()
+    if (!text.includes('#EXTM3U')) {
+      row.note = 'resposta não é HLS'
+      throw new Error(row.note)
+    }
+
+    // 2. Variante (se master) — a URI já vem reescrita pelo proxy
+    const v = firstVariant(text, proxied(id, null, t))
+    let mediaText = text
+    let mediaBase = proxied(id, null, t)
+    if (v) {
+      const vres = await fetch(v, { signal: AbortSignal.timeout(20000) })
+      row.variant = vres.status
+      if (!vres.ok) {
+        row.note = `variante ${vres.status}`
+        throw new Error(row.note)
+      }
+      mediaText = await vres.text()
+      mediaBase = v
+    }
+
+    // 3. Primeiro segmento
+    const seg = firstSegment(mediaText, mediaBase)
+    if (!seg) {
+      row.note = 'playlist sem segmento'
+      throw new Error(row.note)
+    }
+    const sres = await fetch(seg, {
+      headers: { Range: 'bytes=0-65535' },
+      signal: AbortSignal.timeout(20000),
+    })
+    row.segment = sres.status
+    if (!sres.ok && sres.status !== 206) {
+      const body = await sres.text().catch(() => '')
+      row.note = `segmento ${sres.status} ${body.slice(0, 80)}`
+      throw new Error(row.note)
+    }
+    const buf = await sres.arrayBuffer()
+    row.bytes = buf.byteLength
+    if (buf.byteLength < 1000) {
+      row.note = `segmento com ${buf.byteLength} bytes`
+      throw new Error(row.note)
+    }
+    row.ok = true
+    row.note = `${buf.byteLength} bytes`
+  } catch (e) {
+    if (!row.note) row.note = String(e?.message || e).slice(0, 100)
+  }
+  if (row.ok) pass++
+  else fail++
+  rows.push(row)
+  console.log(
+    `${row.ok ? 'PASS' : 'FAIL'}  ${id.padEnd(22)} manifesto=${row.manifest} variante=${row.variant ?? '-'} segmento=${row.segment ?? '-'}  ${row.note}`,
+  )
+}
+
+console.log(`\n=== ${pass} passaram, ${fail} falharam ===`)
+process.exit(fail === 0 ? 0 : 1)
