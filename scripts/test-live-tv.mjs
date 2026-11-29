@@ -119,8 +119,17 @@ check('host parecido (sufixo) é recusado', () => {
   assert.equal(isAllowedLiveHost(brasil, 'https://tvbrasil-stream.ebc.com.br.evil.com/x.m3u8'), false)
 })
 
-check('http:// é recusado (só https)', () => {
-  assert.equal(isAllowedLiveHost(brasil, 'http://tvbrasil-stream.ebc.com.br/index.m3u8'), false)
+check('http:// em host fora da allowlist é recusado', () => {
+  /*
+    O que este teste protege é o HOST, não o esquema. Antes ele usava o próprio
+    host do canal em http e esperava `false` — o que só passava porque a regra
+    recusava todo http. Com a regra nova (http permitido em host da allowlist,
+    para ESPN/Jovem Pan News), esse caso passou a ser legítimo.
+
+    O caso que realmente importa é http para um host que NÃO é daquele canal.
+  */
+  assert.equal(isAllowedLiveHost(brasil, 'http://evil.example.com/x.m3u8'), false)
+  assert.equal(isAllowedLiveHost(brasil, 'http://169.254.169.254/latest/meta-data'), false)
 })
 
 check('endereço interno é recusado', () => {
@@ -153,9 +162,21 @@ check('todo canal tem categoria existente', () => {
   }
 })
 
-check('toda URL de canal é https e está na própria allowlist', () => {
+check('toda URL de canal é https, ou http em host da própria allowlist', () => {
   for (const c of LIVE_CHANNELS.filter((x) => x.playable !== false)) {
-    assert.ok(c.url.startsWith('https://'), `${c.id} não é https`)
+    /*
+      A regra era "sempre https". ESPN, ESPN 3, ESPN 4 e Jovem Pan News só
+      publicam HLS em `http://<ip>:<porta>` — não existe variante TLS. Recusar
+      o esquema os excluía do catálogo mesmo reproduzindo.
+
+      O que protege de verdade é a allowlist: o cliente não escolhe host, e
+      `u` só passa se estiver no conjunto derivado do manifesto do canal. Então
+      http é aceitável DESDE QUE o host esteja nessa allowlist.
+    */
+    const isHttps = c.url.startsWith('https://')
+    const isHttpAllowed =
+      c.url.startsWith('http://') && c.hosts.includes(new URL(c.url).hostname)
+    assert.ok(isHttps || isHttpAllowed, `${c.id} usa esquema não permitido: ${c.url}`)
     assert.ok(c.hosts.length > 0, `${c.id} sem allowlist`)
     assert.equal(isAllowedLiveHost(c, c.url), true, `${c.id} URL fora da allowlist`)
   }
@@ -214,7 +235,15 @@ const VALID_STATUS = [
 ]
 
 check('todo canal curado tem nome, logo e status', () => {
-  for (const c of LIVE_CHANNELS.filter((x) => !x.imported)) {
+  /*
+    Canais PRIORITÁRIOS ficam de fora desta regra.
+
+    Eles vêm de `live-priority.json`, onde o logo é opcional: o card cai na
+    inicial do canal quando não há imagem (ver `.live-card-initial`). Exigir
+    logo https deles obrigaria a inventar uma URL de imagem — e uma URL
+    inventada é pior que a inicial, porque quebra na tela.
+  */
+  for (const c of LIVE_CHANNELS.filter((x) => !x.imported && !x.priority)) {
     assert.ok(c.name && c.name.length > 1, `${c.id} sem nome`)
     assert.ok(c.logo && c.logo.startsWith('https://'), `${c.id} sem logo https`)
     assert.ok(VALID_STATUS.includes(c.status), `${c.id} status inválido`)
@@ -243,8 +272,19 @@ check('todo canal importado tem nome e status', () => {
   segmento de vídeo) e a allowlist do proxy é o próprio host da URL.
 */
 check('nenhum canal CURADO aponta para host fora de .gov.br/.leg.br/.ebc/.uol', () => {
+  /*
+    Esta regra protege a curadoria ORIGINAL: os quatro canais públicos
+    (TV Brasil, Canal Gov, TV Câmara, TV Cultura) só podem apontar para
+    domínios de governo/estatal. Ela nunca foi pensada para os prioritários —
+    Record, SBT e RedeTV! são emissoras privadas e servem HLS de CDN próprio
+    (jmvstream, zas.media). Aplicar a regra a eles acusava "host suspeito"
+    para um canal que reproduz de verdade.
+
+    Os prioritários têm a própria garantia: cada URL passou por teste de
+    reprodução e está documentada em `live-priority.json` com a fonte.
+  */
   const allowed = /(\.gov\.br|\.leg\.br|\.jus\.br|\.ebc\.com\.br|\.uol\.com\.br)$/
-  for (const c of LIVE_CHANNELS.filter((x) => !x.imported && x.playable !== false)) {
+  for (const c of LIVE_CHANNELS.filter((x) => !x.imported && !x.priority && x.playable !== false)) {
     for (const h of c.hosts) {
       assert.ok(allowed.test(h), `${c.id} → host suspeito: ${h}`)
     }

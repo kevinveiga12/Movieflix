@@ -2836,6 +2836,85 @@ html[data-mf-env='app-ios'] .home-brand {
   letter-spacing: 0.2px;
 }
 
+/* ── Card: wrapper, estrela de favorito, inicial e selo de indisponível ── */
+
+/*
+  O wrapper existe para a estrela poder ser IRMÃ do <button> do card.
+  Aninhar <button> em <button> é HTML inválido: o navegador desmancha a
+  árvore e o clique na estrela acabava abrindo o canal.
+*/
+.live-card-wrap {
+  position: relative;
+  display: flex;
+}
+
+.live-card-wrap .live-card {
+  flex: 1;
+  min-width: 0;
+}
+
+.live-fav {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  color: rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.live-fav:hover {
+  color: #fff;
+  background: rgba(0, 0, 0, 0.8);
+}
+
+.live-fav.is-on {
+  color: #ffc93c;
+  border-color: rgba(255, 201, 60, 0.55);
+  background: rgba(0, 0, 0, 0.7);
+}
+
+/* Canal sem logo: inicial em bloco, em vez de <img> vazio (imagem quebrada). */
+.live-card-initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  background: linear-gradient(150deg, rgba(223, 10, 21, 0.28), rgba(255, 255, 255, 0.06));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 26px;
+  letter-spacing: 1px;
+}
+
+/* Selo de canal sem fonte: vermelho apagado, para não competir com o AO VIVO. */
+.live-card-off {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+
 /* ── Player ─────────────────────────────────────────────────────────────── */
 
 .live-player-backdrop {
@@ -2974,6 +3053,131 @@ html[data-mf-env='app-ios'] .home-brand {
 
 .live-player-spacer {
   flex: 1;
+}
+
+/* ── Overlay de zapping (nome do canal ao trocar com ↑/↓) ── */
+
+.live-zap {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 22px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+  animation: live-zap-in 0.18s ease-out;
+}
+
+.live-zap-name {
+  color: #fff;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 22px;
+  letter-spacing: 1px;
+  line-height: 1.1;
+}
+
+.live-zap-hint {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 10px;
+  letter-spacing: 0.4px;
+}
+
+@keyframes live-zap-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-6px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* ── Slider de volume do player ── */
+
+.live-volume {
+  width: 84px;
+  height: 4px;
+  margin: 0 4px;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.live-volume::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: none;
+  cursor: pointer;
+}
+
+.live-volume::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: none;
+  cursor: pointer;
+}
+
+/* Em telas estreitas o slider encolhe, mas não desaparece. */
+@media (max-width: 640px) {
+  .live-volume {
+    width: 56px;
+  }
+}
+
+/*
+  MODO IMERSIVO (reserva para navegador sem Fullscreen API).
+
+  `.live-player-backdrop` já é `position: fixed; inset: 0`, mas tem `padding`
+  e centraliza um `.live-player` de 16/9. Em imersivo o padding some e o
+  contêiner ocupa a tela toda — o vídeo preenche o que der, com `contain`.
+*/
+.live-player-backdrop.is-immersive {
+  padding: 0;
+  background: #000;
+  backdrop-filter: none;
+}
+
+.live-player-backdrop.is-immersive .live-player {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/*
+  TELA CHEIA NATIVA.
+
+  Quando o <video> está em `:fullscreen`, o navegador o estica para a tela
+  inteira. `object-fit: contain` mantém a proporção e deixa as tarjas onde
+  elas devem ficar — sem esticar a imagem.
+*/
+.live-video:fullscreen {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+.live-video:-webkit-full-screen {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
 }
 
 @media (max-width: 640px) {

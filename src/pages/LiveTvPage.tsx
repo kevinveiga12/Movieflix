@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Hls from 'hls.js'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -10,7 +10,7 @@ import {
   type LiveCategory,
   type LiveChannel,
 } from '../lib/liveTv'
-import { PlayIcon, PauseIcon, VolumeIcon, FullscreenIcon, ArrowLeft } from '../components/Icons'
+import { PlayIcon, PauseIcon, VolumeIcon, FullscreenIcon, ArrowLeft, StarIcon } from '../components/Icons'
 
 /**
  * Normaliza texto para busca: minúsculo, sem acento, sem pontuação.
@@ -28,6 +28,42 @@ function normalize(s: string): string {
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   FAVORITOS E HISTÓRICO — guardados no aparelho
+   ══════════════════════════════════════════════════════════════════════════
+
+   Por que `localStorage` e não o banco: favoritar um canal é preferência de
+   aparelho, não dado de conta. Guardar no servidor exigiria migração de
+   schema e uma rota nova — mudança que o pedido proíbe ("não alterar o banco
+   de dados sem necessidade"). Aqui a lista sobrevive a recarregar a página e
+   a fechar o navegador, que é o que o usuário percebe.
+
+   Tudo é lido com try/catch: em modo privado o `localStorage` lança, e uma
+   TV ao vivo não pode quebrar por causa de um favorito.
+*/
+const FAV_KEY = 'mf:live:favs'
+const HIST_KEY = 'mf:live:history'
+const HIST_MAX = 12
+
+function readIds(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function writeIds(key: string, ids: string[]): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(ids))
+  } catch {
+    /* storage bloqueado: a sessão continua, só não persiste */
+  }
 }
 
 /**
@@ -66,6 +102,26 @@ export function LiveTvPage() {
   const [playing, setPlaying] = useState<LiveChannel | null>(null)
   // Canal sem link direto: avisamos DENTRO do MovieFlix, sem abrir site externo.
   const [blocked, setBlocked] = useState<LiveChannel | null>(null)
+  // Favoritos e histórico: lidos uma vez ao montar, gravados a cada mudança.
+  const [favs, setFavs] = useState<string[]>(() => readIds(FAV_KEY))
+  const [history, setHistory] = useState<string[]>(() => readIds(HIST_KEY))
+
+  function toggleFav(id: string) {
+    setFavs((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      writeIds(FAV_KEY, next)
+      return next
+    })
+  }
+
+  /** Registra o canal no histórico (mais recente primeiro, sem repetir). */
+  function pushHistory(id: string) {
+    setHistory((prev) => {
+      const next = [id, ...prev.filter((x) => x !== id)].slice(0, HIST_MAX)
+      writeIds(HIST_KEY, next)
+      return next
+    })
+  }
 
   // ── Acesso ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -137,7 +193,26 @@ export function LiveTvPage() {
     )
   }
 
-  const visible = activeCat ? channels.filter((c) => c.category === activeCat) : channels
+  /*
+    CATEGORIAS ESPECIAIS: Favoritos e Recentes.
+
+    Não vêm do servidor — são recortes da lista já carregada, montados a partir
+    do que está gravado no aparelho. Por isso usam códigos que não colidem com
+    nenhuma categoria real (`__favs`, `__recent`) e são resolvidos aqui, antes
+    do filtro por categoria.
+  */
+  const byId = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels])
+
+  const visible = useMemo(() => {
+    if (activeCat === '__favs') {
+      return favs.map((id) => byId.get(id)).filter((c): c is LiveChannel => Boolean(c))
+    }
+    if (activeCat === '__recent') {
+      return history.map((id) => byId.get(id)).filter((c): c is LiveChannel => Boolean(c))
+    }
+    return activeCat ? channels.filter((c) => c.category === activeCat) : channels
+  }, [activeCat, channels, favs, history, byId])
+
   const catsWithChannels = categories.filter((c) => channels.some((ch) => ch.category === c.code))
 
   /** Rótulo legível de uma categoria (para a busca casar "Notícias"). */
@@ -198,6 +273,27 @@ export function LiveTvPage() {
           >
             Todos
           </button>
+          {/*
+            Favoritos e Recentes só aparecem quando têm conteúdo. Um chip que
+            abre uma lista vazia é pior que um chip ausente: o usuário clica,
+            vê "nenhum canal" e conclui que a TV está quebrada.
+          */}
+          {favs.length > 0 && (
+            <button
+              className={`chip ${activeCat === '__favs' ? 'active' : ''}`}
+              onClick={() => setActiveCat('__favs')}
+            >
+              ★ Favoritos ({favs.length})
+            </button>
+          )}
+          {history.length > 0 && (
+            <button
+              className={`chip ${activeCat === '__recent' ? 'active' : ''}`}
+              onClick={() => setActiveCat('__recent')}
+            >
+              Recentes
+            </button>
+          )}
           {catsWithChannels.map((c) => (
             <button
               key={c.code}
@@ -241,41 +337,74 @@ export function LiveTvPage() {
       ) : (
         <div className="live-grid">
           {searched.map((c) => (
-            <button
-              key={c.id}
-              className="live-card"
-              onClick={() => {
-                /*
-                  REGRA: REPRODUÇÃO DENTRO DO MOVIEFLIX.
+            <div key={c.id} className="live-card-wrap">
+              <button
+                className="live-card"
+                onClick={() => {
+                  /*
+                    REGRA: REPRODUÇÃO DENTRO DO MOVIEFLIX.
 
-                  Antes, canal sem link direto abria `window.open(officialUrl)`
-                  — o usuário saía do app, exatamente o que o pedido proíbe.
-                  Agora mostramos um aviso DENTRO da página, explicando que o
-                  sinal daquela emissora só existe no player dela. Nenhum
-                  redirecionamento, nenhuma aba nova.
-                */
-                if (!c.playable) {
-                  setBlocked(c)
-                } else {
-                  setPlaying(c)
-                }
-              }}
-            >
-              <div className="live-card-logo">
-                <img src={c.logo} alt="" loading="lazy" />
-                <span className="live-card-live">
-                  <span className="live-dot" /> AO VIVO
-                </span>
-              </div>
-              <div className="live-card-body">
-                <strong>{c.name}</strong>
-                <span>{c.description}</span>
-                <em>{c.source}</em>
-                {!c.playable && (
-                  <span className="live-card-official">só no app da emissora</span>
-                )}
-              </div>
-            </button>
+                    Antes, canal sem link direto abria `window.open(officialUrl)`
+                    — o usuário saía do app, exatamente o que o pedido proíbe.
+                    Agora mostramos um aviso DENTRO da página, explicando que o
+                    sinal daquela emissora só existe no player dela. Nenhum
+                    redirecionamento, nenhuma aba nova.
+                  */
+                  if (!c.playable) {
+                    setBlocked(c)
+                  } else {
+                    pushHistory(c.id)
+                    setPlaying(c)
+                  }
+                }}
+              >
+                <div className="live-card-logo">
+                  {c.logo ? (
+                    <img src={c.logo} alt="" loading="lazy" />
+                  ) : (
+                    /* Sem logo: inicial do canal em bloco, em vez de <img> vazio
+                       (que renderiza o ícone de imagem quebrada). */
+                    <span className="live-card-initial" aria-hidden="true">
+                      {c.name.slice(0, 2).toUpperCase()}
+                    </span>
+                  )}
+                  {c.playable ? (
+                    <span className="live-card-live">
+                      <span className="live-dot" /> AO VIVO
+                    </span>
+                  ) : (
+                    <span className="live-card-off">INDISPONÍVEL</span>
+                  )}
+                </div>
+                <div className="live-card-body">
+                  <strong>{c.name}</strong>
+                  <span>{c.description}</span>
+                  <em>{c.source}</em>
+                  {!c.playable && (
+                    <span className="live-card-official">sem fonte aberta</span>
+                  )}
+                </div>
+              </button>
+              {/*
+                ESTRELA FORA DO BOTÃO DO CARD.
+
+                Um <button> dentro de outro <button> é HTML inválido e o
+                navegador desmancha a árvore — o clique na estrela acabava
+                abrindo o canal. Por isso o card é um <button> e a estrela é
+                um irmão posicionado por cima.
+              */}
+              <button
+                className={`live-fav ${favs.includes(c.id) ? 'is-on' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggleFav(c.id)
+                }}
+                aria-label={favs.includes(c.id) ? `Remover ${c.name} dos favoritos` : `Favoritar ${c.name}`}
+                aria-pressed={favs.includes(c.id)}
+              >
+                <StarIcon size={15} filled={favs.includes(c.id)} />
+              </button>
+            </div>
           ))}
         </div>
       )}
@@ -293,13 +422,21 @@ export function LiveTvPage() {
           */
           onPrev={
             searched.findIndex((c) => c.id === playing.id) > 0
-              ? () => setPlaying(searched[searched.findIndex((c) => c.id === playing.id) - 1])
+              ? () => {
+                  const next = searched[searched.findIndex((c) => c.id === playing.id) - 1]
+                  pushHistory(next.id)
+                  setPlaying(next)
+                }
               : undefined
           }
           onNext={
             searched.findIndex((c) => c.id === playing.id) >= 0 &&
             searched.findIndex((c) => c.id === playing.id) < searched.length - 1
-              ? () => setPlaying(searched[searched.findIndex((c) => c.id === playing.id) + 1])
+              ? () => {
+                  const next = searched[searched.findIndex((c) => c.id === playing.id) + 1]
+                  pushHistory(next.id)
+                  setPlaying(next)
+                }
               : undefined
           }
         />
@@ -353,21 +490,32 @@ function LivePlayer({
   const hideTimer = useRef<number | null>(null)
   const retryTimer = useRef<number | null>(null)
   const retries = useRef(0)
+  const shellRef = useRef<HTMLDivElement | null>(null)
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [paused, setPaused] = useState(false)
   const [muted, setMuted] = useState(false)
+  const [volume, setVolume] = useState(1)
   const [showUi, setShowUi] = useState(true)
+  const [isFs, setIsFs] = useState(false)
+  // Nome do canal que acabou de entrar, para o overlay de zapping.
+  const [zapName, setZapName] = useState<string | null>(null)
   // Muda para forçar o efeito de montagem a rodar de novo (reconectar sem
   // recarregar a página — recarregar tirava o usuário da TV ao vivo).
   const [attempt, setAttempt] = useState(0)
 
-  /** Reinicia o relógio do auto-hide. Chamado em toda interação. */
+  /**
+   * Reinicia o relógio do auto-hide. Chamado em toda interação.
+   *
+   * 3 s, não 4: o pedido é explícito ("ocultar após aproximadamente três
+   * segundos"). Com o mouse virtual e o D-pad, 4 s deixava a barra na frente
+   * do vídeo tempo demais.
+   */
   function poke() {
     setShowUi(true)
     if (hideTimer.current) window.clearTimeout(hideTimer.current)
-    hideTimer.current = window.setTimeout(() => setShowUi(false), 4000)
+    hideTimer.current = window.setTimeout(() => setShowUi(false), 3000)
   }
 
   useEffect(() => {
@@ -376,6 +524,34 @@ function LivePlayer({
       if (hideTimer.current) window.clearTimeout(hideTimer.current)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /*
+    OVERLAY DE ZAPPING.
+
+    Ao trocar de canal, mostra o nome por 1,6 s. Sem isso o usuário aperta ↑
+    e a tela simplesmente pisca — ele não sabe em que canal parou. O timer é
+    limpo no unmount para não gravar estado em componente desmontado.
+  */
+  useEffect(() => {
+    setZapName(channel.name)
+    const t = window.setTimeout(() => setZapName(null), 1600)
+    return () => window.clearTimeout(t)
+  }, [channel.id, channel.name])
+
+  /*
+    ESTADO REAL DA TELA CHEIA.
+
+    `isFs` não é um booleano nosso: é espelho do `fullscreenchange`. Se o
+    usuário sair pelo botão voltar do Android ou pelo Esc, o evento dispara e
+    a interface volta ao normal — sem isso o botão continuaria dizendo "sair"
+    com o vídeo já fora da tela cheia.
+  */
+  useEffect(() => {
+    const sync = () => setIsFs(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', sync)
+    sync()
+    return () => document.removeEventListener('fullscreenchange', sync)
   }, [])
 
   // ── Montagem do stream ────────────────────────────────────────────────────
@@ -570,7 +746,28 @@ function LivePlayer({
       }
       if (e.key === 'f' || e.key === 'F') {
         toggleFullscreen()
+        return
       }
+      /*
+        VOLUME PELO CONTROLE REMOTO.
+
+        Muitos controles de Android TV mandam `+`/`-` (ou `AudioVolumeUp`/
+        `AudioVolumeDown`) em vez de mexer no volume do sistema. Aqui o volume
+        é do elemento <video>, então funciona igual em celular, TV Box e
+        navegador — e não depende de permissão do aparelho.
+      */
+      if (e.key === '+' || e.key === '=' || e.key === 'AudioVolumeUp') {
+        e.preventDefault()
+        changeVolume(0.1)
+        return
+      }
+      if (e.key === '-' || e.key === '_' || e.key === 'AudioVolumeDown') {
+        e.preventDefault()
+        changeVolume(-0.1)
+        return
+      }
+      // Qualquer outra tecla só reexibe os controles (regra do auto-hide).
+      poke()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -593,17 +790,78 @@ function LivePlayer({
     poke()
   }
 
-  function toggleFullscreen() {
-    const el = videoRef.current?.parentElement
-    if (!el) return
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void el.requestFullscreen?.().catch(() => {})
+  /** Ajusta o volume do elemento, com trava em 0..1. */
+  function changeVolume(delta: number) {
+    const video = videoRef.current
+    if (!video) return
+    const next = Math.min(1, Math.max(0, Number((video.volume + delta).toFixed(2))))
+    video.volume = next
+    // Sair do mudo ao subir o volume é o que o usuário espera de uma TV.
+    if (next > 0 && video.muted) {
+      video.muted = false
+      setMuted(false)
+    }
+    setVolume(next)
     poke()
   }
 
+  /**
+   * TELA CHEIA DE VERDADE.
+   *
+   * Antes: `videoRef.current.parentElement.requestFullscreen()`. O pai é
+   * `.live-player`, que tem `aspect-ratio: 16/9` e `width: min(1200px, 100%)`
+   * — em tela cheia o navegador esticava esse contêiner, mas o `aspect-ratio`
+   * continuava mandando e o vídeo ficava com tarjas enormes (ou, no celular
+   * em retrato, uma faixa fina no meio). O usuário via "tela cheia" com o
+   * vídeo pequeno.
+   *
+   * Agora o alvo é o próprio <video>. Em tela cheia o elemento ocupa a tela
+   * inteira e o `object-fit: contain` decide as tarjas — que é o
+   * comportamento correto de um player.
+   *
+   * No iOS o <video> não aceita `requestFullscreen`; lá o caminho é
+   * `webkitEnterFullscreen()`, que é o player nativo da Apple.
+   */
+  function toggleFullscreen() {
+    const video = videoRef.current as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null
+    if (!video) return
+
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {})
+      poke()
+      return
+    }
+
+    const el = video as HTMLVideoElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void
+    }
+    if (el.requestFullscreen) {
+      void el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {
+        // Recusa (gesto expirado / política): cai no modo imersivo por CSS.
+        setImmersive(true)
+      })
+    } else if (el.webkitRequestFullscreen) {
+      void el.webkitRequestFullscreen()
+    } else if (video.webkitEnterFullscreen) {
+      video.webkitEnterFullscreen()
+    } else {
+      setImmersive(true)
+    }
+    poke()
+  }
+
+  /** Modo imersivo por CSS: cobre a tela quando a Fullscreen API não existe. */
+  const [immersive, setImmersive] = useState(false)
+
   return (
-    <div className="live-player-backdrop" onClick={onClose}>
+    <div
+      className={`live-player-backdrop ${immersive ? 'is-immersive' : ''}`}
+      onClick={onClose}
+    >
       <div
+        ref={shellRef}
         className="live-player"
         onClick={(e) => {
           e.stopPropagation()
@@ -617,6 +875,17 @@ function LivePlayer({
           autoPlay
           controls={false}
         />
+
+        {/*
+          OVERLAY DE ZAPPING — nome do canal ao trocar com ↑/↓.
+          Fica acima do vídeo e abaixo dos controles, e não captura clique.
+        */}
+        {zapName && (
+          <div className="live-zap" aria-live="polite">
+            <span className="live-zap-name">{zapName}</span>
+            <span className="live-zap-hint">↑ anterior · ↓ próximo</span>
+          </div>
+        )}
 
         {loading && !error && (
           <div className="live-player-loading">
@@ -656,7 +925,7 @@ function LivePlayer({
               <ArrowLeft size={20} />
             </button>
             <div className="live-player-title">
-              <img src={channel.logo} alt="" />
+              {channel.logo ? <img src={channel.logo} alt="" /> : null}
               <div>
                 <strong>{channel.name}</strong>
                 <span>
@@ -673,11 +942,44 @@ function LivePlayer({
             <button className="live-icon-btn" onClick={toggleMute} aria-label={muted ? 'Ativar som' : 'Silenciar'}>
               <VolumeIcon size={20} muted={muted} />
             </button>
+            {/*
+              CONTROLE DE VOLUME VISÍVEL.
+
+              O pedido lista "controle de volume" e "modo mudo" como itens
+              separados. O botão de mudo sozinho não deixa escolher o nível, e
+              no celular não há tecla de volume do aparelho que o player
+              respeite. Este slider é o mesmo `video.volume` que as teclas
+              +/- alteram — uma fonte de verdade só.
+            */}
+            <input
+              type="range"
+              className="live-volume"
+              min={0}
+              max={1}
+              step={0.05}
+              value={muted ? 0 : volume}
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                const video = videoRef.current
+                if (video) {
+                  video.volume = v
+                  video.muted = v === 0
+                }
+                setVolume(v)
+                setMuted(v === 0)
+                poke()
+              }}
+              aria-label="Volume"
+            />
             <div className="live-player-live-tag">
               <span className="live-dot" /> AO VIVO
             </div>
             <div className="live-player-spacer" />
-            <button className="live-icon-btn" onClick={toggleFullscreen} aria-label="Tela cheia">
+            <button
+              className="live-icon-btn"
+              onClick={toggleFullscreen}
+              aria-label={isFs ? 'Sair da tela cheia' : 'Tela cheia'}
+            >
               <FullscreenIcon size={20} />
             </button>
           </div>

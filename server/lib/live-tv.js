@@ -44,6 +44,57 @@ import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const CATALOG_PATH = join(here, '..', 'data', 'live-channels.json')
+const PRIORITY_PATH = join(here, '..', 'data', 'live-priority.json')
+
+/**
+ * CANAIS PRIORITÁRIOS VERIFICADOS
+ *
+ * `live-priority.json` é a lista curada dos canais que o pedido trata como
+ * prioridade (Globo, Record, SBT, Band, RedeTV!, Cultura, Brasil, Record News,
+ * Premiere, SporTV, ESPN). Cada entrada traz o resultado REAL do último teste
+ * de reprodução — inclusive as que NÃO têm fonte, com o motivo escrito.
+ *
+ * Por que um arquivo separado: o `live-channels.json` é gerado por importação
+ * automática (469 canais) e é reescrito inteiro a cada rodada. A curadoria
+ * manual precisa sobreviver a isso, então mora em outro arquivo e é aplicada
+ * por cima.
+ */
+let priorityCache = null
+let priorityMtime = 0
+
+function loadPriority() {
+  let mtime = 0
+  try {
+    mtime = statSync(PRIORITY_PATH).mtimeMs
+  } catch {
+    return []
+  }
+  if (priorityCache && mtime === priorityMtime) return priorityCache
+
+  try {
+    const raw = JSON.parse(readFileSync(PRIORITY_PATH, 'utf8'))
+    const list = Array.isArray(raw) ? raw : raw.channels || []
+    priorityCache = list.map((c) => ({
+      id: c.id,
+      name: c.name,
+      category: c.category,
+      logo: c.logo || '',
+      description: c.note || '',
+      url: c.url || '',
+      hosts: Array.isArray(c.hosts) ? c.hosts : [],
+      status: c.status,
+      source: c.source || '',
+      officialUrl: c.officialUrl || '',
+      // Só abre o player quem tem URL E passou no teste de reprodução.
+      playable: Boolean(c.url) && c.status === 'FUNCIONANDO',
+      priority: true,
+    }))
+    priorityMtime = mtime
+    return priorityCache
+  } catch {
+    return []
+  }
+}
 
 /**
  * CATÁLOGO IMPORTADO
@@ -345,6 +396,7 @@ const OFFICIAL_ONLY_CHANNELS = [
 export function allLiveChannels() {
   const curated = [...CURATED_CHANNELS, ...OFFICIAL_ONLY_CHANNELS]
   const imported = loadImported()
+  const priority = loadPriority()
 
   /*
     PRECEDÊNCIA — CORREÇÃO DO CANAL "SOMBREADO".
@@ -376,7 +428,24 @@ export function allLiveChannels() {
 
   const seen = new Set(merged.map((c) => c.id))
   const extra = [...importedById.values()].filter((c) => c.id && !seen.has(c.id))
-  return [...merged, ...extra]
+  const base = [...merged, ...extra]
+
+  /*
+    PRIORITÁRIOS POR CIMA DE TUDO.
+
+    A lista curada de prioridade é a última palavra: se ela diz que o Record
+    reproduz, é a URL dela que vale; se diz que o Premiere não tem fonte, o
+    canal aparece como indisponível mesmo que uma importação automática tenha
+    achado algo que responde 200 mas não entrega mídia.
+
+    Os prioritários vão para a FRENTE da lista — é o que o usuário procura
+    primeiro ao abrir a TV ao vivo.
+  */
+  if (priority.length === 0) return base
+
+  const priorityById = new Map(priority.map((c) => [c.id, c]))
+  const rest = base.filter((c) => !priorityById.has(c.id))
+  return [...priority, ...rest]
 }
 
 /** Compatibilidade: quem importava LIVE_CHANNELS continua funcionando. */
@@ -410,7 +479,15 @@ export function isAllowedLiveHost(channel, url) {
   if (!channel) return false
   try {
     const u = new URL(url)
-    if (u.protocol !== 'https:') return false
+    /*
+      ESQUEMA: https sempre; http só se o host estiver na allowlist do canal.
+
+      Antes era `if (u.protocol !== 'https:') return false` — e isso excluía
+      ESPN, ESPN 3, ESPN 4 e Jovem Pan News, que só publicam HLS em
+      `http://<ip>:<porta>`. A defesa contra SSRF nunca foi o esquema: é o
+      conjunto de hosts, que vem do manifesto do canal e não do cliente.
+    */
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false
     return channel.hosts.includes(u.hostname)
   } catch {
     return false
@@ -453,7 +530,13 @@ function hostsInPlaylist(text, baseUrl) {
   const add = (raw) => {
     try {
       const u = new URL(raw, baseUrl)
-      if (u.protocol === 'https:') out.add(u.hostname)
+      /*
+        Aceita http E https. Antes só https entrava, e os canais que servem
+        segmentos em `http://<ip>:<porta>` (ESPN, Jovem Pan News) ficavam com
+        a allowlist incompleta — o manifesto abria e o primeiro segmento dava
+        403 `host_not_allowed`, que o player mostrava como "canal fora do ar".
+      */
+      if (u.protocol === 'https:' || u.protocol === 'http:') out.add(u.hostname)
     } catch {
       /* URI inválida: ignora */
     }

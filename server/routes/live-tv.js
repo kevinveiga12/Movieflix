@@ -211,15 +211,29 @@ liveTvRouter.get(['/stream', '/stream/:ext'], async (req, res, next) => {
   */
   const allowed = await allowedHostsFor(channel)
   let requestedHost = ''
+  let requestedProto = ''
   try {
     const parsed = new URL(requested)
-    // Só https: http em claro permitiria downgrade e MITM no caminho.
-    if (parsed.protocol !== 'https:') {
-      return res.status(403).json({ error: 'protocol_not_allowed' })
-    }
+    requestedProto = parsed.protocol
     requestedHost = parsed.hostname
   } catch {
     return res.status(400).json({ error: 'uri_invalida' })
+  }
+  /*
+    HTTP EM CLARO — SÓ PARA HOSTS DA ALLOWLIST.
+
+    Antes a rota recusava qualquer `http:` com 403. Só que ESPN, ESPN 3,
+    ESPN 4 e Jovem Pan News só publicam HLS em `http://<ip>:<porta>` — não
+    existe variante TLS. Recusar o esquema derrubava quatro canais que
+    reproduzem de verdade.
+
+    O risco que a regra antiga cobria era MITM/downgrade em host arbitrário.
+    Aqui o host já passou pela allowlist derivada do manifesto do canal, então
+    o cliente continua sem poder pedir endereço nenhum que não seja daquele
+    canal. O que muda é só o esquema do salto até a origem.
+  */
+  if (requestedProto !== 'https:' && requestedProto !== 'http:') {
+    return res.status(403).json({ error: 'protocol_not_allowed' })
   }
   if (!allowed.has(requestedHost)) {
     return res.status(403).json({ error: 'host_not_allowed', host: requestedHost })

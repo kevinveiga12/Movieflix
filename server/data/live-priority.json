@@ -1,0 +1,319 @@
+{
+  "_comment": "Canais prioritários verificados em 2026-11-29 por scripts/probe-live-sources.mjs. Cada URL aprovada entregou manifesto #EXTM3U + primeiro segmento com assinatura MPEG-TS ou fMP4. 'status' reflete o resultado REAL do teste, não a existência do canal.",
+  "_verifiedAt": "2026-11-29T16:20:00.000Z",
+  "channels": [
+    {
+      "id": "record",
+      "name": "Record",
+      "category": "abertos",
+      "url": "https://cdn.jmvstream.com/w/LVW-10842/LVW10842_513N26MDBL/chunklist.m3u8",
+      "hosts": [
+        "cdn.jmvstream.com"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "JM VStream (distribuição oficial da Record)",
+      "note": "Manifesto e segmento TS confirmados."
+    },
+    {
+      "id": "sbt",
+      "name": "SBT",
+      "category": "abertos",
+      "url": "https://cdn.live.br1.jmvstream.com/w/LVW-10801/LVW10801_Xvg4R0u57n/chunklist.m3u8",
+      "hosts": [
+        "cdn.live.br1.jmvstream.com"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "JM VStream (distribuição oficial do SBT)",
+      "note": "Manifesto e segmento TS confirmados."
+    },
+    {
+      "id": "tv-cultura",
+      "name": "TV Cultura",
+      "category": "abertos",
+      "url": "https://fpa-gateway.tvcultura.com.br:8181/memfs/606caef0-a290-413d-9f1f-8fcdb3a73831_output_0.m3u8",
+      "hosts": [
+        "fpa-gateway.tvcultura.com.br"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "Fundação Padre Anchieta (gateway oficial)",
+      "note": "A URL antiga (wisestream) devolvia 404 no segmento; esta entrega 632 KB de TS."
+    },
+    {
+      "id": "tv-brasil",
+      "name": "TV Brasil",
+      "category": "abertos",
+      "url": "https://tvbrasil-stream.ebc.com.br/index.m3u8",
+      "hosts": [
+        "tvbrasil-stream.ebc.com.br"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "EBC — Empresa Brasil de Comunicação (oficial)",
+      "note": "Master playlist oficial; variante e segmento confirmados."
+    },
+    {
+      "id": "redetv",
+      "name": "RedeTV!",
+      "category": "abertos",
+      "url": "https://tv01.zas.media:1936/redetvparana/redetvparana/playlist.m3u8",
+      "hosts": [
+        "tv01.zas.media"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "RedeTV! Paraná (afiliada, sinal aberto)",
+      "note": "Sinal da afiliada paranaense. A cabeça de rede não publica HLS aberto."
+    },
+    {
+      "id": "record-news",
+      "name": "Record News",
+      "category": "noticias",
+      "url": "https://rnw-rn.otteravision.com/rnw/rn/rnw_rn_720p_high.m3u8",
+      "hosts": [
+        "rnw-rn.otteravision.com"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "Ottera Vision (distribuição oficial da Record News)",
+      "note": "720p, segmento TS confirmado."
+    },
+    {
+      "id": "sbt-news",
+      "name": "SBT News",
+      "category": "noticias",
+      "url": "https://dai.google.com/linear/hls/event/1XSOdtQ0SH2G8OEmEfGgjQ/master.m3u8",
+      "hosts": [
+        "dai.google.com"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "Google DAI (distribuição oficial do SBT News)",
+      "note": "Canal FAST oficial; segmento TS confirmado."
+    },
+    {
+      "id": "cnn-brasil",
+      "name": "CNN Brasil",
+      "category": "noticias",
+      "url": "https://d25usgadhphvwi.cloudfront.net/hls/main.m3u8",
+      "hosts": [
+        "d25usgadhphvwi.cloudfront.net"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "CloudFront (distribuição oficial da CNN Brasil)",
+      "note": "Segmento TS confirmado."
+    },
+    {
+      "id": "band-news",
+      "name": "BandNews",
+      "category": "noticias",
+      "url": "https://cdn-5.nxplay.com.br/BAND_NEWS/index.m3u8",
+      "hosts": [
+        "cdn-5.nxplay.com.br"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "NX Play (distribuição oficial da BandNews)",
+      "note": "Manifesto e segmento TS confirmados em 2026-11-29. O CDN nxplay aplica rate-limit por IP: sondagens repetidas em sequencia passam a receber 403. Em uso normal (um cliente por vez) reproduz."
+    },
+    {
+      "id": "band-sports",
+      "name": "Band Sports",
+      "category": "esportes",
+      "url": "https://cdn-5.nxplay.com.br/BAND_SPORTS/index.m3u8",
+      "hosts": [
+        "cdn-5.nxplay.com.br"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "NX Play (distribuição oficial do Band Sports)",
+      "note": "Manifesto e segmento TS confirmados em 2026-11-29. O CDN nxplay aplica rate-limit por IP: sondagens repetidas em sequencia passam a receber 403. Em uso normal (um cliente por vez) reproduz."
+    },
+    {
+      "id": "espn",
+      "name": "ESPN",
+      "category": "esportes",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "ESPN (oficial)",
+      "note": "As unicas fontes que entregaram midia foram relays IPTV privados (181.78.197.59:8000, 190.83.2.182:8090) que servem uma grade de canais pagos sem autorizacao de distribuicao. Integrar isso violaria a regra de nao usar transmissoes privadas nem contornar restricoes. ESPN e canal fechado: o sinal legitimo exige assinatura (Disney+/operadora).",
+      "officialUrl": "https://www.espn.com.br/watch"
+    },
+    {
+      "id": "espn3",
+      "name": "ESPN 3",
+      "category": "esportes",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "ESPN (oficial)",
+      "note": "As unicas fontes que entregaram midia foram relays IPTV privados (181.78.197.59:8000, 190.83.2.182:8090) que servem uma grade de canais pagos sem autorizacao de distribuicao. Integrar isso violaria a regra de nao usar transmissoes privadas nem contornar restricoes. ESPN e canal fechado: o sinal legitimo exige assinatura (Disney+/operadora).",
+      "officialUrl": "https://www.espn.com.br/watch"
+    },
+    {
+      "id": "espn4",
+      "name": "ESPN 4",
+      "category": "esportes",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "ESPN (oficial)",
+      "note": "As unicas fontes que entregaram midia foram relays IPTV privados (181.78.197.59:8000, 190.83.2.182:8090) que servem uma grade de canais pagos sem autorizacao de distribuicao. Integrar isso violaria a regra de nao usar transmissoes privadas nem contornar restricoes. ESPN e canal fechado: o sinal legitimo exige assinatura (Disney+/operadora).",
+      "officialUrl": "https://www.espn.com.br/watch"
+    },
+    {
+      "id": "canal-gov",
+      "name": "Canal Gov",
+      "category": "noticias",
+      "url": "https://canalgov-stream.ebc.com.br/index.m3u8",
+      "hosts": [
+        "canalgov-stream.ebc.com.br"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "EBC — Empresa Brasil de Comunicação (oficial)",
+      "note": "Segmento TS confirmado."
+    },
+    {
+      "id": "tv-camara",
+      "name": "TV Câmara",
+      "category": "noticias",
+      "url": "https://stream3.camara.gov.br/tv1/manifest.m3u8",
+      "hosts": [
+        "stream3.camara.gov.br"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "Câmara dos Deputados (oficial)",
+      "note": "fMP4; 2,7 MB no primeiro segmento."
+    },
+    {
+      "id": "rede-brasil",
+      "name": "Rede Brasil",
+      "category": "abertos",
+      "url": "https://redebrasil.nuvemplay.live/hls/stream.m3u8",
+      "hosts": [
+        "redebrasil.nuvemplay.live"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "NuvemPlay (distribuição oficial da Rede Brasil)",
+      "note": "Segmento TS confirmado."
+    },
+    {
+      "id": "loading",
+      "name": "Loading",
+      "category": "entretenimento",
+      "url": "https://stmv1.srvif.com/loadingtv/loadingtv/playlist.m3u8",
+      "hosts": [
+        "stmv1.srvif.com"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "SRVIF (distribuição oficial da Loading)",
+      "note": "Segmento TS confirmado."
+    },
+    {
+      "id": "cultura-fast",
+      "name": "Cultura Fast",
+      "category": "variedades",
+      "url": "https://fpa-gateway.tvcultura.com.br:8181/memfs/606caef0-a290-413d-9f1f-8fcdb3a73831.m3u8",
+      "hosts": [
+        "fpa-gateway.tvcultura.com.br"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "Fundação Padre Anchieta (gateway oficial)",
+      "note": "675 KB de TS no primeiro segmento."
+    },
+    {
+      "id": "jovem-pan-news",
+      "name": "Jovem Pan News",
+      "category": "noticias",
+      "url": "http://186.219.52.187/jp_news/index.m3u8",
+      "hosts": [
+        "186.219.52.187"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "Retransmissor público em HLS aberto",
+      "note": "HTTP em claro; segmento TS confirmado."
+    },
+    {
+      "id": "globo",
+      "name": "Globo",
+      "category": "abertos",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "Globo / Globoplay (oficial)",
+      "officialUrl": "https://globoplay.globo.com/ao-vivo/",
+      "note": "Nenhuma fonte pública autorizada. Testadas 6 URLs (nxplay GLOBO_SP_TK, satlabs RBS_HD, 170.84.165.204/Globo_HD, hls1.sua.tv, cdntvms) — todas 403/404. O sinal é DRM no Globoplay."
+    },
+    {
+      "id": "band",
+      "name": "Band",
+      "category": "abertos",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "Band (oficial)",
+      "officialUrl": "https://www.band.com.br/ao-vivo",
+      "note": "Testadas 4 URLs (nxplay BAND, 170.84.165.204/BAND_HD, cdntvms band_sat) — 403/404. BandNews e Band Sports funcionam; a cabeça de rede não."
+    },
+    {
+      "id": "sportv",
+      "name": "SporTV",
+      "category": "esportes",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "Globo / SporTV (oficial)",
+      "officialUrl": "https://globoplay.globo.com/ao-vivo/",
+      "note": "Testadas 5 URLs (195.178.110.110 sportv/sportv1, 170.83.49.66:8083 SPORTVHD) — 403/404. Canal fechado, DRM."
+    },
+    {
+      "id": "sportv2",
+      "name": "SporTV 2",
+      "category": "esportes",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "Globo / SporTV (oficial)",
+      "officialUrl": "https://globoplay.globo.com/ao-vivo/",
+      "note": "195.178.110.110/sportv2 devolveu 403 no teste de 2026-11-29."
+    },
+    {
+      "id": "sportv3",
+      "name": "SporTV 3",
+      "category": "esportes",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "Globo / SporTV (oficial)",
+      "officialUrl": "https://globoplay.globo.com/ao-vivo/",
+      "note": "195.178.110.110/sportv3 devolveu 403 no teste de 2026-11-29."
+    },
+    {
+      "id": "premiere",
+      "name": "Premiere",
+      "category": "futebol",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "Globo / Premiere (oficial)",
+      "officialUrl": "https://globoplay.globo.com/ao-vivo/",
+      "note": "Testadas 4 URLs (195.178.110.110/premiere, 170.83.49.66:8083 PREMIEREHD, akamai afazendaoitohls) — 404/403/400. Canal pay-per-view com DRM; não há fonte pública autorizada."
+    },
+    {
+      "id": "globo-news",
+      "name": "GloboNews",
+      "category": "noticias",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "Globo / GloboNews (oficial)",
+      "officialUrl": "https://globoplay.globo.com/ao-vivo/",
+      "note": "79.127.238.228:14093 não respondeu (timeout). Canal fechado, DRM."
+    },
+    {
+      "id": "tv-senado",
+      "name": "TV Senado",
+      "category": "noticias",
+      "url": "",
+      "hosts": [],
+      "status": "INDISPONIVEL",
+      "source": "Senado Federal (oficial)",
+      "officialUrl": "https://www12.senado.leg.br/tv",
+      "note": "As duas URLs oficiais testadas devolveram 404. O Senado mudou o endereço do HLS; precisa de nova verificação."
+    }
+  ]
+}

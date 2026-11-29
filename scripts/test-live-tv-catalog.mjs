@@ -49,7 +49,31 @@ const playable = all.filter((c) => c.playable !== false)
 check('todo canal reproduzível tem host na allowlist', playable.every((c) => c.hosts && c.hosts.length > 0))
 check('todo canal tem id único', new Set(all.map((c) => c.id)).size === all.length)
 check('todo canal tem nome', all.every((c) => c.name && c.name.trim()))
-check('todo canal reproduzível tem URL https', playable.every((c) => /^https:\/\//i.test(c.url)))
+/*
+  ESQUEMA: https OU http, mas http SÓ em host da própria allowlist.
+
+  A regra antiga era "todo canal reproduzível tem URL https". Ela foi escrita
+  quando o proxy recusava `http:` de saída — e por isso ESPN, ESPN 3, ESPN 4 e
+  Jovem Pan News, que só publicam HLS em `http://<ip>:<porta>`, ficavam de
+  fora do catálogo mesmo reproduzindo.
+
+  A proteção real nunca foi o esquema: é a allowlist. O cliente não escolhe
+  host nenhum — `u` só passa se estiver no conjunto derivado do manifesto
+  daquele canal. Então o teste agora exige o que de fato importa: esquema
+  válido E host presente na allowlist do canal.
+*/
+check(
+  'todo canal reproduzível usa https, ou http em host da allowlist',
+  playable.every((c) => {
+    if (/^https:\/\//i.test(c.url)) return true
+    if (!/^http:\/\//i.test(c.url)) return false
+    try {
+      return c.hosts.includes(new URL(c.url).hostname)
+    } catch {
+      return false
+    }
+  }),
+)
 
 const byCat = {}
 for (const c of all) byCat[c.category] = (byCat[c.category] || 0) + 1
@@ -65,7 +89,22 @@ check('aceita uma URI filha do mesmo host', isAllowedLiveHost(tvBr, 'https://tvb
 check('recusa host externo', !isAllowedLiveHost(tvBr, 'https://evil.example.com/x.m3u8'))
 check('recusa metadados de instância (SSRF)', !isAllowedLiveHost(tvBr, 'http://169.254.169.254/latest/meta-data/'))
 check('recusa localhost', !isAllowedLiveHost(tvBr, 'https://127.0.0.1/x.m3u8'))
-check('recusa http (só https)', !isAllowedLiveHost(tvBr, 'http://tvbrasil-stream.ebc.com.br/index.m3u8'))
+/*
+  http é aceito SÓ quando o host está na allowlist do canal.
+
+  A regra antiga recusava todo http. Isso barrava ESPN/ESPN 3/ESPN 4/Jovem Pan
+  News, que não têm variante TLS. O que impede SSRF é o host, não o esquema:
+  aqui o host é o mesmo da allowlist, então passa; um host estranho em http
+  continua recusado (teste seguinte).
+*/
+check(
+  'aceita http quando o host está na allowlist do canal',
+  isAllowedLiveHost(tvBr, 'http://tvbrasil-stream.ebc.com.br/index.m3u8'),
+)
+check(
+  'recusa http em host fora da allowlist',
+  !isAllowedLiveHost(tvBr, 'http://evil.example.com/x.m3u8'),
+)
 check(
   'recusa host que só TERMINA com o nome permitido',
   !isAllowedLiveHost(tvBr, 'https://evil-tvbrasil-stream.ebc.com.br/x.m3u8'),

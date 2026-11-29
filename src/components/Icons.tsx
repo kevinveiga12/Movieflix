@@ -124,9 +124,20 @@ export function ArrowLeft({ size = 20, className }: IconProps) {
   )
 }
 
-export function StarIcon({ size = 14, className }: IconProps) {
+export function StarIcon({ size = 14, className, filled }: IconProps & { filled?: boolean }) {
+  /*
+    `filled` existe para o favorito da TV ao vivo: a mesma estrela serve para
+    "favoritar" (contorno) e "já é favorito" (preenchida). Sem a prop, o único
+    jeito de diferenciar seria trocar a cor — que some no fundo escuro do card.
+  */
   return (
-    <svg {...base(size)} className={className} fill="currentColor" stroke="none">
+    <svg
+      {...base(size)}
+      className={className}
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth={filled ? 0 : 1.6}
+    >
       <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" />
     </svg>
   )
