@@ -84,6 +84,12 @@ fun TvLiveScreen(vm: TvViewModel) {
         if (s.liveChannels.isEmpty()) vm.loadLiveChannels()
     }
 
+    // Lista visível (respeita a categoria ativa). Calculada ANTES do player
+    // porque a sequência de zapping do controle remoto é exatamente esta lista.
+    val cats = s.liveCategories.filter { c -> s.liveChannels.any { it.category == c.code } }
+    val visible = activeCat?.let { c -> s.liveChannels.filter { it.category == c } }
+        ?: s.liveChannels
+
     // Player aberto: ocupa a tela inteira, sem o menu lateral.
     val ch = playing
     val tk = ticket
@@ -101,19 +107,24 @@ fun TvLiveScreen(vm: TvViewModel) {
         */
         val zap = visible
         val idx = zap.indexOfFirst { it.id == ch.id }
-        fun zapTo(target: LiveChannel?) {
-            if (target == null || !target.playable) return
-            ticketError = null
-            scope.launch {
-                val t = vm.liveTicket(target.id)
-                if (t != null) {
-                    ticket = t
-                    playing = target
-                } else {
-                    ticketError = "Não foi possível autorizar ${target.name}."
+        // Lambda (e não `fun` local) para não depender de resolução de função
+        // local dentro de um composable — mais simples e sem ambiguidade.
+        val zapTo: (LiveChannel?) -> Unit = { target ->
+            if (target != null && target.playable) {
+                ticketError = null
+                scope.launch {
+                    val t = vm.liveTicket(target.id)
+                    if (t != null) {
+                        ticket = t
+                        playing = target
+                    } else {
+                        ticketError = "Não foi possível autorizar ${target.name}."
+                    }
                 }
             }
         }
+        val prev: (() -> Unit)? = if (idx > 0) ({ zapTo(zap[idx - 1]) }) else null
+        val next: (() -> Unit)? = if (idx >= 0 && idx < zap.size - 1) ({ zapTo(zap[idx + 1]) }) else null
         TvLivePlayer(
             channel = ch,
             streamUrl = vm.liveStreamUrl(ch.id, tk),
@@ -121,8 +132,8 @@ fun TvLiveScreen(vm: TvViewModel) {
                 playing = null
                 ticket = null
             },
-            onPrev = if (idx > 0) ({ zapTo(zap[idx - 1]) }) else null,
-            onNext = if (idx >= 0 && idx < zap.size - 1) ({ zapTo(zap[idx + 1]) }) else null,
+            onPrev = prev,
+            onNext = next,
         )
         return
     }
