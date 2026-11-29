@@ -36,10 +36,20 @@ console.log('\nCatálogo')
 const all = allLiveChannels()
 check('mais de 200 canais', all.length > 200, `${all.length}`)
 check('os 4 canais curados continuam', ['tv-brasil', 'canal-gov', 'tv-camara', 'tv-cultura'].every((id) => !!findChannel(id)))
-check('todo canal tem host na allowlist', all.every((c) => c.hosts && c.hosts.length > 0))
+/*
+  Só os canais REPRODUZÍVEIS precisam de host e URL https.
+
+  Canais "só site oficial" (Globo, SBT, Record, Band, RedeTV!) não publicam
+  HLS aberto: eles existem no catálogo para o usuário saber que a emissora
+  está lá, mas não têm `url` nem `hosts` — e isso é correto, não um defeito.
+  Exigir URL deles era o que fazia este teste falhar (e derrubava o build do
+  APK no CI).
+*/
+const playable = all.filter((c) => c.playable !== false)
+check('todo canal reproduzível tem host na allowlist', playable.every((c) => c.hosts && c.hosts.length > 0))
 check('todo canal tem id único', new Set(all.map((c) => c.id)).size === all.length)
 check('todo canal tem nome', all.every((c) => c.name && c.name.trim()))
-check('todo canal tem URL https', all.every((c) => /^https:\/\//i.test(c.url)))
+check('todo canal reproduzível tem URL https', playable.every((c) => /^https:\/\//i.test(c.url)))
 
 const byCat = {}
 for (const c of all) byCat[c.category] = (byCat[c.category] || 0) + 1
