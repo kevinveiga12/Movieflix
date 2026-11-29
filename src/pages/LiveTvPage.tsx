@@ -485,13 +485,36 @@ function LivePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () =>
     }
   }, [])
 
-  // Esc fecha o player.
+  /*
+    TECLADO E CONTROLE REMOTO.
+
+    Além do teclado do navegador, muitos controles remotos de Android TV e
+    TV Box enviam as mesmas teclas de mídia do padrão de TV. Mapeamos as duas
+    famílias para o player não depender de mouse:
+
+      Esc / Backspace        → fecha o player
+      Espaço / k / Enter     → play/pause
+      MediaPlayPause         → play/pause (tecla de controle remoto)
+      m                      → mudo
+      f                      → tela cheia
+  */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-      if (e.key === ' ' || e.key === 'k') {
+      if (e.key === 'Escape' || e.key === 'Backspace') {
+        onClose()
+        return
+      }
+      if (e.key === ' ' || e.key === 'k' || e.key === 'Enter' || e.key === 'MediaPlayPause') {
         e.preventDefault()
         togglePlay()
+        return
+      }
+      if (e.key === 'm' || e.key === 'M') {
+        toggleMute()
+        return
+      }
+      if (e.key === 'f' || e.key === 'F') {
+        toggleFullscreen()
       }
     }
     window.addEventListener('keydown', onKey)

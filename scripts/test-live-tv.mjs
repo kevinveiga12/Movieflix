@@ -175,19 +175,34 @@ check('canal sem link direto tem página oficial e não tem URL de stream', () =
   à mão. Os IMPORTADOS vêm de playlists públicas: muitos não têm `tvg-logo`, e
   exigir logo deles derrubaria o catálogo inteiro por um detalhe cosmético
   (a interface cai nas iniciais do canal quando falta logo).
+
+  STATUS: o catálogo passou a carregar o resultado do último teste real de
+  reprodução (ver `scripts/recover-live.mjs`), então o status deixou de ser
+  só `aprovada`/`pendente` e virou o estado verdadeiro do canal. A lista
+  abaixo é o vocabulário aceito — qualquer outro valor é erro de digitação.
 */
+const VALID_STATUS = [
+  'aprovada',
+  'pendente',
+  'FUNCIONANDO',
+  'FONTE ALTERNATIVA',
+  'TEMPORARIAMENTE INDISPONÍVEL',
+  'SEM FONTE COMPATÍVEL',
+  'REQUER APLICATIVO OU ASSINATURA OFICIAL',
+]
+
 check('todo canal curado tem nome, logo e status', () => {
   for (const c of LIVE_CHANNELS.filter((x) => !x.imported)) {
     assert.ok(c.name && c.name.length > 1, `${c.id} sem nome`)
     assert.ok(c.logo && c.logo.startsWith('https://'), `${c.id} sem logo https`)
-    assert.ok(['aprovada', 'pendente'].includes(c.status), `${c.id} status inválido`)
+    assert.ok(VALID_STATUS.includes(c.status), `${c.id} status inválido`)
   }
 })
 
 check('todo canal importado tem nome e status', () => {
   for (const c of LIVE_CHANNELS.filter((x) => x.imported)) {
     assert.ok(c.name && c.name.length > 1, `${c.id} sem nome`)
-    assert.ok(['aprovada', 'pendente'].includes(c.status), `${c.id} status inválido`)
+    assert.ok(VALID_STATUS.includes(c.status), `${c.id} status inválido`)
   }
 })
 

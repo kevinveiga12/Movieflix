@@ -363,6 +363,15 @@ data class LiveChannel(
     val status: String = "aprovada",
     val source: String = "",
     val live: Boolean = true,
+    /*
+      STATUS VERDADEIRO vindo do servidor.
+
+      O catálogo carrega o resultado do último teste real de reprodução. Um
+      canal sem fonte compatível NÃO pode abrir o player: o ExoPlayer ficaria
+      em tela preta e o usuário culparia o app. `playable = false` mantém o
+      card visível (com o selo explicativo) mas sem abrir a reprodução.
+    */
+    val playable: Boolean = true,
 )
 
 @Serializable

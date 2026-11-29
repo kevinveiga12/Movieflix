@@ -42,6 +42,33 @@ export const liveTvRouter = Router()
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
+/**
+ * Alguns servidores de emissora (logicahost, por exemplo) derrubam a conexão
+ * quando recebem o User-Agent completo do Chrome e só respondem ao UA curto.
+ * Não é bloqueio de conteúdo — é filtro de assinatura de cliente. O proxy
+ * tenta o UA completo e, se a conexão cair, repete com o curto.
+ */
+const UA_FALLBACK = 'Mozilla/5.0'
+
+async function fetchUpstream(url, range, signal) {
+  const attempt = (ua) =>
+    fetch(url, {
+      signal,
+      redirect: 'follow',
+      headers: {
+        'User-Agent': ua,
+        Accept: '*/*',
+        ...(range ? { Range: String(range) } : {}),
+      },
+    })
+  try {
+    return await attempt(UA)
+  } catch (e) {
+    if (e?.name === 'AbortError') throw e
+    return await attempt(UA_FALLBACK)
+  }
+}
+
 const OPEN_TIMEOUT_MS = 15_000
 
 /**
@@ -202,15 +229,7 @@ liveTvRouter.get(['/stream', '/stream/:ext'], async (req, res, next) => {
   const timer = setTimeout(() => ctrl.abort(), OPEN_TIMEOUT_MS)
 
   try {
-    const upstream = await fetch(requested, {
-      signal: ctrl.signal,
-      redirect: 'follow',
-      headers: {
-        'User-Agent': UA,
-        Accept: '*/*',
-        ...(req.headers.range ? { Range: String(req.headers.range) } : {}),
-      },
-    })
+    const upstream = await fetchUpstream(requested, req.headers.range, ctrl.signal)
 
     clearTimeout(timer)
 

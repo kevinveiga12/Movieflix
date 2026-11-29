@@ -86,7 +86,20 @@ function loadImported() {
       url: c.url,
       // A allowlist é o host da própria URL do canal. O proxy só busca ali.
       hosts: [safeHost(c.url)].filter(Boolean),
-      status: 'aprovada',
+      status: c.status || 'aprovada',
+      /*
+        STATUS VERDADEIRO → `playable`.
+
+        O catálogo agora carrega o resultado do último teste real (ver
+        `scripts/recover-live.mjs`). Um canal marcado como indisponível NÃO
+        pode aparecer como reproduzível: o usuário clicaria e cairia num erro
+        de player. Só é reproduzível quem tem URL e não está marcado como
+        sem fonte.
+      */
+      playable:
+        Boolean(c.url) &&
+        c.status !== 'SEM FONTE COMPATÍVEL' &&
+        c.status !== 'REQUER APLICATIVO OU ASSINATURA OFICIAL',
       source: c.source || 'catálogo importado',
       imported: true,
     }))
@@ -473,11 +486,27 @@ export async function allowedHostsFor(channel) {
   try {
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), 8000)
-    const res = await fetch(channel.url, {
-      signal: ctrl.signal,
-      redirect: 'follow',
-      headers: { 'User-Agent': PROBE_UA, Accept: '*/*' },
-    })
+    /*
+      Mesmo filtro de User-Agent do proxy: alguns servidores derrubam a conexão
+      com o UA completo do Chrome. Sem o fallback, a descoberta de hosts falha
+      e o canal fica preso na allowlist curada.
+    */
+    const fetchPlaylist = async (target) => {
+      const opts = { signal: ctrl.signal, redirect: 'follow' }
+      try {
+        return await fetch(target, {
+          ...opts,
+          headers: { 'User-Agent': PROBE_UA, Accept: '*/*' },
+        })
+      } catch (e) {
+        if (e?.name === 'AbortError') throw e
+        return await fetch(target, {
+          ...opts,
+          headers: { 'User-Agent': 'Mozilla/5.0', Accept: '*/*' },
+        })
+      }
+    }
+    const res = await fetchPlaylist(channel.url)
     clearTimeout(timer)
     if (res.ok) {
       // O host final (após redirects) também é confiável: foi o próprio CDN
@@ -495,11 +524,7 @@ export async function allowedHostsFor(channel) {
       const variant = firstVariantUri(text, res.url || channel.url)
       if (variant) {
         try {
-          const vres = await fetch(variant, {
-            signal: AbortSignal.timeout(8000),
-            redirect: 'follow',
-            headers: { 'User-Agent': PROBE_UA, Accept: '*/*' },
-          })
+          const vres = await fetchPlaylist(variant)
           if (vres.ok) {
             discovered.add(new URL(vres.url).hostname)
             const vtext = await vres.text()

@@ -206,6 +206,19 @@ fun TvLiveScreen(vm: TvViewModel) {
                 ) {
                     items(visible, key = { it.id }) { ch ->
                         LiveChannelCard(ch) {
+                            /*
+                              CANAL SEM FONTE NÃO ABRE O PLAYER.
+
+                              O servidor marca `playable = false` quando o
+                              último teste real não achou transmissão. Abrir
+                              mesmo assim daria tela preta; aqui mostramos o
+                              aviso e não pedimos ticket.
+                            */
+                            if (!ch.playable) {
+                                ticketError =
+                                    "${ch.name}: o sinal desta emissora não é distribuído em HLS aberto — ela só o disponibiliza no próprio aplicativo."
+                                return@LiveChannelCard
+                            }
                             // Pede o ticket ANTES de abrir o player. Sem `?t=`
                             // o ExoPlayer recebe 401 e o canal não toca.
                             ticketError = null
