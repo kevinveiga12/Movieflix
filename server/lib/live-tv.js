@@ -414,7 +414,7 @@ const OFFICIAL_ONLY_CHANNELS = [
  */
 const YOUTUBE_CHANNELS = [
   {
-    id: 'tv-senado',
+    id: 'tv-senado-yt',
     name: 'TV Senado',
     category: 'noticias',
     logo: 'https://yt3.googleusercontent.com/iVAmyh_VO7bzOOiR-kZL_uWLdX1cb5UJ8Pe1l1OCRiIvcT4GaYYg3_lz-fsSEn367kDILwtlig=s320-c-k-c0x00ffffff-no-rj',
