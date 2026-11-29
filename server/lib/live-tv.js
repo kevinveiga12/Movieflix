@@ -40,6 +40,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { createHmac, timingSafeEqual, randomBytes } from 'node:crypto'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const CATALOG_PATH = join(here, '..', 'data', 'live-channels.json')
@@ -247,13 +248,83 @@ const CURATED_CHANNELS = [
 ]
 
 /**
+ * CANAIS SEM LINK DIRETO — só player oficial.
+ *
+ * Globo, SBT, Record, Band e RedeTV! não publicam HLS aberto: o sinal existe
+ * apenas dentro do player do site/app deles, protegido por DRM e por regra de
+ * distribuição. O pedido é explícito: NÃO extrair, NÃO contornar. Então estes
+ * canais entram no catálogo com `playable: false` e a URL da página oficial —
+ * o cliente abre a emissora em vez de tentar tocar um stream que não existe.
+ *
+ * `officialUrl` é a página pública de programação/ao vivo da emissora, não um
+ * link de vídeo. Nada aqui foi obtido por engenharia reversa.
+ */
+const OFFICIAL_ONLY_CHANNELS = [
+  {
+    id: 'globo',
+    name: 'Globo',
+    category: 'abertos',
+    logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/Globo_logo_2021.svg/320px-Globo_logo_2021.svg.png',
+    description: 'Rede Globo. Sinal disponível apenas no Globoplay (oficial).',
+    playable: false,
+    officialUrl: 'https://globoplay.globo.com/ao-vivo/',
+    status: 'pendente',
+    source: 'Globo / Globoplay (oficial — sem HLS aberto)',
+  },
+  {
+    id: 'sbt',
+    name: 'SBT',
+    category: 'abertos',
+    logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2b/SBT_logo_2014.svg/320px-SBT_logo_2014.svg.png',
+    description: 'Sistema Brasileiro de Televisão. Sinal no SBT Vídeos (oficial).',
+    playable: false,
+    officialUrl: 'https://www.sbtvideos.com.br/ao-vivo',
+    status: 'pendente',
+    source: 'SBT (oficial — sem HLS aberto)',
+  },
+  {
+    id: 'record',
+    name: 'Record',
+    category: 'abertos',
+    logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1c/Record_TV_logo_2016.svg/320px-Record_TV_logo_2016.svg.png',
+    description: 'Record TV. Sinal no R7 Play (oficial).',
+    playable: false,
+    officialUrl: 'https://play.recordtv.com.br/ao-vivo',
+    status: 'pendente',
+    source: 'Record TV / R7 (oficial — sem HLS aberto)',
+  },
+  {
+    id: 'band',
+    name: 'Band',
+    category: 'abertos',
+    logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8e/Bandeirantes_logo.svg/320px-Bandeirantes_logo.svg.png',
+    description: 'Rede Bandeirantes. Sinal no Band.com.br (oficial).',
+    playable: false,
+    officialUrl: 'https://www.band.com.br/ao-vivo',
+    status: 'pendente',
+    source: 'Band (oficial — sem HLS aberto)',
+  },
+  {
+    id: 'redetv',
+    name: 'RedeTV!',
+    category: 'abertos',
+    logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/6f/RedeTV%21_logo.svg/320px-RedeTV%21_logo.svg.png',
+    description: 'RedeTV!. Sinal no site oficial (oficial).',
+    playable: false,
+    officialUrl: 'https://www.redetv.uol.com.br/ao-vivo',
+    status: 'pendente',
+    source: 'RedeTV! (oficial — sem HLS aberto)',
+  },
+]
+
+/**
  * Todos os canais: os curados primeiro, depois os importados.
  *
  * Curados na frente porque são os de URL oficial — se um importado tiver o
  * mesmo id, o curado ganha.
  */
 export function allLiveChannels() {
-  const curated = CURATED_CHANNELS
+  const curated = [...CURATED_CHANNELS, ...OFFICIAL_ONLY_CHANNELS]
   const seen = new Set(curated.map((c) => c.id))
   const extra = loadImported().filter((c) => c.id && !seen.has(c.id))
   return [...curated, ...extra]
@@ -297,7 +368,14 @@ export function isAllowedLiveHost(channel, url) {
   }
 }
 
-/** Versão pública do canal (sem a URL direta — o cliente usa o proxy). */
+/**
+ * Versão pública do canal (sem a URL direta — o cliente usa o proxy).
+ *
+ * `playable` diz ao cliente se há link direto reproduzível. Quando é `false`,
+ * o canal só existe no site/app oficial da emissora: o cliente mostra o botão
+ * "Abrir no site oficial" em vez de tentar tocar um stream que não existe.
+ * `officialUrl` é a página pública da emissora — nunca um link extraído.
+ */
 export function publicChannel(c) {
   return {
     id: c.id,
@@ -308,5 +386,85 @@ export function publicChannel(c) {
     status: c.status,
     source: c.source,
     live: true,
+    playable: c.playable !== false,
+    officialUrl: c.officialUrl || '',
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * TICKET DE REPRODUÇÃO
+ * ══════════════════════════════════════════════════════════════════════════
+ *
+ * POR QUE EXISTE
+ *
+ * O proxy exige sessão (`Authorization: Bearer <jwt>`). Só que NENHUM player
+ * de vídeo manda esse header sozinho: o hls.js busca o manifesto com XHR sem
+ * cabeçalho customizado, e o ExoPlayer idem. Resultado: a lista de canais
+ * carregava (essa chamada é `fetch` nosso, com header) e o vídeo dava 401 —
+ * a TV ao vivo simplesmente não abria.
+ *
+ * A saída NÃO é afrouxar a rota: é emitir um ticket curto, assinado com HMAC,
+ * preso a UM canal. O cliente pede o ticket com a sessão (uma vez), e o player
+ * usa `?t=<ticket>` em cada requisição — URL que qualquer player aceita.
+ *
+ * O ticket:
+ *   - vale só para o canal que o emitiu (`c` entra na assinatura);
+ *   - expira (padrão 6 h) — link copiado não serve para sempre;
+ *   - não revela a URL da emissora nem o e-mail do usuário;
+ *   - é verificado em tempo constante (timingSafeEqual).
+ *
+ * A allowlist de hosts continua valendo: o ticket autoriza QUEM, não PARA ONDE.
+ */
+
+/** Segredo do HMAC. Sem env, gera um por processo (invalida tickets no restart). */
+let fallbackSecret = null
+function ticketSecret() {
+  const env = String(process.env.LIVE_TV_TICKET_SECRET ?? '').trim()
+  if (env) return env
+  if (!fallbackSecret) fallbackSecret = randomBytes(32).toString('hex')
+  return fallbackSecret
+}
+
+/** Validade do ticket em segundos (padrão 6 h). */
+export function ticketTtlSeconds() {
+  const n = Number(process.env.LIVE_TV_TICKET_TTL ?? '')
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 6 * 60 * 60
+}
+
+function sign(payload) {
+  return createHmac('sha256', ticketSecret()).update(payload).digest('base64url')
+}
+
+/**
+ * Emite um ticket para um canal.
+ * Formato: `<channelId>.<expEpochSeconds>.<hmac>`
+ */
+export function issueTicket(channelId) {
+  const exp = Math.floor(Date.now() / 1000) + ticketTtlSeconds()
+  const payload = `${channelId}.${exp}`
+  return { ticket: `${payload}.${sign(payload)}`, expiresAt: exp * 1000 }
+}
+
+/**
+ * O ticket é válido PARA ESTE canal e ainda não expirou?
+ * Comparação em tempo constante; qualquer formato estranho é recusado.
+ */
+export function verifyTicket(ticket, channelId) {
+  if (typeof ticket !== 'string' || !ticket) return false
+  const parts = ticket.split('.')
+  if (parts.length !== 3) return false
+  const [tid, expStr, mac] = parts
+  if (tid !== channelId) return false
+  const exp = Number(expStr)
+  if (!Number.isFinite(exp) || exp * 1000 < Date.now()) return false
+
+  const expected = sign(`${tid}.${expStr}`)
+  const a = Buffer.from(mac)
+  const b = Buffer.from(expected)
+  if (a.length !== b.length) return false
+  try {
+    return timingSafeEqual(a, b)
+  } catch {
+    return false
   }
 }

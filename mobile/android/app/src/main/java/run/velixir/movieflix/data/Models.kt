@@ -360,6 +360,17 @@ data class LiveChannel(
     val status: String = "",
     val source: String = "",
     val live: Boolean = true,
+    // `playable=false`: o canal só existe no site/app oficial da emissora.
+    val playable: Boolean = true,
+    val officialUrl: String = "",
+)
+
+/** Resposta de `/api/live-tv/ticket`. */
+@Serializable
+data class LiveTicketResponse(
+    val ticket: String = "",
+    val expiresAt: Long = 0,
+    val channel: String = "",
 )
 
 /** Resposta de `/api/live-tv/channels`. */

@@ -23,6 +23,10 @@ export type LiveChannel = {
   status: 'aprovada' | 'pendente'
   source: string
   live: boolean
+  /** `false`: o canal só existe no site/app oficial da emissora. */
+  playable: boolean
+  /** Página pública da emissora, quando não há link direto. */
+  officialUrl: string
 }
 
 export type LiveAccess = {
@@ -74,9 +78,29 @@ export async function fetchLiveChannels(): Promise<{
 /**
  * URL do manifesto de um canal, para o player.
  *
- * Sem `u`: o servidor serve o manifesto mestre do canal. As URIs filhas vêm
- * já reescritas apontando para cá, então o hls.js nunca fala com a emissora.
+ * O `ticket` é obrigatório: o hls.js busca o manifesto sem cabeçalho de
+ * autorização, então sem `?t=` a rota respondia 401 e o canal não abria.
+ * O ticket é pedido com a sessão em `fetchLiveTicket()`.
  */
-export function liveStreamUrl(channelId: string): string {
-  return `/api/live-tv/stream?c=${encodeURIComponent(channelId)}`
+export function liveStreamUrl(channelId: string, ticket: string): string {
+  const c = encodeURIComponent(channelId)
+  const t = encodeURIComponent(ticket)
+  return `/api/live-tv/stream?c=${c}&t=${t}`
+}
+
+/**
+ * Ticket de reprodução de um canal (curto, preso ao canal).
+ *
+ * Pedido com a sessão; o player usa o valor em `?t=`. Sem isso o vídeo não
+ * abre, porque o player de mídia não envia cabeçalho de autorização.
+ */
+export async function fetchLiveTicket(channelId: string): Promise<string> {
+  const headers = await authHeader()
+  const res = await fetch(`/api/live-tv/ticket?c=${encodeURIComponent(channelId)}`, { headers })
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(body?.error ?? 'Não foi possível autorizar este canal.')
+  }
+  const data = (await res.json()) as { ticket: string }
+  return data.ticket
 }

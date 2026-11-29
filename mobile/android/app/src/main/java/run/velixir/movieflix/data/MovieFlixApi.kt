@@ -129,9 +129,27 @@ class MovieFlixApi(
      * O ExoPlayer busca o manifesto aqui; o servidor resolve a origem pelo
      * `id` e valida o host contra a allowlist do canal. É o que evita CORS e
      * Referer no aparelho — e o que impede o proxy de virar acesso aberto.
+     *
+     * O `ticket` é obrigatório: o ExoPlayer NÃO manda `Authorization` ao buscar
+     * o manifesto, então sem `?t=` a rota respondia 401 e o canal não abria.
+     * O ticket é pedido com a sessão em `liveTicket()` e vai na URL.
      */
-    fun liveStreamUrl(channelId: String): String =
-        "$baseUrl/api/live-tv/stream?c=${java.net.URLEncoder.encode(channelId, "UTF-8")}"
+    fun liveStreamUrl(channelId: String, ticket: String): String {
+        val c = java.net.URLEncoder.encode(channelId, "UTF-8")
+        val t = java.net.URLEncoder.encode(ticket, "UTF-8")
+        return "$baseUrl/api/live-tv/stream?c=$c&t=$t"
+    }
+
+    /**
+     * Ticket de reprodução de um canal (curto, preso ao canal).
+     *
+     * Pedido com a sessão; o player usa o valor em `?t=`. Sem isso o vídeo não
+     * abre, porque o player de mídia não envia cabeçalho de autorização.
+     */
+    suspend fun liveTicket(channelId: String): LiveTicketResponse =
+        json.decodeFromString(
+            get("/api/live-tv/ticket?c=${java.net.URLEncoder.encode(channelId, "UTF-8")}", auth = true),
+        )
 
     /**
      * Títulos que o provedor realmente serve.

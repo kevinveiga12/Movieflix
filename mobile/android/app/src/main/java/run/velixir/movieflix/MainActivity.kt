@@ -198,7 +198,7 @@ fun MovieFlixRoot(vm: AppViewModel = viewModel(), initialRoute: String? = null) 
                 Route.Live -> LiveTvScreen(vm) { ch -> route = Route.LivePlayer(ch) }
                 Route.LivePlayer -> LivePlayerScreen(
                     channel = r.channel,
-                    url = vm.liveUrl(r.channel.id),
+                    resolveUrl = { id -> vm.liveUrl(id) },
                     onBack = { route = Route.Live },
                 )
                 Route.Genres -> GenresScreen(vm, { route = Route.Detail(it) }) {

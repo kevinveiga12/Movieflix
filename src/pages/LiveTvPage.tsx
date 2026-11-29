@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import {
   fetchLiveAccess,
   fetchLiveChannels,
+  fetchLiveTicket,
   liveStreamUrl,
   type LiveAccess,
   type LiveCategory,
@@ -214,12 +215,31 @@ export function LiveTvPage() {
       ) : (
         <div className="live-grid">
           {searched.map((c) => (
-            <button key={c.id} className="live-card" onClick={() => setPlaying(c)}>
+            <button
+              key={c.id}
+              className="live-card"
+              onClick={() => {
+                /*
+                  CANAL SEM LINK DIRETO.
+
+                  Globo, SBT, Record, Band e RedeTV! não publicam HLS aberto:
+                  o sinal só existe no player oficial. Nesses casos não
+                  extraímos nem contornamos nada — abrimos a página oficial da
+                  emissora, que é o que ela permite.
+                */
+                if (!c.playable && c.officialUrl) {
+                  window.open(c.officialUrl, '_blank', 'noopener,noreferrer')
+                } else {
+                  setPlaying(c)
+                }
+              }}
+            >
               <div className="live-card-logo">
                 <img src={c.logo} alt="" loading="lazy" />
                 <span className="live-card-live">
                   <span className="live-dot" /> AO VIVO
                 </span>
+                {!c.playable && <span className="live-card-official">↗ site oficial</span>}
               </div>
               <div className="live-card-body">
                 <strong>{c.name}</strong>
@@ -275,13 +295,31 @@ function LivePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () =>
     const video = videoRef.current
     if (!video) return
 
-    const src = liveStreamUrl(channel.id)
     let destroyed = false
 
-    function attach() {
+    async function attach() {
       if (destroyed || !video) return
       setError(null)
       setLoading(true)
+
+      /*
+        TICKET ANTES DO MANIFESTO.
+
+        O hls.js busca o manifesto sem cabeçalho de autorização, então a URL
+        precisa carregar o ticket (`?t=`). Ele é pedido aqui, com a sessão, e
+        renovado a cada tentativa — um ticket vencido daria 401.
+      */
+      let src: string
+      try {
+        const ticket = await fetchLiveTicket(channel.id)
+        if (destroyed) return
+        src = liveStreamUrl(channel.id, ticket)
+      } catch (e) {
+        if (destroyed) return
+        setError(e instanceof Error ? e.message : 'Não foi possível autorizar este canal.')
+        setLoading(false)
+        return
+      }
 
       if (Hls.isSupported()) {
         const hls = new Hls({
@@ -299,6 +337,20 @@ function LivePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () =>
         })
         hls.on(Hls.Events.ERROR, (_e, data) => {
           if (!data.fatal) return
+          /*
+            TICKET VENCIDO / RECUSADO.
+
+            401 e 403 aqui quase sempre significam ticket expirado. Renovar é
+            barato: `attach()` pede um ticket novo antes de recarregar, então
+            basta reanexar sem gastar uma das 3 tentativas de rede.
+          */
+          const code = data.response?.code
+          if (code === 401 || code === 403) {
+            hls.destroy()
+            hlsRef.current = null
+            void attach()
+            return
+          }
           // Erro fatal: tenta de novo até 3 vezes, com espera crescente.
           if (retries.current < 3) {
             retries.current += 1

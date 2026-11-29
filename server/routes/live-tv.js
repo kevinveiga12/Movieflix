@@ -31,6 +31,8 @@ import {
   findChannel,
   isAllowedLiveHost,
   publicChannel,
+  issueTicket,
+  verifyTicket,
   LIVE_CHANNELS,
   LIVE_CATEGORIES,
 } from '../lib/live-tv.js'
@@ -115,13 +117,52 @@ liveTvRouter.get('/channels', requireLiveAccess, (req, res) => {
 })
 
 /**
- * GET /api/live-tv/stream?c=<canal>&u=<uri>
+ * GET /api/live-tv/ticket?c=<canal>
+ *
+ * Emite o ticket de reprodução (ver `issueTicket` em lib/live-tv.js).
+ *
+ * Existe porque o player de vídeo não manda `Authorization`: o hls.js e o
+ * ExoPlayer buscam o manifesto sem cabeçalho customizado, então a rota
+ * `/stream` respondia 401 e a TV ao vivo não abria. Aqui a sessão é exigida
+ * UMA vez; o player usa `?t=<ticket>` nas requisições seguintes.
+ *
+ * O ticket é preso ao canal e expira — não é um passe livre.
+ */
+liveTvRouter.get('/ticket', requireLiveAccess, (req, res) => {
+  const channelId = typeof req.query.c === 'string' ? req.query.c : ''
+  const channel = findChannel(channelId)
+  if (!channel) return res.status(404).json({ error: 'canal_desconhecido' })
+  if (channel.playable === false) return res.status(409).json({ error: 'canal_sem_link_direto' })
+
+  const { ticket, expiresAt } = issueTicket(channel.id)
+  res.set('Cache-Control', 'no-store')
+  res.json({ ticket, expiresAt, channel: channel.id })
+})
+
+/**
+ * GET /api/live-tv/stream?c=<canal>&u=<uri>&t=<ticket>
  *
  * `u` é a URI a buscar. Quando ausente, serve o manifesto mestre do canal.
  * As URIs filhas do manifesto são reescritas para voltarem por aqui, então o
  * player nunca fala com o CDN da emissora diretamente.
+ *
+ * AUTORIZAÇÃO: aceita o ticket (`?t=`) OU o Bearer da sessão. O ticket é o
+ * caminho normal do player; o Bearer continua valendo para chamadas diretas e
+ * para os testes. Sem nenhum dos dois, 401.
  */
-liveTvRouter.get('/stream', requireLiveAccess, async (req, res) => {
+liveTvRouter.get(['/stream', '/stream/:ext'], async (req, res, next) => {
+  const channelId = typeof req.query.c === 'string' ? req.query.c : ''
+  const ticket = typeof req.query.t === 'string' ? req.query.t : ''
+
+  // Caminho do player: ticket válido para ESTE canal dispensa o Bearer.
+  if (ticket && verifyTicket(ticket, channelId)) {
+    req.liveAccess = { allowed: true, mode: 'ticket', reason: 'ticket' }
+    return next()
+  }
+
+  // Sem ticket (ou ticket inválido): cai na sessão normal.
+  return requireLiveAccess(req, res, next)
+}, async (req, res) => {
   const channelId = typeof req.query.c === 'string' ? req.query.c : ''
   const channel = findChannel(channelId)
   if (!channel) return res.status(404).json({ error: 'canal_desconhecido' })
@@ -168,7 +209,9 @@ liveTvRouter.get('/stream', requireLiveAccess, async (req, res) => {
       const text = await upstream.text()
       res.setHeader('Content-Type', 'application/vnd.apple.mpegurl')
       res.setHeader('Cache-Control', 'no-store')
-      return res.status(upstream.status).send(rewriteLivePlaylist(text, requested, channel.id))
+      // O ticket acompanha as URIs filhas: o player não precisa reenviar header.
+      const t = typeof req.query.t === 'string' ? req.query.t : ''
+      return res.status(upstream.status).send(rewriteLivePlaylist(text, requested, channel.id, t))
     }
 
     const segType = /javascript|text\/plain/i.test(type) || !type ? 'video/mp4' : type
@@ -198,7 +241,7 @@ liveTvRouter.get('/stream', requireLiveAccess, async (req, res) => {
  * middleware de acesso roda de novo em cada segmento. Um link copiado do
  * manifesto não serve para ninguém sem sessão autorizada.
  */
-function rewriteLivePlaylist(text, baseUrl, channelId) {
+function rewriteLivePlaylist(text, baseUrl, channelId, ticket = '') {
   const base = new URL(baseUrl)
 
   const proxify = (uri) => {
@@ -207,6 +250,9 @@ function rewriteLivePlaylist(text, baseUrl, channelId) {
     // cuja URL não termina numa extensão conhecida.
     const ext = /\.m3u8(\?|$)/i.test(abs) ? 'index.m3u8' : 'seg.mp4'
     const qs = new URLSearchParams({ c: channelId, u: abs })
+    // O ticket viaja junto para que cada segmento continue autorizado sem
+    // depender de header — é o que faz o player funcionar de verdade.
+    if (ticket) qs.set('t', ticket)
     return `/api/live-tv/stream/${ext}?${qs.toString()}`
   }
 

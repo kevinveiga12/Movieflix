@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +40,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.launch
 import run.velixir.movieflix.data.LiveChannel
 import run.velixir.movieflix.ui.theme.MfColors
 import run.velixir.movieflix.ui.theme.MfDisplay
@@ -63,14 +65,47 @@ import run.velixir.movieflix.ui.theme.MfSans
 @Composable
 fun LivePlayerScreen(
     channel: LiveChannel,
-    url: String,
+    resolveUrl: suspend (String) -> String,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    var error by remember(url) { mutableStateOf<String?>(null) }
-    var retryKey by remember(url) { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var error by remember(channel.id) { mutableStateOf<String?>(null) }
+    var retryKey by remember(channel.id) { mutableStateOf(0) }
+    // A URL só existe depois do ticket: o player é criado quando ela chega.
+    var url by remember(channel.id) { mutableStateOf<String?>(null) }
 
-    val player = remember(url, retryKey) {
+    /*
+      RESOLUÇÃO DA URL (ticket).
+
+      O ExoPlayer não manda `Authorization` ao buscar o manifesto, então a URL
+      precisa carregar o ticket (`?t=`). Ele é pedido aqui, com a sessão, e
+      renovado a cada tentativa — um ticket vencido daria 401 e o canal não
+      abriria.
+    */
+    LaunchedEffect(channel.id, retryKey) {
+        error = null
+        url = null
+        try {
+            url = resolveUrl(channel.id)
+        } catch (e: Exception) {
+            error = "Não foi possível autorizar este canal. ${e.message ?: ""}".trim()
+        }
+    }
+
+    val currentUrl = url
+    if (currentUrl == null) {
+        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            if (error != null) {
+                LiveErrorBox(error!!, onRetry = { retryKey++ }, onBack = onBack)
+            } else {
+                Text("Abrindo ${channel.name}…", color = MfColors.TextMuted, fontFamily = MfSans, fontSize = 13.sp)
+            }
+        }
+        return
+    }
+
+    val player = remember(currentUrl) {
         ExoPlayer.Builder(context).build().apply {
             /*
               ATRASO ALVO DO AO VIVO.
@@ -88,7 +123,7 @@ fun LivePlayerScreen(
                 .setMinPlaybackSpeed(0.97f)
                 .setMaxPlaybackSpeed(1.03f)
                 .build()
-            setMediaItem(MediaItem.Builder().setUri(url).setLiveConfiguration(live).build())
+            setMediaItem(MediaItem.Builder().setUri(currentUrl).setLiveConfiguration(live).build())
             playWhenReady = true
             prepare()
         }
@@ -98,6 +133,22 @@ fun LivePlayerScreen(
         val listener = object : Player.Listener {
             override fun onPlayerError(e: PlaybackException) {
                 error = describe(e)
+                /*
+                  TICKET VENCIDO / RECUSADO.
+
+                  401 e 403 aqui quase sempre significam ticket expirado (ou
+                  emitido para outro canal). Renovar é barato e resolve sem
+                  incomodar o usuário; só mostramos erro se a renovação também
+                  falhar.
+                */
+                if (
+                    e.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS &&
+                    (e.cause?.message?.contains("401") == true || e.cause?.message?.contains("403") == true)
+                ) {
+                    scope.launch {
+                        runCatching { url = resolveUrl(channel.id) }
+                    }
+                }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -169,55 +220,61 @@ fun LivePlayerScreen(
 
         // Erro: mensagem real + tentar de novo
         error?.let { msg ->
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color(0xE6000000)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(28.dp),
+            LiveErrorBox(msg, onRetry = { retryKey++ }, onBack = onBack)
+        }
+    }
+}
+
+/** Caixa de erro do player ao vivo — usada também antes da URL existir. */
+@Composable
+private fun LiveErrorBox(msg: String, onRetry: () -> Unit, onBack: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xE6000000)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(28.dp),
+        ) {
+            Text("📡", fontSize = 34.sp)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Não foi possível abrir este canal",
+                color = Color.White,
+                fontFamily = MfDisplay,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                msg,
+                color = MfColors.TextMuted,
+                fontFamily = MfSans,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MfColors.Red)
+                        .clickable(onClick = onRetry)
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
                 ) {
-                    Text("📡", fontSize = 34.sp)
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Não foi possível abrir este canal",
-                        color = Color.White,
-                        fontFamily = MfDisplay,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        msg,
-                        color = MfColors.TextMuted,
-                        fontFamily = MfSans,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MfColors.Red)
-                                .clickable { retryKey++ }
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                        ) {
-                            Text("Tentar de novo", color = Color.White, fontFamily = MfSans, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MfColors.BgHover)
-                                .clickable(onClick = onBack)
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                        ) {
-                            Text("Voltar", color = MfColors.TextSoft, fontFamily = MfSans, fontSize = 13.sp)
-                        }
-                    }
+                    Text("Tentar de novo", color = Color.White, fontFamily = MfSans, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MfColors.BgHover)
+                        .clickable(onClick = onBack)
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                ) {
+                    Text("Voltar", color = MfColors.TextSoft, fontFamily = MfSans, fontSize = 13.sp)
                 }
             }
         }

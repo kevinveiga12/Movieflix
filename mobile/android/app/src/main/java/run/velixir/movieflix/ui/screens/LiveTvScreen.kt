@@ -38,12 +38,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
 import coil.compose.AsyncImage
 import run.velixir.movieflix.AppViewModel
 import run.velixir.movieflix.data.LiveChannel
@@ -76,6 +79,7 @@ fun LiveTvScreen(
     onPlay: (LiveChannel) -> Unit,
 ) {
     val s by vm.state.collectAsState()
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -170,7 +174,27 @@ fun LiveTvScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(visible, key = { it.id }) { ch ->
-                            LiveChannelCard(ch) { onPlay(ch) }
+                            LiveChannelCard(ch) {
+                                /*
+                                  CANAL SEM LINK DIRETO.
+
+                                  Algumas emissoras (Globo, SBT, Record, Band,
+                                  RedeTV!) não publicam HLS aberto: o sinal só
+                                  existe no player oficial delas. Nesses casos
+                                  não tentamos extrair nem contornar nada —
+                                  abrimos a página oficial no navegador do
+                                  aparelho, que é o que a emissora permite.
+                                */
+                                if (!ch.playable && ch.officialUrl.isNotBlank()) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(ch.officialUrl)),
+                                        )
+                                    }
+                                } else {
+                                    onPlay(ch)
+                                }
+                            }
                         }
                     }
                 }
@@ -315,6 +339,20 @@ private fun LiveChannelCard(ch: LiveChannel, onClick: () -> Unit) {
                 Box(Modifier.size(4.dp).clip(CircleShape).background(MfColors.Red))
                 Spacer(Modifier.width(3.dp))
                 Text("AO VIVO", color = Color.White, fontFamily = MfSans, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+            }
+            // Selo de canal que só abre no site oficial da emissora.
+            if (!ch.playable) {
+                Row(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xCC000000))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("↗ site oficial", color = Color.White, fontFamily = MfSans, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         Text(

@@ -26,6 +26,8 @@ import {
   isLiveTvPublic,
   isOwnerEmail,
   normalizeEmail,
+  issueTicket,
+  verifyTicket,
 } from '../server/lib/live-tv.js'
 
 let pass = 0
@@ -152,10 +154,19 @@ check('todo canal tem categoria existente', () => {
 })
 
 check('toda URL de canal é https e está na própria allowlist', () => {
-  for (const c of LIVE_CHANNELS) {
+  for (const c of LIVE_CHANNELS.filter((x) => x.playable !== false)) {
     assert.ok(c.url.startsWith('https://'), `${c.id} não é https`)
     assert.ok(c.hosts.length > 0, `${c.id} sem allowlist`)
     assert.equal(isAllowedLiveHost(c, c.url), true, `${c.id} URL fora da allowlist`)
+  }
+})
+
+check('canal sem link direto tem página oficial e não tem URL de stream', () => {
+  const off = LIVE_CHANNELS.filter((x) => x.playable === false)
+  assert.ok(off.length > 0, 'nenhum canal oficial-only')
+  for (const c of off) {
+    assert.ok(c.officialUrl.startsWith('https://'), `${c.id} sem officialUrl https`)
+    assert.ok(!c.url, `${c.id} não deveria ter URL de stream`)
   }
 })
 
@@ -196,7 +207,7 @@ check('todo canal importado tem nome e status', () => {
 */
 check('nenhum canal CURADO aponta para host fora de .gov.br/.leg.br/.ebc/.uol', () => {
   const allowed = /(\.gov\.br|\.leg\.br|\.jus\.br|\.ebc\.com\.br|\.uol\.com\.br)$/
-  for (const c of LIVE_CHANNELS.filter((x) => !x.imported)) {
+  for (const c of LIVE_CHANNELS.filter((x) => !x.imported && x.playable !== false)) {
     for (const h of c.hosts) {
       assert.ok(allowed.test(h), `${c.id} → host suspeito: ${h}`)
     }
@@ -267,6 +278,49 @@ seg2.ts
   const uris = out.split('\n').filter((l) => l && !l.startsWith('#'))
   assert.equal(uris.length, 2)
   for (const u of uris) assert.ok(u.includes('/seg.mp4?'), u)
+})
+
+console.log('\n── 5. Ticket de reprodução ──────────────────────────────────────')
+
+check('ticket emitido é aceito para o próprio canal', () => {
+  const { ticket } = issueTicket('tv-brasil')
+  assert.equal(verifyTicket(ticket, 'tv-brasil'), true)
+})
+
+check('ticket NÃO vale para outro canal', () => {
+  const { ticket } = issueTicket('tv-brasil')
+  assert.equal(verifyTicket(ticket, 'canal-gov'), false)
+})
+
+check('ticket adulterado é recusado', () => {
+  const { ticket } = issueTicket('tv-brasil')
+  const parts = ticket.split('.')
+  parts[2] = parts[2].slice(0, -2) + 'xx'
+  assert.equal(verifyTicket(parts.join('.'), 'tv-brasil'), false)
+})
+
+check('ticket expirado é recusado', () => {
+  const prev = process.env.LIVE_TV_TICKET_TTL
+  process.env.LIVE_TV_TICKET_TTL = '1'
+  const { ticket } = issueTicket('tv-brasil')
+  // Forja expiração no passado mantendo a assinatura original: deve falhar.
+  const parts = ticket.split('.')
+  parts[1] = String(Number(parts[1]) - 10_000)
+  assert.equal(verifyTicket(parts.join('.'), 'tv-brasil'), false)
+  if (prev === undefined) delete process.env.LIVE_TV_TICKET_TTL
+  else process.env.LIVE_TV_TICKET_TTL = prev
+})
+
+check('ticket vazio/lixo é recusado sem lançar', () => {
+  for (const t of ['', 'a', 'a.b', 'a.b.c.d', null, undefined, 123]) {
+    assert.equal(verifyTicket(t, 'tv-brasil'), false, String(t))
+  }
+})
+
+check('ticket não contém a URL da emissora', () => {
+  const { ticket } = issueTicket('tv-brasil')
+  assert.ok(!ticket.includes('http'), 'ticket vazou URL')
+  assert.ok(!ticket.includes('ebc.com.br'), 'ticket vazou host')
 })
 
 console.log(`\n${pass} passaram, ${fail} falharam\n`)

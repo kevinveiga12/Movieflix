@@ -171,8 +171,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** URL de reprodução de um canal (sempre pelo nosso proxy). */
-    fun liveUrl(channelId: String): String = api.liveStreamUrl(channelId)
+    /**
+     * URL de reprodução de um canal (sempre pelo nosso proxy).
+     *
+     * O ticket é pedido aqui, com a sessão, e vai na URL — o ExoPlayer não
+     * envia `Authorization`, então sem ele o manifesto dava 401.
+     */
+    suspend fun liveUrl(channelId: String): String {
+        val t = api.liveTicket(channelId)
+        return api.liveStreamUrl(channelId, t.ticket)
+    }
 
     fun loadCatalog(kind: String, genre: String? = null) {
         viewModelScope.launch {
