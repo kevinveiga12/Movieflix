@@ -27,6 +27,24 @@ const ok = (name, cond, extra = '') => {
   }
 }
 
+/**
+ * Segue master → variante → segmento e confirma bytes de mídia.
+ *
+ * O CDN às vezes devolve uma resposta truncada (10 bytes) numa única
+ * requisição — instabilidade momentânea, não fonte quebrada. Por isso o teste
+ * tenta até 3 vezes antes de considerar a fonte inválida: um blip de rede não
+ * deve reprovar um canal que reproduz.
+ */
+async function deepCheckRetry(url, attempts = 3) {
+  let last = { ok: false }
+  for (let i = 0; i < attempts; i++) {
+    last = await deepCheck(url)
+    if (last.ok) return last
+    if (i < attempts - 1) await new Promise((r) => setTimeout(r, 2000))
+  }
+  return last
+}
+
 /** Segue master → variante → segmento e confirma bytes de mídia. */
 async function deepCheck(url, depth = 0) {
   const r = await fetch(url, { headers: { 'User-Agent': UA } })
@@ -44,7 +62,7 @@ async function deepCheck(url, depth = 0) {
 
 console.log('\n1. Band principal — BAND_SP_HD')
 {
-  const r = await deepCheck('https://cdn-6.nxplay.com.br/BAND_SP_HD/index.m3u8')
+  const r = await deepCheckRetry('https://cdn-6.nxplay.com.br/BAND_SP_HD/index.m3u8')
   ok('entrega segmento MPEG-TS real', r.ok && r.ts, `(${r.bytes} bytes, ts=${r.ts})`)
 }
 
@@ -53,7 +71,7 @@ for (const [name, url] of [
   ['BandNews', 'https://cdn-6.nxplay.com.br/BAND_NEWS/index.m3u8'],
   ['Band Sports', 'https://cdn-6.nxplay.com.br/BAND_SPORTS/index.m3u8'],
 ]) {
-  const r = await deepCheck(url)
+  const r = await deepCheckRetry(url)
   ok(`${name} reproduz no cdn-6`, r.ok && r.ts, `(${r.bytes} bytes)`)
 }
 {
