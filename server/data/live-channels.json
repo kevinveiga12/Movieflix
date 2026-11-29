@@ -11,14 +11,14 @@
    "open": true,
    "source": "iptv-org-api",
    "tvgId": "TVBrasilOeste.br",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "FUNCIONANDO",
+   "status": "REQUER APLICATIVO OU ASSINATURA OFICIAL",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "via": "url original",
-    "detail": "65536 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "REQUER APLICATIVO OU ASSINATURA OFICIAL",
+    "via": "probe-live.mjs",
+    "detail": "manifesto HTTP 403",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -31,14 +31,14 @@
    "open": false,
    "source": "iptv-org-playlist-pt",
    "tvgId": "ManaEgliseOnline.pt@SD",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "TEMPORARIAMENTE INDISPONÍVEL",
+   "status": "FUNCIONANDO",
    "lastProbe": {
-    "status": "TEMPORARIAMENTE INDISPONÍVEL",
-    "via": "",
-    "detail": "variante HTTP 404",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "FUNCIONANDO",
+    "via": "probe-live.mjs",
+    "detail": "65536 bytes no 1º segmento",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -111,14 +111,14 @@
    "open": true,
    "source": "iptv-org-api",
    "tvgId": "SBTNews.br",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "FUNCIONANDO",
+   "status": "TEMPORARIAMENTE INDISPONÍVEL",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "via": "url original",
-    "detail": "65536 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "TEMPORARIAMENTE INDISPONÍVEL",
+    "via": "probe-live.mjs",
+    "detail": "manifesto HTTP 410",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -1571,14 +1571,14 @@
    "open": true,
    "source": "iptv-org-api",
    "tvgId": "RedeSPTV.br",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "FUNCIONANDO",
+   "status": "SEM FONTE COMPATÍVEL",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "via": "url original",
-    "detail": "244024 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "SEM FONTE COMPATÍVEL",
+    "via": "probe-live.mjs",
+    "detail": "fetch failed",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -1811,14 +1811,14 @@
    "open": true,
    "source": "iptv-org-api",
    "tvgId": "TVAliancaCatarinense.br",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "FUNCIONANDO",
+   "status": "SEM FONTE COMPATÍVEL",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "via": "url original",
-    "detail": "86292 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "SEM FONTE COMPATÍVEL",
+    "via": "probe-live.mjs",
+    "detail": "fetch failed",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -2191,14 +2191,14 @@
    "open": true,
    "source": "iptv-org-api",
    "tvgId": "TVPadreCicero.br",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "FUNCIONANDO",
+   "status": "SEM FONTE COMPATÍVEL",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "via": "url original",
-    "detail": "800880 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "SEM FONTE COMPATÍVEL",
+    "via": "probe-live.mjs",
+    "detail": "fetch failed",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -2511,14 +2511,14 @@
    "open": true,
    "source": "iptv-org-api",
    "tvgId": "TVideoNews.br",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "FUNCIONANDO",
+   "status": "SEM FONTE COMPATÍVEL",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "via": "url original",
-    "detail": "1392516 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "SEM FONTE COMPATÍVEL",
+    "via": "probe-live.mjs",
+    "detail": "fetch failed",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -3031,14 +3031,14 @@
    "open": false,
    "source": "iptv-org-playlist-us",
    "tvgId": "48Hours.us@US",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "FUNCIONANDO",
+   "status": "TEMPORARIAMENTE INDISPONÍVEL",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "via": "url original",
-    "detail": "65536 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "TEMPORARIAMENTE INDISPONÍVEL",
+    "via": "probe-live.mjs",
+    "detail": "manifesto HTTP 410",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -6071,14 +6071,14 @@
    "open": false,
    "source": "iptv-org-playlist-us",
    "tvgId": "CampSpoopy.us@SD",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "FUNCIONANDO",
+   "status": "TEMPORARIAMENTE INDISPONÍVEL",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "via": "url original",
-    "detail": "65536 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "TEMPORARIAMENTE INDISPONÍVEL",
+    "via": "probe-live.mjs",
+    "detail": "manifesto HTTP 400",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -7551,14 +7551,14 @@
    "open": false,
    "source": "iptv-org-playlist-us",
    "tvgId": "CookingPanda.us@SD",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "FUNCIONANDO",
+   "status": "TEMPORARIAMENTE INDISPONÍVEL",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "via": "url original",
-    "detail": "65536 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "TEMPORARIAMENTE INDISPONÍVEL",
+    "via": "probe-live.mjs",
+    "detail": "manifesto HTTP 400",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -9111,14 +9111,14 @@
    "open": false,
    "source": "iptv-org-playlist-pt · recuperado (master do mesmo host) · recuperado (master do mesmo host)",
    "tvgId": "RadioSines.pt@SD",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
+   "verifiedAt": "2026-11-29T13:34:23Z",
    "kind": "ts",
-   "status": "FONTE ALTERNATIVA",
+   "status": "FUNCIONANDO",
    "lastProbe": {
-    "status": "FONTE ALTERNATIVA",
-    "via": "master do mesmo host",
-    "detail": "65536 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
+    "status": "FUNCIONANDO",
+    "via": "probe-live.mjs",
+    "detail": "65536 bytes no 1º segmento",
+    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -9383,5 +9383,6 @@
   }
  ],
  "recoveredAt": "2026-11-29T02:37:21.188Z",
- "normalizedAt": "2026-11-29T02:31:05.159Z"
+ "normalizedAt": "2026-11-29T02:31:05.159Z",
+ "verifiedAt": "2026-11-29T13:34:23Z"
 }

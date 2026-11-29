@@ -88,18 +88,24 @@ function loadImported() {
       hosts: [safeHost(c.url)].filter(Boolean),
       status: c.status || 'aprovada',
       /*
-        STATUS VERDADEIRO → `playable`.
+        SÓ É REPRODUZÍVEL QUEM PASSOU NO ÚLTIMO TESTE REAL.
 
-        O catálogo agora carrega o resultado do último teste real (ver
-        `scripts/recover-live.mjs`). Um canal marcado como indisponível NÃO
-        pode aparecer como reproduzível: o usuário clicaria e cairia num erro
-        de player. Só é reproduzível quem tem URL e não está marcado como
-        sem fonte.
+        Antes a regra era uma lista de exclusão: bastava ter URL e não estar
+        marcado como "sem fonte" para abrir o player. Só que
+        `TEMPORARIAMENTE INDISPONÍVEL` (manifesto 410/400, timeout) passava
+        nessa regra — o card abria, o ExoPlayer tentava 3 vezes e o usuário
+        ficava olhando uma tela preta com "Reconectando…". O canal está fora
+        do ar; quem mentia era a nossa lista.
+
+        Agora é lista de INCLUSÃO: só `FUNCIONANDO`, `FONTE ALTERNATIVA` e
+        `aprovada` (os 4 canais curados, verificados à mão) abrem o player.
+        Qualquer outro estado mostra o aviso honesto.
       */
       playable:
         Boolean(c.url) &&
-        c.status !== 'SEM FONTE COMPATÍVEL' &&
-        c.status !== 'REQUER APLICATIVO OU ASSINATURA OFICIAL',
+        (c.status === 'FUNCIONANDO' ||
+          c.status === 'FONTE ALTERNATIVA' ||
+          c.status === 'aprovada'),
       source: c.source || 'catálogo importado',
       imported: true,
     }))

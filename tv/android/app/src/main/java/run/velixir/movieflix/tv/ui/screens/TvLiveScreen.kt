@@ -215,8 +215,25 @@ fun TvLiveScreen(vm: TvViewModel) {
                               aviso e não pedimos ticket.
                             */
                             if (!ch.playable) {
-                                ticketError =
-                                    "${ch.name}: o sinal desta emissora não é distribuído em HLS aberto — ela só o disponibiliza no próprio aplicativo."
+                                /*
+                                  MENSAGEM POR ESTADO REAL, não uma frase genérica.
+
+                                  Antes todo canal não reproduzível recebia o
+                                  mesmo texto ("só no aplicativo da emissora"),
+                                  inclusive os que estavam apenas fora do ar
+                                  naquele momento. Isso confundia: o usuário
+                                  procurava um app que não resolveria nada.
+                                */
+                                ticketError = when (ch.status) {
+                                    "TEMPORARIAMENTE INDISPONÍVEL" ->
+                                        "${ch.name}: o sinal está fora do ar neste momento. Tente novamente mais tarde."
+                                    "SEM FONTE COMPATÍVEL" ->
+                                        "${ch.name}: não há fonte de transmissão compatível disponível para este canal."
+                                    "REQUER APLICATIVO OU ASSINATURA OFICIAL" ->
+                                        "${ch.name}: esta emissora não distribui o sinal em HLS aberto — só no aplicativo ou serviço oficial dela."
+                                    else ->
+                                        "${ch.name}: este canal não está disponível para reprodução agora."
+                                }
                                 return@LiveChannelCard
                             }
                             // Pede o ticket ANTES de abrir o player. Sem `?t=`

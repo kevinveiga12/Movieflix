@@ -94,9 +94,20 @@ android {
 
           versionCode 20: o atualizador só instala quando `versionCode >
           instalado`, e o 1.0.17 saiu como 19.
+
+          1.0.19 — correção de entrega da TV ao vivo.
+
+          O 1.0.18 foi publicado com versionCode 20 e, nas horas seguintes, o
+          workflow republicou o APK TRÊS VEZES mantendo o mesmo 20 (manifesto
+          de 28/11 20:19). Resultado: quem já tinha instalado o 1.0.18 nunca
+          recebia as correções seguintes — o atualizador só instala quando
+          `versionCode > instalado`, e 20 não é maior que 20.
+
+          Esta versão sobe para 21 para que a correção chegue de fato aos
+          aparelhos. Nenhuma funcionalidade foi removida.
         */
-        versionCode = 20
-        versionName = "1.0.18"
+        versionCode = 21
+        versionName = "1.0.19"
 
         val api = (project.findProperty("movieflixApi") as String?) ?: "https://movieflix.velixir.run"
         buildConfigField("String", "API_BASE_URL", "\"$api\"")

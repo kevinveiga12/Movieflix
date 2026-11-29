@@ -245,6 +245,23 @@ jobs:
           SHA="$(sha256sum storage/apps/movieflix-tv.apk | cut -d' ' -f1)"
           echo "TV APK: version=$VNAME code=$VCODE sha=$SHA"
 
+          # ── TRAVA DE ENTREGA ────────────────────────────────────────────────
+          # O atualizador integrado só instala quando `versionCode > instalado`.
+          # Em 28/11 o 1.0.18 foi publicado com code 20 e o workflow republicou
+          # o APK mais três vezes mantendo o 20 — ninguém recebeu as correções.
+          # Aqui o build FALHA se o code não for maior que o já publicado, em
+          # vez de publicar silenciosamente uma atualização que não instala.
+          PREV_CODE="$(python3 -c "
+          import json
+          try: print(json.load(open('storage/apps/tv-version.json')).get('versionCode', 0))
+          except Exception: print(0)
+          ")"
+          echo "versionCode publicado: $PREV_CODE | novo: $VCODE"
+          if [ "$VCODE" -le "$PREV_CODE" ]; then
+            echo "::error::versionCode $VCODE não é maior que o publicado ($PREV_CODE). O atualizador NÃO instalaria esta versão. Suba versionCode em tv/android/app/build.gradle.kts."
+            exit 1
+          fi
+
           python3 - "$VNAME" "$VCODE" "$SHA" <<'PY'
           import json, sys, datetime
           version, code, sha = sys.argv[1], int(sys.argv[2]), sys.argv[3]

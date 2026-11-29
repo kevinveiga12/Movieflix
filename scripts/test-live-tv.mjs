@@ -162,11 +162,33 @@ check('toda URL de canal é https e está na própria allowlist', () => {
 })
 
 check('canal sem link direto tem página oficial e não tem URL de stream', () => {
+  /*
+    `playable: false` passou a significar "não abre o player AGORA" — inclui
+    tanto o canal oficial-only (sem HLS aberto) quanto o canal que está fora
+    do ar no último teste. O que distingue os dois é ter ou não `url`:
+
+      • sem `url`  → oficial-only: precisa de `officialUrl` https.
+      • com `url`  → tem fonte, mas o último teste não reproduziu: precisa de
+                     um status que explique isso, e NÃO pode ser FUNCIONANDO.
+  */
   const off = LIVE_CHANNELS.filter((x) => x.playable === false)
-  assert.ok(off.length > 0, 'nenhum canal oficial-only')
-  for (const c of off) {
-    assert.ok(c.officialUrl.startsWith('https://'), `${c.id} sem officialUrl https`)
-    assert.ok(!c.url, `${c.id} não deveria ter URL de stream`)
+  assert.ok(off.length > 0, 'nenhum canal não reproduzível')
+
+  const officialOnly = off.filter((c) => !c.url)
+  assert.ok(officialOnly.length > 0, 'nenhum canal oficial-only')
+  for (const c of officialOnly) {
+    assert.ok(
+      String(c.officialUrl || '').startsWith('https://'),
+      `${c.id} sem officialUrl https`,
+    )
+  }
+
+  for (const c of off.filter((x) => x.url)) {
+    assert.notEqual(
+      c.status,
+      'FUNCIONANDO',
+      `${c.id} tem URL mas está marcado FUNCIONANDO e playable=false`,
+    )
   }
 })
 
