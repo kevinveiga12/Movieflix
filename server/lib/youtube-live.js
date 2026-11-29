@@ -42,19 +42,49 @@ const TTL_MS = 3 * 60 * 1000 // 3 minutos
 const TIMEOUT_MS = 8_000
 
 /**
- * Extrai o primeiro videoId de uma página /live do YouTube.
+ * Extrai o videoId do vídeo AO VIVO de uma página /live do YouTube.
  *
- * A página de um canal ao vivo traz `"videoId":"XXXXXXXXXXX"` no JSON inicial.
- * Se o canal não estiver ao vivo, a página redireciona para a home do canal e
- * não há `videoId` de live — devolvemos null.
+ * ── POR QUE NÃO BASTA PEGAR O PRIMEIRO `"videoId"` ──────────────────────────
+ *
+ * A página /live de um canal ao vivo traz dezenas de `"videoId"` — a maioria
+ * é da barra lateral de "relacionados", não do player. Pegar o primeiro
+ * devolvia o vídeo errado (e o `isLiveNow` do vídeo errado dava `false`),
+ * fazendo um canal 24h como a TV Senado aparecer como "fora do ar".
+ *
+ * A fonte confiável é o `entityKey` do contador de espectadores do próprio
+ * player: `"entityKey":"Egt<base64>"`, cujo base64 decodifica para
+ * `\x12\x0b<videoId>...`. É o vídeo que está tocando naquela página.
+ *
+ * Ordem de preferência:
+ *   1. `entityKey` (o vídeo do player) — mais confiável.
+ *   2. `"videoDetails":{"videoId":"…"}` — o player do watch page.
+ *   3. `"videoId":"…"` junto de `"isLive":true` — heurística de reserva.
  */
 function extractVideoId(html) {
   if (!html) return null
-  // Preferimos o videoId que aparece junto de isLive/isLiveNow, quando houver.
+
+  // 1. entityKey → base64 → videoId
+  const keys = html.match(/"entityKey":"(Egt[A-Za-z0-9_-]+)"/g) || []
+  for (const raw of keys) {
+    const b64 = raw.slice('"entityKey":"'.length, -1)
+    try {
+      const decoded = Buffer.from(b64, 'base64').toString('latin1')
+      const m = decoded.match(/[A-Za-z0-9_-]{11}/)
+      if (m) return m[0]
+    } catch {
+      /* segue para a próxima */
+    }
+  }
+
+  // 2. videoDetails do player
+  const details = html.match(/"videoDetails":\{"videoId":"([A-Za-z0-9_-]{11})"/)
+  if (details) return details[1]
+
+  // 3. videoId junto de isLive:true
   const liveMatch = html.match(/"videoId":"([A-Za-z0-9_-]{11})"[^}]{0,400}?"isLive":true/)
   if (liveMatch) return liveMatch[1]
-  const any = html.match(/"videoId":"([A-Za-z0-9_-]{11})"/)
-  return any ? any[1] : null
+
+  return null
 }
 
 /**
@@ -62,6 +92,10 @@ function extractVideoId(html) {
  *
  * Sem isso, um vídeo gravado (não-live) seria apresentado como canal ao vivo —
  * exatamente o tipo de mentira que o pedido proíbe.
+ *
+ * A watch page marca a transmissão com `"isLive":true` (e, em alguns layouts,
+ * `"isLiveNow":true`). Aceitamos qualquer um dos dois; exigir só `isLiveNow`
+ * fazia canais 24h legítimos aparecerem como "fora do ar".
  */
 async function isLiveNow(videoId) {
   const ctrl = new AbortController()
