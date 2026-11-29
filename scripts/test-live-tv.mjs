@@ -163,16 +163,19 @@ check('todo canal tem categoria existente', () => {
 })
 
 check('toda URL de canal é https, ou http em host da própria allowlist', () => {
-  for (const c of LIVE_CHANNELS.filter((x) => x.playable !== false)) {
-    /*
-      A regra era "sempre https". ESPN, ESPN 3, ESPN 4 e Jovem Pan News só
-      publicam HLS em `http://<ip>:<porta>` — não existe variante TLS. Recusar
-      o esquema os excluía do catálogo mesmo reproduzindo.
+  /*
+    A regra era "sempre https". ESPN, ESPN 3, ESPN 4 e Jovem Pan News só
+    publicam HLS em `http://<ip>:<porta>` — não existe variante TLS. Recusar
+    o esquema os excluía do catálogo mesmo reproduzindo.
 
-      O que protege de verdade é a allowlist: o cliente não escolhe host, e
-      `u` só passa se estiver no conjunto derivado do manifesto do canal. Então
-      http é aceitável DESDE QUE o host esteja nessa allowlist.
-    */
+    O que protege de verdade é a allowlist: o cliente não escolhe host, e
+    `u` só passa se estiver no conjunto derivado do manifesto do canal. Então
+    http é aceitável DESDE QUE o host esteja nessa allowlist.
+
+    Canais `kind: 'youtube'` não têm URL HLS: a transmissão é o embed oficial
+    do YouTube, resolvido em /api/live-tv/embed. Ficam de fora deste laço.
+  */
+  for (const c of LIVE_CHANNELS.filter((x) => x.playable !== false && x.kind !== 'youtube')) {
     const isHttps = c.url.startsWith('https://')
     const isHttpAllowed =
       c.url.startsWith('http://') && c.hosts.includes(new URL(c.url).hostname)
@@ -284,7 +287,7 @@ check('nenhum canal CURADO aponta para host fora de .gov.br/.leg.br/.ebc/.uol', 
     reprodução e está documentada em `live-priority.json` com a fonte.
   */
   const allowed = /(\.gov\.br|\.leg\.br|\.jus\.br|\.ebc\.com\.br|\.uol\.com\.br)$/
-  for (const c of LIVE_CHANNELS.filter((x) => !x.imported && !x.priority && x.playable !== false)) {
+  for (const c of LIVE_CHANNELS.filter((x) => !x.imported && !x.priority && x.playable !== false && x.kind !== 'youtube')) {
     for (const h of c.hosts) {
       assert.ok(allowed.test(h), `${c.id} → host suspeito: ${h}`)
     }

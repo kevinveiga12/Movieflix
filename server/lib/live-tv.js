@@ -388,13 +388,185 @@ const OFFICIAL_ONLY_CHANNELS = [
 ]
 
 /**
+ * CANAIS COM TRANSMISSÃO OFICIAL NO YOUTUBE (embed autorizado).
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * POR QUE ESTES CANAIS ENTRAM E COMO
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * Globo, Band, Record, SBT, CNN, Jovem Pan, TV Senado, Canal Gov e ESPN não
+ * publicam HLS aberto — o sinal completo está atrás de DRM/assinatura. Mas
+ * TODAS elas mantêm transmissão ao vivo pública e autorizada no canal oficial
+ * do YouTube, com o player de embed habilitado pela própria emissora.
+ *
+ * Reproduzir por esse embed é distribuição autorizada: o vídeo é servido pelo
+ * YouTube, dentro do iframe oficial, e a emissora recebe a audiência. Não é
+ * relay pirata, não é engenharia reversa, não contorna DRM.
+ *
+ * `youtubeHandle` é o handle do canal oficial. O ID do vídeo ao vivo muda a
+ * cada transmissão, então NÃO fixamos o ID: o servidor resolve o ID atual em
+ * `/api/live-tv/embed?c=<id>` (ver server/lib/youtube-live.js), com cache de
+ * 3 min, e confirma que o vídeo está realmente ao vivo antes de entregar.
+ *
+ * `playable: true` + `kind: 'youtube'` dizem ao cliente para montar o iframe
+ * oficial em vez de pedir o proxy HLS. A reprodução continua DENTRO do
+ * MovieFlix — nenhuma aba nova, nenhum redirecionamento.
+ */
+const YOUTUBE_CHANNELS = [
+  {
+    id: 'tv-senado',
+    name: 'TV Senado',
+    category: 'noticias',
+    logo: 'https://yt3.googleusercontent.com/iVAmyh_VO7bzOOiR-kZL_uWLdX1cb5UJ8Pe1l1OCRiIvcT4GaYYg3_lz-fsSEn367kDILwtlig=s320-c-k-c0x00ffffff-no-rj',
+    description: 'TV Senado — sessões, comissões e programação do Senado Federal, ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@tvsenado',
+    status: 'aprovada',
+    source: 'TV Senado (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'canal-gov-yt',
+    name: 'Canal Gov',
+    category: 'noticias',
+    logo: 'https://yt3.googleusercontent.com/x4z0ZuhvPPSrUqYhWIpwhAEbtVL1oTXwG52AYl-ju9Qhs7fLY2qbU-EzH7YA6Xkxl0Nk7td5=s320-c-k-c0x00ffffff-no-rj',
+    description: 'Canal Gov — programação oficial do Governo Federal, ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@canalgov',
+    status: 'aprovada',
+    source: 'Canal Gov (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'record-news-yt',
+    name: 'Record News',
+    category: 'noticias',
+    logo: 'https://yt3.googleusercontent.com/HCLS0suaZ1ZqXvIzGsxElF0RKkonHsd7LqMsgJOoJhtHcrj2sS61NYSciv7okzmIQ5Fj9gRyZA=s320-c-k-c0x00ffffff-no-rj',
+    description: 'Record News — jornalismo 24 horas, ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@recordnews',
+    status: 'aprovada',
+    source: 'Record News (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'sbt-news-yt',
+    name: 'SBT News',
+    category: 'noticias',
+    logo: 'https://yt3.googleusercontent.com/3_uPF3ufjORBgR9Ii_4XoSw92CeIWI2FabiuH-kXT321ykNrWC0bmpdsmm7bdzlynDiX3Qx2ZQ=s320-c-k-c0x00ffffff-no-rj',
+    description: 'SBT News — jornalismo do SBT, ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@sbtnews',
+    status: 'aprovada',
+    source: 'SBT News (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'cnn-brasil-yt',
+    name: 'CNN Brasil',
+    category: 'noticias',
+    logo: 'https://yt3.googleusercontent.com/5YL-zwHIAMhDZkRYCxzcPJBI4UwN5cuthbsYdtaqvWelN1xer6VtAurbBtf6XVG7wrevPs_0=s320-c-k-c0x00ffffff-no-rj',
+    description: 'CNN Brasil — notícias 24 horas, ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@cnnbrasil',
+    status: 'aprovada',
+    source: 'CNN Brasil (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'jovem-pan-news-yt',
+    name: 'Jovem Pan News',
+    category: 'noticias',
+    logo: 'https://yt3.googleusercontent.com/ceWsIRiUn75sLwoPwHZgsIzwmjBJd_SzaHkyS3h1pXZ3hDQ6orkYvm8UL66yaF7SQdRpGHZGWQ=s320-c-k-c0x00ffffff-no-rj',
+    description: 'Jovem Pan News — jornalismo e debates, ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@jovempannews',
+    status: 'aprovada',
+    source: 'Jovem Pan News (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'globonews-yt',
+    name: 'GloboNews',
+    category: 'noticias',
+    logo: 'https://yt3.googleusercontent.com/EPbkNb6s7LnU4mE0ZH4C4-hEt-XcxnTC5DzWhxh7EVFwseSMWC2p6E88xBlOoQXzD-5exgYAcQ=s320-c-k-c0x00ffffff-no-rj',
+    description: 'GloboNews — jornalismo 24 horas. Transmissão oficial no YouTube quando ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@globonews',
+    status: 'aprovada',
+    source: 'GloboNews (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'band-jornalismo-yt',
+    name: 'BandNews TV',
+    category: 'noticias',
+    logo: 'https://yt3.googleusercontent.com/qqad5hNhAtWZblXQwSFFki_sqD0xied7pUw3con6MAsAenTbt0ZF6r0lqP3BCl8ZWQw_PyyOKA=s320-c-k-c0x00ffffff-no-rj',
+    description: 'BandNews TV / Band Jornalismo — notícias da Band, ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@BandJornalismo',
+    status: 'aprovada',
+    source: 'Band Jornalismo (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'espn-brasil-yt',
+    name: 'ESPN Brasil',
+    category: 'esportes',
+    logo: 'https://yt3.googleusercontent.com/atSFp-_qcwnDISOTP77d1_noGzZ0fQ-ogLumFMNzdDJVWbJwueHbDeeSAezGe0gKgf9zmx8YgQ=s320-c-k-c0x00ffffff-no-rj',
+    description: 'ESPN Brasil — programação esportiva oficial no YouTube quando ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@ESPNBrasil',
+    status: 'aprovada',
+    source: 'ESPN Brasil (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'tv-globo-yt',
+    name: 'TV Globo',
+    category: 'abertos',
+    logo: 'https://yt3.googleusercontent.com/mDApdDQc1vusqdXyNWWMXFFCpIbDQiCuOi3WPdm5hqS6RRu9gdaVkRU267UJKqafEgxgu__ZNQ=s320-c-k-c0x00ffffff-no-rj',
+    description: 'TV Globo — transmissões oficiais no YouTube quando ao vivo (eventos, programas).',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@TVGlobo',
+    status: 'aprovada',
+    source: 'TV Globo (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'redetv-yt',
+    name: 'RedeTV!',
+    category: 'abertos',
+    logo: 'https://yt3.googleusercontent.com/CTFU2P7tW43punwV3olirWyw_I5tKS1YzMe6JfeBmWw09ipCy_6GW2uE9EjX8T63pgLIsiJdBpA=s320-c-k-c0x00ffffff-no-rj',
+    description: 'RedeTV! — transmissões oficiais no YouTube quando ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@redetv',
+    status: 'aprovada',
+    source: 'RedeTV! (canal oficial no YouTube — embed autorizado)',
+  },
+  {
+    id: 'tv-cultura-yt',
+    name: 'TV Cultura',
+    category: 'variedades',
+    logo: 'https://yt3.googleusercontent.com/qYagKsPfABygo6iadsT5w03ix8jqNd7Q8taB9TsvyEcvsSz5fg9WmTKBdgtW49bL6jEq-BjX1g=s320-c-k-c0x00ffffff-no-rj',
+    description: 'TV Cultura — transmissões oficiais no YouTube quando ao vivo.',
+    playable: true,
+    kind: 'youtube',
+    youtubeHandle: '@tvcultura',
+    status: 'aprovada',
+    source: 'TV Cultura (canal oficial no YouTube — embed autorizado)',
+  },
+]
+
+/**
  * Todos os canais: os curados primeiro, depois os importados.
  *
  * Curados na frente porque são os de URL oficial — se um importado tiver o
  * mesmo id, o curado ganha.
  */
 export function allLiveChannels() {
-  const curated = [...CURATED_CHANNELS, ...OFFICIAL_ONLY_CHANNELS]
+  const curated = [...CURATED_CHANNELS, ...YOUTUBE_CHANNELS, ...OFFICIAL_ONLY_CHANNELS]
   const imported = loadImported()
   const priority = loadPriority()
 
@@ -676,6 +848,9 @@ export function publicChannel(c) {
     live: true,
     playable: c.playable !== false,
     officialUrl: c.officialUrl || '',
+    // 'youtube' → o cliente monta o iframe oficial (embed autorizado) em vez
+    // de pedir o proxy HLS. O ID do vídeo é resolvido em /api/live-tv/embed.
+    kind: c.kind || 'hls',
   }
 }
 

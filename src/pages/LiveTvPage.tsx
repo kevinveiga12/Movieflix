@@ -5,6 +5,7 @@ import {
   fetchLiveAccess,
   fetchLiveChannels,
   fetchLiveTicket,
+  fetchLiveEmbed,
   liveStreamUrl,
   type LiveAccess,
   type LiveCategory,
@@ -409,38 +410,41 @@ export function LiveTvPage() {
         </div>
       )}
 
-      {playing && (
-        <LivePlayer
-          channel={playing}
-          onClose={() => setPlaying(null)}
-          /*
-            TROCA DE CANAL PELO CONTROLE REMOTO (↑/↓).
+      {playing &&
+        (playing.kind === 'youtube' ? (
+          <LiveYoutubePlayer channel={playing} onClose={() => setPlaying(null)} />
+        ) : (
+          <LivePlayer
+            channel={playing}
+            onClose={() => setPlaying(null)}
+            /*
+              TROCA DE CANAL PELO CONTROLE REMOTO (↑/↓).
 
-            A sequência de zapping é a lista que o usuário está vendo agora
-            (respeita categoria e busca), como numa TV. Nas pontas paramos —
-            não damos a volta, para o usuário não se perder.
-          */
-          onPrev={
-            searched.findIndex((c) => c.id === playing.id) > 0
-              ? () => {
-                  const next = searched[searched.findIndex((c) => c.id === playing.id) - 1]
-                  pushHistory(next.id)
-                  setPlaying(next)
-                }
-              : undefined
-          }
-          onNext={
-            searched.findIndex((c) => c.id === playing.id) >= 0 &&
-            searched.findIndex((c) => c.id === playing.id) < searched.length - 1
-              ? () => {
-                  const next = searched[searched.findIndex((c) => c.id === playing.id) + 1]
-                  pushHistory(next.id)
-                  setPlaying(next)
-                }
-              : undefined
-          }
-        />
-      )}
+              A sequência de zapping é a lista que o usuário está vendo agora
+              (respeita categoria e busca), como numa TV. Nas pontas paramos —
+              não damos a volta, para o usuário não se perder.
+            */
+            onPrev={
+              searched.findIndex((c) => c.id === playing.id) > 0
+                ? () => {
+                    const next = searched[searched.findIndex((c) => c.id === playing.id) - 1]
+                    pushHistory(next.id)
+                    setPlaying(next)
+                  }
+                : undefined
+            }
+            onNext={
+              searched.findIndex((c) => c.id === playing.id) >= 0 &&
+              searched.findIndex((c) => c.id === playing.id) < searched.length - 1
+                ? () => {
+                    const next = searched[searched.findIndex((c) => c.id === playing.id) + 1]
+                    pushHistory(next.id)
+                    setPlaying(next)
+                  }
+                : undefined
+            }
+          />
+        ))}
 
       {blocked && (
         <div className="live-player-backdrop" onClick={() => setBlocked(null)}>
@@ -464,6 +468,163 @@ export function LiveTvPage() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * Player de canal com transmissão OFICIAL no YouTube.
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * POR QUE IFRAME E NÃO HLS
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * Globo, Band, Record, SBT, CNN, Jovem Pan, TV Senado, Canal Gov e ESPN não
+ * publicam HLS aberto — o sinal completo está atrás de DRM/assinatura. O que
+ * elas publicam de forma aberta e autorizada é a transmissão ao vivo no canal
+ * oficial do YouTube, com o player de embed habilitado pela própria emissora.
+ *
+ * Reproduzir por esse embed é distribuição autorizada: o vídeo é servido pelo
+ * YouTube, dentro do iframe oficial, e a emissora recebe a audiência. Não é
+ * relay pirata, não é engenharia reversa, não contorna DRM.
+ *
+ * O ID do vídeo ao vivo muda a cada transmissão, então pedimos ao servidor
+ * (`/api/live-tv/embed`) o ID ATUAL, já confirmado como ao vivo. Se o canal
+ * não estiver transmitindo agora, mostramos "fora do ar" — nunca um iframe
+ * vazio fingindo que está no ar.
+ *
+ * A reprodução acontece DENTRO do MovieFlix: o iframe fica no nosso player,
+ * em tela cheia quando pedido. Nenhuma aba nova, nenhum redirecionamento.
+ */
+function LiveYoutubePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () => void }) {
+  const [embedUrl, setEmbedUrl] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [offline, setOffline] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    setOffline(false)
+    fetchLiveEmbed(channel.id)
+      .then((r) => {
+        if (cancelled) return
+        if (r.live && r.embedUrl) {
+          setEmbedUrl(r.embedUrl)
+        } else {
+          setOffline(true)
+        }
+        setLoading(false)
+      })
+      .catch((e: Error) => {
+        if (cancelled) return
+        setError(e.message)
+        setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [channel.id, attempt])
+
+  // Esc fecha o player.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  function toggleFullscreen() {
+    const el = wrapRef.current
+    if (!el) return
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void el.requestFullscreen?.().catch(() => {})
+  }
+
+  return (
+    <div className="live-player-backdrop" onClick={onClose}>
+      <div className="live-player" ref={wrapRef} onClick={(e) => e.stopPropagation()}>
+        {embedUrl && !offline && (
+          <iframe
+            className="live-video"
+            src={embedUrl}
+            title={channel.name}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        )}
+
+        {loading && (
+          <div className="live-player-loading">
+            <div className="player-spinner" />
+            <span>Conectando a {channel.name}…</span>
+          </div>
+        )}
+
+        {offline && (
+          <div className="live-player-error">
+            <strong>{channel.name} não está transmitindo ao vivo agora.</strong>
+            <p className="live-blocked-note">
+              A emissora não está com transmissão aberta neste momento. Tente novamente mais tarde.
+            </p>
+            <button
+              className="btn btn--primary btn--sm"
+              onClick={() => {
+                setAttempt((n) => n + 1)
+              }}
+            >
+              Verificar de novo
+            </button>
+          </div>
+        )}
+
+        {error && (
+          <div className="live-player-error">
+            <strong>{error}</strong>
+            <button
+              className="btn btn--primary btn--sm"
+              onClick={() => {
+                setError(null)
+                setAttempt((n) => n + 1)
+              }}
+            >
+              Tentar de novo
+            </button>
+          </div>
+        )}
+
+        <div className="live-player-ui is-visible">
+          <div className="live-player-top">
+            <button className="live-icon-btn" onClick={onClose} aria-label="Fechar">
+              <ArrowLeft size={20} />
+            </button>
+            <div className="live-player-title">
+              <img src={channel.logo} alt="" />
+              <div>
+                <strong>{channel.name}</strong>
+                <span>
+                  <span className="live-dot" /> AO VIVO
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="live-player-bottom">
+            <div className="live-player-live-tag">
+              <span className="live-dot" /> AO VIVO
+            </div>
+            <div className="live-player-spacer" />
+            <button className="live-icon-btn" onClick={toggleFullscreen} aria-label="Tela cheia">
+              <FullscreenIcon size={20} />
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

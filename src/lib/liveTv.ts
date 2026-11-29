@@ -27,6 +27,12 @@ export type LiveChannel = {
   playable: boolean
   /** Página pública da emissora, quando não há link direto. */
   officialUrl: string
+  /**
+   * 'hls'     → reproduz pelo proxy HLS (`/api/live-tv/stream`).
+   * 'youtube' → transmissão oficial no YouTube; o player monta o iframe
+   *             oficial via `/api/live-tv/embed` (embed autorizado).
+   */
+  kind?: 'hls' | 'youtube'
 }
 
 export type LiveAccess = {
@@ -103,4 +109,24 @@ export async function fetchLiveTicket(channelId: string): Promise<string> {
   }
   const data = (await res.json()) as { ticket: string }
   return data.ticket
+}
+
+/**
+ * Resolve o embed oficial de um canal cuja transmissão é no YouTube.
+ *
+ * Devolve `{ live, embedUrl }`. Quando `live` é `false`, o canal existe mas
+ * não está transmitindo agora — o player mostra "fora do ar" em vez de um
+ * iframe vazio. O vídeo é servido pelo YouTube (distribuição autorizada pela
+ * emissora) e reproduz DENTRO do MovieFlix, no iframe oficial.
+ */
+export async function fetchLiveEmbed(
+  channelId: string,
+): Promise<{ live: boolean; embedUrl: string; videoId: string | null }> {
+  const headers = await authHeader()
+  const res = await fetch(`/api/live-tv/embed?c=${encodeURIComponent(channelId)}`, { headers })
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(body?.error ?? 'Não foi possível abrir este canal.')
+  }
+  return res.json()
 }

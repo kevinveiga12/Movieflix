@@ -36,6 +36,7 @@ import {
   LIVE_CHANNELS,
   LIVE_CATEGORIES,
 } from '../lib/live-tv.js'
+import { resolveLiveVideo, embedUrlFor } from '../lib/youtube-live.js'
 
 export const liveTvRouter = Router()
 
@@ -164,6 +165,50 @@ liveTvRouter.get('/ticket', requireLiveAccess, (req, res) => {
   const { ticket, expiresAt } = issueTicket(channel.id)
   res.set('Cache-Control', 'no-store')
   res.json({ ticket, expiresAt, channel: channel.id })
+})
+
+/**
+ * GET /api/live-tv/embed?c=<canal>
+ *
+ * Resolve o vídeo AO VIVO atual de um canal cuja transmissão oficial é no
+ * YouTube (kind === 'youtube') e devolve a URL do embed oficial.
+ *
+ * Por que existe: o ID do vídeo ao vivo muda a cada transmissão. Fixar o ID
+ * no catálogo quebraria em horas. Aqui o servidor consulta o handle oficial
+ * (`@tvsenado`), confirma que o vídeo está realmente ao vivo e devolve o ID
+ * atual — com cache de 3 min para não martelar o YouTube.
+ *
+ * O cliente monta o iframe `youtube-nocookie.com/embed/<id>` DENTRO do player
+ * do MovieFlix. Nada de aba nova, nada de redirecionamento. O vídeo é servido
+ * pelo YouTube (distribuição autorizada pela emissora), não por nós.
+ *
+ * Respostas:
+ *   200 { videoId, embedUrl, live: true }   → há transmissão ao vivo agora
+ *   200 { videoId: null, live: false }      → canal existe, mas não está ao vivo
+ *   404 canal_desconhecido
+ *   409 canal_nao_youtube                   → use /ticket + /stream (HLS)
+ */
+liveTvRouter.get('/embed', requireLiveAccess, async (req, res) => {
+  const channelId = typeof req.query.c === 'string' ? req.query.c : ''
+  const channel = findChannel(channelId)
+  if (!channel) return res.status(404).json({ error: 'canal_desconhecido' })
+  if (channel.kind !== 'youtube' || !channel.youtubeHandle) {
+    return res.status(409).json({ error: 'canal_nao_youtube' })
+  }
+
+  try {
+    const { videoId, live } = await resolveLiveVideo(channel.youtubeHandle)
+    res.set('Cache-Control', 'no-store')
+    return res.json({
+      channel: channel.id,
+      videoId: live ? videoId : null,
+      embedUrl: live ? embedUrlFor(videoId) : '',
+      live: Boolean(live && videoId),
+    })
+  } catch (e) {
+    console.error('[MovieFlix] live-tv/embed:', e?.message)
+    return res.status(502).json({ error: 'embed_resolve_failed' })
+  }
 })
 
 /**

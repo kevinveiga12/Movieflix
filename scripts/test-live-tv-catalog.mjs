@@ -37,15 +37,17 @@ const all = allLiveChannels()
 check('mais de 200 canais', all.length > 200, `${all.length}`)
 check('os 4 canais curados continuam', ['tv-brasil', 'canal-gov', 'tv-camara', 'tv-cultura'].every((id) => !!findChannel(id)))
 /*
-  Só os canais REPRODUZÍVEIS precisam de host e URL https.
+  Só os canais REPRODUZÍVEIS POR HLS precisam de host e URL https.
 
   Canais "só site oficial" (Globo, SBT, Record, Band, RedeTV!) não publicam
   HLS aberto: eles existem no catálogo para o usuário saber que a emissora
   está lá, mas não têm `url` nem `hosts` — e isso é correto, não um defeito.
-  Exigir URL deles era o que fazia este teste falhar (e derrubava o build do
-  APK no CI).
+
+  Canais `kind: 'youtube'` também não têm `url`/`hosts`: a transmissão é o
+  embed oficial do YouTube, resolvido em `/api/live-tv/embed`, não pelo proxy
+  HLS. Exigir URL deles era o que fazia este teste falhar.
 */
-const playable = all.filter((c) => c.playable !== false)
+const playable = all.filter((c) => c.playable !== false && c.kind !== 'youtube')
 check('todo canal reproduzível tem host na allowlist', playable.every((c) => c.hosts && c.hosts.length > 0))
 check('todo canal tem id único', new Set(all.map((c) => c.id)).size === all.length)
 check('todo canal tem nome', all.every((c) => c.name && c.name.trim()))
@@ -61,6 +63,10 @@ check('todo canal tem nome', all.every((c) => c.name && c.name.trim()))
   host nenhum — `u` só passa se estiver no conjunto derivado do manifesto
   daquele canal. Então o teste agora exige o que de fato importa: esquema
   válido E host presente na allowlist do canal.
+
+  Canais `kind: 'youtube'` ficam de fora de `playable` (acima): a transmissão
+  deles é o embed oficial do YouTube, resolvido em /api/live-tv/embed, e não
+  têm URL HLS.
 */
 check(
   'todo canal reproduzível usa https, ou http em host da allowlist',
@@ -73,6 +79,10 @@ check(
       return false
     }
   }),
+)
+check(
+  'todo canal youtube tem handle oficial',
+  all.filter((c) => c.kind === 'youtube').every((c) => /^@[\w.-]+$/.test(c.youtubeHandle || '')),
 )
 
 const byCat = {}

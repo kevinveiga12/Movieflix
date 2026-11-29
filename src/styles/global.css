@@ -2945,6 +2945,7 @@ html[data-mf-env='app-ios'] .home-brand {
   display: block;
   background: #000;
   object-fit: contain;
+  border: 0;
 }
 
 .live-player-loading,
