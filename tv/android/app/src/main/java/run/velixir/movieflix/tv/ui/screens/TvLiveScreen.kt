@@ -88,6 +88,32 @@ fun TvLiveScreen(vm: TvViewModel) {
     val ch = playing
     val tk = ticket
     if (ch != null && tk != null) {
+        /*
+          TROCA DE CANAL PELO CONTROLE REMOTO.
+
+          A lista visível no momento em que o canal foi aberto é a "sequência de
+          zapping": ↑/↓ percorrem exatamente os canais que o usuário estava
+          vendo (respeitando a categoria ativa), como numa TV. Ao chegar numa
+          ponta, paramos — não damos a volta, para o usuário não se perder.
+
+          A troca pede um ticket NOVO para o canal de destino: o ticket é
+          emitido por canal, e reaproveitar o anterior daria 401.
+        */
+        val zap = visible
+        val idx = zap.indexOfFirst { it.id == ch.id }
+        fun zapTo(target: LiveChannel?) {
+            if (target == null || !target.playable) return
+            ticketError = null
+            scope.launch {
+                val t = vm.liveTicket(target.id)
+                if (t != null) {
+                    ticket = t
+                    playing = target
+                } else {
+                    ticketError = "Não foi possível autorizar ${target.name}."
+                }
+            }
+        }
         TvLivePlayer(
             channel = ch,
             streamUrl = vm.liveStreamUrl(ch.id, tk),
@@ -95,13 +121,11 @@ fun TvLiveScreen(vm: TvViewModel) {
                 playing = null
                 ticket = null
             },
+            onPrev = if (idx > 0) ({ zapTo(zap[idx - 1]) }) else null,
+            onNext = if (idx >= 0 && idx < zap.size - 1) ({ zapTo(zap[idx + 1]) }) else null,
         )
         return
     }
-
-    val cats = s.liveCategories.filter { c -> s.liveChannels.any { it.category == c.code } }
-    val visible = activeCat?.let { c -> s.liveChannels.filter { it.category == c } }
-        ?: s.liveChannels
 
     Column(
         Modifier

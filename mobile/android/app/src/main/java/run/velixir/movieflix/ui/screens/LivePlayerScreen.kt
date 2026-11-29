@@ -1,8 +1,10 @@
 package run.velixir.movieflix.ui.screens
 
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +76,57 @@ fun LivePlayerScreen(
     var retryKey by remember(channel.id) { mutableStateOf(0) }
     // A URL só existe depois do ticket: o player é criado quando ela chega.
     var url by remember(channel.id) { mutableStateOf<String?>(null) }
+
+    /*
+      TELA CHEIA REAL NO CELULAR.
+
+      O pedido é explícito: ao entrar em tela cheia o vídeo ocupa a tela
+      inteira, as barras do sistema somem, e os controles aparecem ao toque e
+      somem sozinhos depois de ~3 s. Antes disso o player ao vivo não tinha
+      nem imersão nem auto-hide — os controles ficavam permanentemente sobre o
+      vídeo e as barras do sistema continuavam visíveis.
+
+      `immersive` controla as barras do sistema; `showUi` controla os nossos
+      controles. São coisas diferentes: sair da tela cheia não deve
+      necessariamente esconder os controles, e vice-versa.
+    */
+    var immersive by remember { mutableStateOf(true) }
+    var showUi by remember { mutableStateOf(true) }
+    val view = LocalView.current
+
+    // Voltar do aparelho: primeiro sai da tela cheia; só fecha o player se já
+    // estiver no modo normal. É o comportamento que o usuário espera do botão
+    // físico — sem ele, o Voltar fecharia o canal direto.
+    BackHandler(enabled = true) {
+        if (immersive) immersive = false else onBack()
+    }
+
+    // Barras do sistema somem enquanto `immersive` estiver ligado.
+    DisposableEffect(immersive) {
+        val window = (view.context as? android.app.Activity)?.window
+        if (window != null) {
+            if (immersive) {
+                window.insetsController?.hide(android.view.WindowInsets.Type.systemBars())
+                window.insetsController?.systemBarsBehavior =
+                    android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                window.insetsController?.show(android.view.WindowInsets.Type.systemBars())
+            }
+        }
+        onDispose {
+            // Ao sair do player, as barras voltam — senão o resto do app fica
+            // sem barra de status/navegação.
+            window?.insetsController?.show(android.view.WindowInsets.Type.systemBars())
+        }
+    }
+
+    // Auto-hide dos controles: 3 s sem interação. `showUi` reinicia o relógio.
+    LaunchedEffect(showUi) {
+        if (showUi) {
+            delay(3000)
+            showUi = false
+        }
+    }
 
     /*
       RESOLUÇÃO DA URL (ticket).
@@ -176,46 +229,80 @@ fun LivePlayerScreen(
                     )
                 }
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                /*
+                  TOQUE MOSTRA OS CONTROLES.
+
+                  Um toque em qualquer ponto do vídeo traz os controles de volta
+                  e reinicia o relógio de 3 s. Sem isto, depois do auto-hide o
+                  usuário não teria como pausar ou sair sem sair da tela cheia.
+                */
+                .pointerInput(Unit) {
+                    detectTapGestures(onTap = { showUi = true })
+                },
         )
 
-        // Cabeçalho: nome do canal + AO VIVO + sair
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(Color(0x99000000))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // Cabeçalho: nome do canal + AO VIVO + sair. Só aparece com os
+        // controles visíveis — em tela cheia o vídeo fica limpo.
+        if (showUi) {
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(MfColors.Red)
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                    .fillMaxWidth()
+                    .background(Color(0x99000000))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(5.dp).clip(CircleShape).background(Color.White))
-                Spacer(Modifier.width(4.dp))
-                Text("AO VIVO", color = Color.White, fontFamily = MfSans, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(MfColors.Red)
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(Color.White))
+                    Spacer(Modifier.width(4.dp))
+                    Text("AO VIVO", color = Color.White, fontFamily = MfSans, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    channel.name,
+                    color = Color.White,
+                    fontFamily = MfSans,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                /*
+                  BOTÃO DE TELA CHEIA.
+
+                  Alterna a imersão (barras do sistema). O ícone reflete o
+                  estado REAL: ⤢ quando está em tela cheia, ⤡ quando não está.
+                  O pedido exige que o estado do botão corresponda ao estado
+                  real — por isso ele lê `immersive`, não um valor próprio.
+                */
+                Text(
+                    if (immersive) "⤡" else "⤢",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            immersive = !immersive
+                            showUi = true
+                        }
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                )
+                Text(
+                    "✕",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onBack)
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                )
             }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                channel.name,
-                color = Color.White,
-                fontFamily = MfSans,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "✕",
-                color = Color.White,
-                fontSize = 18.sp,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onBack)
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-            )
         }
 
         // Erro: mensagem real + tentar de novo

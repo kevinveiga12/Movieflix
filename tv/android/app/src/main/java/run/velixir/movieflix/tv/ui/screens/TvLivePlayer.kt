@@ -3,6 +3,7 @@ package run.velixir.movieflix.tv.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -77,6 +85,8 @@ fun TvLivePlayer(
     channel: LiveChannel,
     streamUrl: String,
     onClose: () -> Unit,
+    onPrev: (() -> Unit)? = null,
+    onNext: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var loading by remember { mutableStateOf(true) }
@@ -84,6 +94,18 @@ fun TvLivePlayer(
     var showInfo by remember { mutableStateOf(true) }
     var retries by remember { mutableStateOf(0) }
     var paused by remember { mutableStateOf(false) }
+
+    /*
+      FOCO PARA O D-PAD.
+
+      Sem um alvo focável, o Compose não entrega os eventos de tecla ao
+      `onPreviewKeyEvent` e as setas ↑/↓ não trocariam de canal. Pedimos o foco
+      assim que o player monta e o mantemos enquanto ele estiver aberto.
+    */
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { focus.requestFocus() }
+    }
 
     // Voltar fecha o player, não o app. Registrado aqui para ter prioridade
     // sobre qualquer tratador global.
@@ -155,7 +177,41 @@ fun TvLivePlayer(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black)
+            .focusRequester(focus)
+            .focusable()
+            /*
+              TROCA DE CANAL PELO CONTROLE REMOTO.
+
+              ↑ = canal anterior, ↓ = próximo canal — sem voltar à lista, como
+              numa TV convencional. Usamos `onPreviewKeyEvent` (e não
+              `onKeyEvent`) para interceptar a tecla ANTES de qualquer
+              componente interno; devolvemos `true` para consumi-la e impedir
+              que o D-pad mova o foco para fora do player.
+
+              OK/Enter continua com o PlayerView (play/pause) e Voltar com o
+              BackHandler acima — nenhum conflito com estes dois.
+            */
+            .onPreviewKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (ev.key) {
+                    Key.DirectionUp -> {
+                        if (onPrev != null) {
+                            showInfo = true
+                            onPrev()
+                            true
+                        } else false
+                    }
+                    Key.DirectionDown -> {
+                        if (onNext != null) {
+                            showInfo = true
+                            onNext()
+                            true
+                        } else false
+                    }
+                    else -> false
+                }
+            },
     ) {
         AndroidView(
             factory = { ctx ->

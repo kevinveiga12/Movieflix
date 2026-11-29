@@ -280,7 +280,30 @@ export function LiveTvPage() {
         </div>
       )}
 
-      {playing && <LivePlayer channel={playing} onClose={() => setPlaying(null)} />}
+      {playing && (
+        <LivePlayer
+          channel={playing}
+          onClose={() => setPlaying(null)}
+          /*
+            TROCA DE CANAL PELO CONTROLE REMOTO (↑/↓).
+
+            A sequência de zapping é a lista que o usuário está vendo agora
+            (respeita categoria e busca), como numa TV. Nas pontas paramos —
+            não damos a volta, para o usuário não se perder.
+          */
+          onPrev={
+            searched.findIndex((c) => c.id === playing.id) > 0
+              ? () => setPlaying(searched[searched.findIndex((c) => c.id === playing.id) - 1])
+              : undefined
+          }
+          onNext={
+            searched.findIndex((c) => c.id === playing.id) >= 0 &&
+            searched.findIndex((c) => c.id === playing.id) < searched.length - 1
+              ? () => setPlaying(searched[searched.findIndex((c) => c.id === playing.id) + 1])
+              : undefined
+          }
+        />
+      )}
 
       {blocked && (
         <div className="live-player-backdrop" onClick={() => setBlocked(null)}>
@@ -314,7 +337,17 @@ export function LiveTvPage() {
  * Componente separado e autocontido: monta o hls.js, cuida dos controles e
  * desmonta tudo ao fechar. Nenhuma referência ao player de filmes.
  */
-function LivePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () => void }) {
+function LivePlayer({
+  channel,
+  onClose,
+  onPrev,
+  onNext,
+}: {
+  channel: LiveChannel
+  onClose: () => void
+  onPrev?: () => void
+  onNext?: () => void
+}) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const hlsRef = useRef<Hls | null>(null)
   const hideTimer = useRef<number | null>(null)
@@ -497,11 +530,33 @@ function LivePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () =>
       MediaPlayPause         → play/pause (tecla de controle remoto)
       m                      → mudo
       f                      → tela cheia
+      ↑ / ↓                  → canal anterior / próximo (zapping)
   */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Backspace') {
         onClose()
+        return
+      }
+      /*
+        ZAPPING PELO CONTROLE REMOTO.
+
+        Muitos controles de Android TV / TV Box mandam as setas como
+        ArrowUp/ArrowDown. Trocamos de canal sem voltar à lista, como numa TV.
+        `preventDefault` evita que a página role junto.
+      */
+      if (e.key === 'ArrowUp') {
+        if (onPrev) {
+          e.preventDefault()
+          onPrev()
+        }
+        return
+      }
+      if (e.key === 'ArrowDown') {
+        if (onNext) {
+          e.preventDefault()
+          onNext()
+        }
         return
       }
       if (e.key === ' ' || e.key === 'k' || e.key === 'Enter' || e.key === 'MediaPlayPause') {
@@ -520,7 +575,7 @@ function LivePlayer({ channel, onClose }: { channel: LiveChannel; onClose: () =>
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [onPrev, onNext])
 
   function togglePlay() {
     const video = videoRef.current
