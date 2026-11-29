@@ -74,21 +74,42 @@ function loadPriority() {
   try {
     const raw = JSON.parse(readFileSync(PRIORITY_PATH, 'utf8'))
     const list = Array.isArray(raw) ? raw : raw.channels || []
-    priorityCache = list.map((c) => ({
-      id: c.id,
-      name: c.name,
-      category: c.category,
-      logo: c.logo || '',
-      description: c.note || '',
-      url: c.url || '',
-      hosts: Array.isArray(c.hosts) ? c.hosts : [],
-      status: c.status,
-      source: c.source || '',
-      officialUrl: c.officialUrl || '',
-      // Só abre o player quem tem URL E passou no teste de reprodução.
-      playable: Boolean(c.url) && c.status === 'FUNCIONANDO',
-      priority: true,
-    }))
+    priorityCache = list.map((c) => {
+      /*
+        CANAL PRIORITÁRIO COM TRANSMISSÃO OFICIAL NO YOUTUBE.
+
+        Alguns canais prioritários (Record, SBT, Globo, Band, GloboNews, ESPN…)
+        não têm HLS aberto, mas mantêm transmissão ao vivo pública no canal
+        oficial do YouTube, com o embed habilitado pela própria emissora. Nesse
+        caso o registro traz `kind: 'youtube'` + `youtubeHandle` em vez de `url`.
+
+        `playable` é verdadeiro porque o canal PODE ser aberto — o servidor
+        resolve o ID do vídeo ao vivo em `/api/live-tv/embed` e o cliente monta
+        o iframe oficial. Se não houver transmissão no momento, o endpoint
+        responde `live: false` e o player mostra "fora do ar" — nunca um erro.
+      */
+      const isYoutube = c.kind === 'youtube' && Boolean(c.youtubeHandle)
+      return {
+        id: c.id,
+        name: c.name,
+        category: c.category,
+        logo: c.logo || '',
+        description: c.note || '',
+        url: c.url || '',
+        hosts: Array.isArray(c.hosts) ? c.hosts : [],
+        status: c.status,
+        source: c.source || '',
+        officialUrl: c.officialUrl || '',
+        kind: isYoutube ? 'youtube' : undefined,
+        youtubeHandle: isYoutube ? c.youtubeHandle : undefined,
+        // Só abre o player quem tem URL (HLS) ou handle oficial (YouTube)
+        // E passou no teste de reprodução.
+        playable: isYoutube
+          ? c.status === 'FUNCIONANDO' || c.status === 'aprovada'
+          : Boolean(c.url) && c.status === 'FUNCIONANDO',
+        priority: true,
+      }
+    })
     priorityMtime = mtime
     return priorityCache
   } catch {

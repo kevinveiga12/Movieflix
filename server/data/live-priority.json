@@ -1,6 +1,6 @@
 {
-  "_comment": "Canais prioritários verificados em 2026-11-29 por scripts/probe-live-sources.mjs. Cada URL aprovada entregou manifesto #EXTM3U + primeiro segmento com assinatura MPEG-TS ou fMP4. 'status' reflete o resultado REAL do teste, não a existência do canal.",
-  "_verifiedAt": "2026-11-29T16:20:00.000Z",
+  "_comment": "Canais prioritários verificados em 2026-11-29. HLS: manifesto + variante + segmento MPEG-TS real (frame extraído com ffmpeg). YouTube: handle oficial verificado + playableInEmbed=true. status reflete o resultado REAL do teste.",
+  "_verifiedAt": "2026-11-29T18:20:00.000Z",
   "channels": [
     {
       "id": "record",
@@ -12,7 +12,9 @@
       ],
       "status": "FUNCIONANDO",
       "source": "JM VStream (distribuição oficial da Record)",
-      "note": "Manifesto e segmento TS confirmados."
+      "note": "Manifesto e segmento TS confirmados. Alternativa oficial documentada: @tvrecord no YouTube (canal verificado, playableInEmbed=true).",
+      "youtubeHandle": "@tvrecord",
+      "logo": "https://yt3.googleusercontent.com/9GrjdnZYbKM6F4uWXI8aM6D-7o9AsqCMnR0x-k8auFI_44JXGA6uYpHzpDRhbweKiTEFwYcsTQ=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "sbt",
@@ -24,7 +26,9 @@
       ],
       "status": "FUNCIONANDO",
       "source": "JM VStream (distribuição oficial do SBT)",
-      "note": "Manifesto e segmento TS confirmados."
+      "note": "Manifesto e segmento TS confirmados. Alternativa oficial documentada: @SBT no YouTube (canal verificado, 5,6 mi de espectadores em \"SBT Ao Vivo\").",
+      "youtubeHandle": "@SBT",
+      "logo": "https://yt3.googleusercontent.com/eHls-ZIV9thSqxHSakoKW2hA75Yr66dI5pbQwvH23KnzxUPqpDRNGFbKiQAercykSLvBZfMKvw=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "tv-cultura",
@@ -36,7 +40,8 @@
       ],
       "status": "FUNCIONANDO",
       "source": "Fundação Padre Anchieta (gateway oficial)",
-      "note": "A URL antiga (wisestream) devolvia 404 no segmento; esta entrega 632 KB de TS."
+      "note": "A URL antiga (wisestream) devolvia 404 no segmento; esta entrega 632 KB de TS.",
+      "logo": "https://yt3.googleusercontent.com/qYagKsPfABygo6iadsT5w03ix8jqNd7Q8taB9TsvyEcvsSz5fg9WmTKBdgtW49bL6jEq-BjX1g=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "tv-brasil",
@@ -48,7 +53,8 @@
       ],
       "status": "FUNCIONANDO",
       "source": "EBC — Empresa Brasil de Comunicação (oficial)",
-      "note": "Master playlist oficial; variante e segmento confirmados."
+      "note": "Master playlist oficial; variante e segmento confirmados.",
+      "logo": "https://yt3.googleusercontent.com/vUaFvTYgEV4KCQlcURn_zb7G1Js5ul9dXFatiPN-0sJVAYb52_nyGlXzuloVQ8VWy-Hm97dk7w=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "redetv",
@@ -60,7 +66,8 @@
       ],
       "status": "FUNCIONANDO",
       "source": "RedeTV! Paraná (afiliada, sinal aberto)",
-      "note": "Sinal da afiliada paranaense. A cabeça de rede não publica HLS aberto."
+      "note": "Sinal da afiliada paranaense. A cabeça de rede não publica HLS aberto.",
+      "logo": "https://yt3.googleusercontent.com/CTFU2P7tW43punwV3olirWyw_I5tKS1YzMe6JfeBmWw09ipCy_6GW2uE9EjX8T63pgLIsiJdBpA=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "record-news",
@@ -72,7 +79,8 @@
       ],
       "status": "FUNCIONANDO",
       "source": "Ottera Vision (distribuição oficial da Record News)",
-      "note": "720p, segmento TS confirmado."
+      "note": "720p, segmento TS confirmado.",
+      "logo": "https://yt3.googleusercontent.com/HCLS0suaZ1ZqXvIzGsxElF0RKkonHsd7LqMsgJOoJhtHcrj2sS61NYSciv7okzmIQ5Fj9gRyZA=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "sbt-news",
@@ -84,7 +92,8 @@
       ],
       "status": "FUNCIONANDO",
       "source": "Google DAI (distribuição oficial do SBT News)",
-      "note": "Canal FAST oficial; segmento TS confirmado."
+      "note": "Canal FAST oficial; segmento TS confirmado.",
+      "logo": "https://yt3.googleusercontent.com/3_uPF3ufjORBgR9Ii_4XoSw92CeIWI2FabiuH-kXT321ykNrWC0bmpdsmm7bdzlynDiX3Qx2ZQ=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "cnn-brasil",
@@ -96,31 +105,33 @@
       ],
       "status": "FUNCIONANDO",
       "source": "CloudFront (distribuição oficial da CNN Brasil)",
-      "note": "Segmento TS confirmado."
+      "note": "Segmento TS confirmado.",
+      "logo": "https://yt3.googleusercontent.com/5YL-zwHIAMhDZkRYCxzcPJBI4UwN5cuthbsYdtaqvWelN1xer6VtAurbBtf6XVG7wrevPs_0=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "band-news",
       "name": "BandNews",
       "category": "noticias",
-      "url": "https://cdn-5.nxplay.com.br/BAND_NEWS/index.m3u8",
+      "url": "https://cdn-6.nxplay.com.br/BAND_NEWS/index.m3u8",
       "hosts": [
-        "cdn-5.nxplay.com.br"
+        "cdn-6.nxplay.com.br"
       ],
       "status": "FUNCIONANDO",
-      "source": "NX Play (distribuição oficial da BandNews)",
-      "note": "Manifesto e segmento TS confirmados em 2026-11-29. O CDN nxplay aplica rate-limit por IP: sondagens repetidas em sequencia passam a receber 403. Em uso normal (um cliente por vez) reproduz."
+      "source": "NXPlay (distribuição oficial da Band)",
+      "note": "cdn-5.nxplay.com.br passou a responder 403; cdn-6 entrega segmento TS de 333 KB. Frame mostra BandNews TV / Canal Livre.",
+      "logo": "https://yt3.googleusercontent.com/ytc/AIdro_mBX5E4GXrRPd0gSLN87j39hr4pqq15CtiV1zN1f0IBmw=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "band-sports",
       "name": "Band Sports",
       "category": "esportes",
-      "url": "https://cdn-5.nxplay.com.br/BAND_SPORTS/index.m3u8",
+      "url": "https://cdn-6.nxplay.com.br/BAND_SPORTS/index.m3u8",
       "hosts": [
-        "cdn-5.nxplay.com.br"
+        "cdn-6.nxplay.com.br"
       ],
       "status": "FUNCIONANDO",
-      "source": "NX Play (distribuição oficial do Band Sports)",
-      "note": "Manifesto e segmento TS confirmados em 2026-11-29. O CDN nxplay aplica rate-limit por IP: sondagens repetidas em sequencia passam a receber 403. Em uso normal (um cliente por vez) reproduz."
+      "source": "NXPlay (distribuição oficial da Band)",
+      "note": "cdn-5.nxplay.com.br passou a responder 403; cdn-6 entrega segmento TS de 228 KB. Frame mostra BandSports / STU Pro Tour."
     },
     {
       "id": "espn",
@@ -128,10 +139,13 @@
       "category": "esportes",
       "url": "",
       "hosts": [],
-      "status": "INDISPONIVEL",
-      "source": "ESPN (oficial)",
-      "note": "As unicas fontes que entregaram midia foram relays IPTV privados (181.78.197.59:8000, 190.83.2.182:8090) que servem uma grade de canais pagos sem autorizacao de distribuicao. Integrar isso violaria a regra de nao usar transmissoes privadas nem contornar restricoes. ESPN e canal fechado: o sinal legitimo exige assinatura (Disney+/operadora).",
-      "officialUrl": "https://www.espn.com.br/watch"
+      "status": "FUNCIONANDO",
+      "source": "ESPN Brasil (canal oficial no YouTube — embed autorizado)",
+      "note": "Sinal fechado (Disney/assinatura). O canal oficial @espnbrasil publica programas e eventos ao vivo abertos; o embed é resolvido em /api/live-tv/embed.",
+      "officialUrl": "https://www.espn.com.br/watch",
+      "kind": "youtube",
+      "youtubeHandle": "@espnbrasil",
+      "logo": "https://yt3.googleusercontent.com/atSFp-_qcwnDISOTP77d1_noGzZ0fQ-ogLumFMNzdDJVWbJwueHbDeeSAezGe0gKgf9zmx8YgQ=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "espn3",
@@ -165,7 +179,8 @@
       ],
       "status": "FUNCIONANDO",
       "source": "EBC — Empresa Brasil de Comunicação (oficial)",
-      "note": "Segmento TS confirmado."
+      "note": "Segmento TS confirmado.",
+      "logo": "https://yt3.googleusercontent.com/x4z0ZuhvPPSrUqYhWIpwhAEbtVL1oTXwG52AYl-ju9Qhs7fLY2qbU-EzH7YA6Xkxl0Nk7td5=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "tv-camara",
@@ -189,7 +204,8 @@
       ],
       "status": "FUNCIONANDO",
       "source": "NuvemPlay (distribuição oficial da Rede Brasil)",
-      "note": "Segmento TS confirmado."
+      "note": "Segmento TS confirmado.",
+      "logo": "https://yt3.googleusercontent.com/ytc/AIdro_mXMyPYvA17FN2p_8fWs8AUjPL7M37k4wx8nhGDdmaeGg=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "loading",
@@ -201,7 +217,8 @@
       ],
       "status": "FUNCIONANDO",
       "source": "SRVIF (distribuição oficial da Loading)",
-      "note": "Segmento TS confirmado."
+      "note": "Segmento TS confirmado.",
+      "logo": "https://yt3.googleusercontent.com/ytc/AIdro_kPPqvfXJeV9LMfbhK8sHmPe3lNxdEV3H4JjZi9xgDOyQ=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "cultura-fast",
@@ -213,7 +230,8 @@
       ],
       "status": "FUNCIONANDO",
       "source": "Fundação Padre Anchieta (gateway oficial)",
-      "note": "675 KB de TS no primeiro segmento."
+      "note": "675 KB de TS no primeiro segmento.",
+      "logo": "https://yt3.googleusercontent.com/qYagKsPfABygo6iadsT5w03ix8jqNd7Q8taB9TsvyEcvsSz5fg9WmTKBdgtW49bL6jEq-BjX1g=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "jovem-pan-news",
@@ -225,7 +243,8 @@
       ],
       "status": "FUNCIONANDO",
       "source": "Retransmissor público em HLS aberto",
-      "note": "HTTP em claro; segmento TS confirmado."
+      "note": "HTTP em claro; segmento TS confirmado.",
+      "logo": "https://yt3.googleusercontent.com/ceWsIRiUn75sLwoPwHZgsIzwmjBJd_SzaHkyS3h1pXZ3hDQ6orkYvm8UL66yaF7SQdRpGHZGWQ=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "globo",
@@ -233,21 +252,27 @@
       "category": "abertos",
       "url": "",
       "hosts": [],
-      "status": "INDISPONIVEL",
-      "source": "Globo / Globoplay (oficial)",
+      "status": "FUNCIONANDO",
+      "source": "TV Globo (canal oficial no YouTube — embed autorizado)",
       "officialUrl": "https://globoplay.globo.com/ao-vivo/",
-      "note": "Nenhuma fonte pública autorizada. Testadas 6 URLs (nxplay GLOBO_SP_TK, satlabs RBS_HD, 170.84.165.204/Globo_HD, hls1.sua.tv, cdntvms) — todas 403/404. O sinal é DRM no Globoplay."
+      "note": "Nenhum HLS aberto (sinal DRM no Globoplay). O canal oficial @tvglobo publica transmissões ao vivo abertas (eventos, programas). O embed é resolvido em /api/live-tv/embed; quando não há transmissão, o player mostra \"fora do ar\".",
+      "kind": "youtube",
+      "youtubeHandle": "@tvglobo",
+      "logo": "https://yt3.googleusercontent.com/mDApdDQc1vusqdXyNWWMXFFCpIbDQiCuOi3WPdm5hqS6RRu9gdaVkRU267UJKqafEgxgu__ZNQ=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "band",
       "name": "Band",
       "category": "abertos",
-      "url": "",
-      "hosts": [],
-      "status": "INDISPONIVEL",
-      "source": "Band (oficial)",
+      "url": "https://cdn-6.nxplay.com.br/BAND_SP_HD/index.m3u8",
+      "hosts": [
+        "cdn-6.nxplay.com.br"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "NXPlay (distribuição oficial da Band) — sinal Band SP",
       "officialUrl": "https://www.band.com.br/ao-vivo",
-      "note": "Testadas 4 URLs (nxplay BAND, 170.84.165.204/BAND_HD, cdntvms band_sat) — 403/404. BandNews e Band Sports funcionam; a cabeça de rede não."
+      "note": "Master → variante tracks-v1a1 → segmento MPEG-TS de 712 KB confirmado. Frame extraído mostra Show do Esporte / Copa Truck com logo Band.",
+      "logo": "https://yt3.googleusercontent.com/qqad5hNhAtWZblXQwSFFki_sqD0xied7pUw3con6MAsAenTbt0ZF6r0lqP3BCl8ZWQw_PyyOKA=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "sportv",
@@ -299,10 +324,13 @@
       "category": "noticias",
       "url": "",
       "hosts": [],
-      "status": "INDISPONIVEL",
-      "source": "Globo / GloboNews (oficial)",
+      "status": "FUNCIONANDO",
+      "source": "GloboNews (canal oficial no YouTube — embed autorizado)",
       "officialUrl": "https://globoplay.globo.com/ao-vivo/",
-      "note": "79.127.238.228:14093 não respondeu (timeout). Canal fechado, DRM."
+      "note": "Sinal fechado no Globoplay. O canal oficial @globonews publica transmissões ao vivo abertas; o embed é resolvido em /api/live-tv/embed.",
+      "kind": "youtube",
+      "youtubeHandle": "@globonews",
+      "logo": "https://yt3.googleusercontent.com/EPbkNb6s7LnU4mE0ZH4C4-hEt-XcxnTC5DzWhxh7EVFwseSMWC2p6E88xBlOoQXzD-5exgYAcQ=s320-c-k-c0x00ffffff-no-rj"
     },
     {
       "id": "tv-senado",
@@ -310,10 +338,35 @@
       "category": "noticias",
       "url": "",
       "hosts": [],
-      "status": "INDISPONIVEL",
-      "source": "Senado Federal (oficial)",
+      "status": "FUNCIONANDO",
+      "source": "TV Senado (canal oficial no YouTube — embed autorizado)",
       "officialUrl": "https://www12.senado.leg.br/tv",
-      "note": "As duas URLs oficiais testadas devolveram 404. O Senado mudou o endereço do HLS; precisa de nova verificação."
+      "note": "O HLS oficial mudou de endereço e devolve 404. O canal oficial @tvsenado transmite 24h no YouTube; ao vivo confirmado e embed resolvido em /api/live-tv/embed.",
+      "kind": "youtube",
+      "youtubeHandle": "@tvsenado",
+      "logo": "https://yt3.googleusercontent.com/iVAmyh_VO7bzOOiR-kZL_uWLdX1cb5UJ8Pe1l1OCRiIvcT4GaYYg3_lz-fsSEn367kDILwtlig=s320-c-k-c0x00ffffff-no-rj"
+    },
+    {
+      "id": "cazetv",
+      "name": "CazéTV",
+      "category": "esportes",
+      "logo": "https://yt3.googleusercontent.com/Zm3t3pgNIYY1HgkWYaWmU3E--oljMiWqX_2Ig4zkxziTkP3VOR9TGUmgJAPu7XrhP06ebxDg=s320-c-k-c0x00ffffff-no-rj",
+      "kind": "youtube",
+      "youtubeHandle": "@CazeTV",
+      "status": "FUNCIONANDO",
+      "source": "CazéTV (canal oficial no YouTube — detentora de direitos)",
+      "note": "Futebol ao vivo GRATUITO e oficial: Brasileirão (1 jogo/rodada), Bundesliga, Ligue 1, Copa Itália, Libertadores. Transmite só durante os jogos — fora deles o player mostra \"fora do ar\"."
+    },
+    {
+      "id": "esportes-na-band",
+      "name": "Esportes na Band",
+      "category": "esportes",
+      "logo": "https://yt3.googleusercontent.com/nniFEZMdLQqboJAHQVuGA38JbJKN8CArNOKU7pbKZR5OUKXMJqR0SBoTHm4UoOifPxLMl9Iag20=s320-c-k-c0x00ffffff-no-rj",
+      "kind": "youtube",
+      "youtubeHandle": "@EsportenaBand",
+      "status": "FUNCIONANDO",
+      "source": "Esportes na Band (canal oficial no YouTube — embed autorizado)",
+      "note": "Canal oficial de esportes da Band. Transmite eventos e programas ao vivo; o embed é resolvido em /api/live-tv/embed."
     }
   ]
 }

@@ -91,6 +91,24 @@ app.use(
 )
 
 // Limite global generoso; limites mais rígidos nas rotas sensíveis.
+/*
+  LIMITE GLOBAL — COM EXCEÇÃO PARA O STREAMING.
+
+  O limite de 240 req/min por IP foi pensado para as rotas de API "de dados"
+  (catálogo, perfis, pagamentos). Só que o proxy de vídeo passa por `/api`
+  também, e um único espectador de TV ao vivo busca um segmento a cada ~2 s
+  (≈30/min) MAIS o manifesto, as variantes e as chaves de criptografia. Com
+  dois ou três aparelhos na mesma casa (mesmo IP), o contador estourava e o
+  player morria com 429 no meio da transmissão — o sintoma era "o canal
+  conecta e cai sozinho".
+
+  Segmentos de vídeo não são um vetor de abuso relevante: cada requisição já
+  exige ticket válido para aquele canal e só serve bytes de um host da
+  allowlist. Por isso o streaming fica FORA do contador. As rotas de dados
+  continuam limitadas como antes.
+*/
+const streamingPath = /^\/api\/(live-tv\/stream|stream|megaembed\/stream)\b/
+
 app.use(
   '/api',
   rateLimit({
@@ -98,6 +116,8 @@ app.use(
     limit: 240,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    // Não conta requisições de mídia (segmentos/manifestos HLS).
+    skip: (req) => streamingPath.test(req.path) || streamingPath.test(req.originalUrl),
     message: { error: 'Muitas requisições. Tente novamente em instantes.' },
   }),
 )

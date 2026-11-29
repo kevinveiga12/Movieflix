@@ -164,6 +164,27 @@ export function LiveTvPage() {
     }
   }, [access?.allowed])
 
+  /*
+    HOOKS ANTES DE QUALQUER RETURN.
+
+    `byId` e `visible` precisam ser chamados em TODA renderização. Se ficassem
+    depois dos `return` de "carregando" e "sem acesso", a ordem dos hooks
+    mudaria quando `checking` virasse false — o React aborta com o erro #310
+    ("Rendered more hooks than during the previous render") e a página fica em
+    branco. Por isso os dois `useMemo` sobem para cá, antes dos returns.
+  */
+  const byId = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels])
+
+  const visible = useMemo(() => {
+    if (activeCat === '__favs') {
+      return favs.map((id) => byId.get(id)).filter((c): c is LiveChannel => Boolean(c))
+    }
+    if (activeCat === '__recent') {
+      return history.map((id) => byId.get(id)).filter((c): c is LiveChannel => Boolean(c))
+    }
+    return activeCat ? channels.filter((c) => c.category === activeCat) : channels
+  }, [activeCat, channels, favs, history, byId])
+
   if (checking) {
     return (
       <div className="page">
@@ -202,18 +223,6 @@ export function LiveTvPage() {
     nenhuma categoria real (`__favs`, `__recent`) e são resolvidos aqui, antes
     do filtro por categoria.
   */
-  const byId = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels])
-
-  const visible = useMemo(() => {
-    if (activeCat === '__favs') {
-      return favs.map((id) => byId.get(id)).filter((c): c is LiveChannel => Boolean(c))
-    }
-    if (activeCat === '__recent') {
-      return history.map((id) => byId.get(id)).filter((c): c is LiveChannel => Boolean(c))
-    }
-    return activeCat ? channels.filter((c) => c.category === activeCat) : channels
-  }, [activeCat, channels, favs, history, byId])
-
   const catsWithChannels = categories.filter((c) => channels.some((ch) => ch.category === c.code))
 
   /** Rótulo legível de uma categoria (para a busca casar "Notícias"). */
