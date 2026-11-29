@@ -2,6 +2,66 @@
  "generatedAt": "2026-11-29T00:08:18.960Z",
  "channels": [
   {
+   "id": "sbt-news",
+   "name": "SBT News",
+   "url": "https://dai.google.com/linear/hls/event/1XSOdtQ0SH2G8OEmEfGgjQ/master.m3u8",
+   "logo": "",
+   "category": "Notícias",
+   "country": "BR",
+   "open": true,
+   "source": "iptv-org-api · recuperado (catálogo público iptv-org)",
+   "tvgId": "SBTNews.br",
+   "verifiedAt": "2026-11-29T14:45:14.174Z",
+   "kind": "ts",
+   "status": "FONTE ALTERNATIVA",
+   "lastProbe": {
+    "status": "FONTE ALTERNATIVA",
+    "via": "catálogo público iptv-org",
+    "detail": "65536 B de vídeo no segmento",
+    "at": "2026-11-29T14:45:14.174Z"
+   }
+  },
+  {
+   "id": "record",
+   "name": "Record",
+   "url": "https://cdn.jmvstream.com/w/LVW-10842/LVW10842_513N26MDBL/chunklist.m3u8",
+   "logo": "",
+   "category": "Brasil",
+   "country": "BR",
+   "open": true,
+   "source": "iptv-org-api",
+   "tvgId": "Record.br",
+   "verifiedAt": "2026-11-29T14:45:14.174Z",
+   "kind": "ts",
+   "status": "FUNCIONANDO",
+   "lastProbe": {
+    "status": "FUNCIONANDO",
+    "via": "url original",
+    "detail": "65536 B de vídeo no segmento",
+    "at": "2026-11-29T14:45:14.174Z"
+   }
+  },
+  {
+   "id": "rede-sptv",
+   "name": "Rede SPTV",
+   "url": "https://video01.logicahost.com.br/websptv/websptv/main_stream.m3u8",
+   "logo": "",
+   "category": "Brasil",
+   "country": "BR",
+   "open": true,
+   "source": "iptv-org-api",
+   "tvgId": "RedeSPTV.br",
+   "verifiedAt": "2026-11-29T14:45:14.174Z",
+   "kind": "ts",
+   "status": "FUNCIONANDO",
+   "lastProbe": {
+    "status": "FUNCIONANDO",
+    "via": "url original",
+    "detail": "274480 B de vídeo no segmento",
+    "at": "2026-11-29T14:45:14.174Z"
+   }
+  },
+  {
    "id": "tv-brasil-oeste",
    "name": "TV Brasil Oeste",
    "url": "https://5ad482a77183d.streamlock.net/operacaotbomt.com/operacaotbomt.com/chunklist_w514944304.m3u8",
@@ -102,26 +162,6 @@
    }
   },
   {
-   "id": "sbt-news",
-   "name": "SBT News",
-   "url": "https://dai.google.com/linear/hls/pa/event/1XSOdtQ0SH2G8OEmEfGgjQ/stream/d87343dc-f265-486c-80a0-9cd35499c188:MRN2/variant/38cbb5fdcb3f7656595f37d8ed4a031d/bandwidth/623100.m3u8",
-   "logo": "",
-   "category": "Notícias",
-   "country": "BR",
-   "open": true,
-   "source": "iptv-org-api",
-   "tvgId": "SBTNews.br",
-   "verifiedAt": "2026-11-29T13:34:23Z",
-   "kind": "ts",
-   "status": "TEMPORARIAMENTE INDISPONÍVEL",
-   "lastProbe": {
-    "status": "TEMPORARIAMENTE INDISPONÍVEL",
-    "via": "probe-live.mjs",
-    "detail": "manifesto HTTP 410",
-    "at": "2026-11-29T13:34:23Z"
-   }
-  },
-  {
    "id": "sbt-nova-mutum",
    "name": "SBT Nova Mutum",
    "url": "https://video09.logicahost.com.br/sbtmutum/sbtmutum/main_stream.m3u8",
@@ -138,26 +178,6 @@
     "status": "FUNCIONANDO",
     "via": "url original",
     "detail": "903528 B de vídeo no segmento",
-    "at": "2026-11-29T02:37:21.188Z"
-   }
-  },
-  {
-   "id": "record",
-   "name": "Record",
-   "url": "https://cdn.jmvstream.com/w/LVW-10842/LVW10842_513N26MDBL/chunklist.m3u8",
-   "logo": "",
-   "category": "Brasil",
-   "country": "BR",
-   "open": true,
-   "source": "iptv-org-api",
-   "tvgId": "Record.br",
-   "verifiedAt": "2026-11-29T02:37:21.188Z",
-   "kind": "ts",
-   "status": "FUNCIONANDO",
-   "lastProbe": {
-    "status": "FUNCIONANDO",
-    "via": "url original",
-    "detail": "65536 B de vídeo no segmento",
     "at": "2026-11-29T02:37:21.188Z"
    }
   },
@@ -1559,26 +1579,6 @@
     "via": "url original",
     "detail": "65536 B de vídeo no segmento",
     "at": "2026-11-29T02:37:21.188Z"
-   }
-  },
-  {
-   "id": "rede-sptv",
-   "name": "Rede SPTV",
-   "url": "https://video01.logicahost.com.br/websptv/websptv/main_stream.m3u8",
-   "logo": "",
-   "category": "Brasil",
-   "country": "BR",
-   "open": true,
-   "source": "iptv-org-api",
-   "tvgId": "RedeSPTV.br",
-   "verifiedAt": "2026-11-29T13:34:23Z",
-   "kind": "ts",
-   "status": "SEM FONTE COMPATÍVEL",
-   "lastProbe": {
-    "status": "SEM FONTE COMPATÍVEL",
-    "via": "probe-live.mjs",
-    "detail": "fetch failed",
-    "at": "2026-11-29T13:34:23Z"
    }
   },
   {
@@ -9382,7 +9382,7 @@
    }
   }
  ],
- "recoveredAt": "2026-11-29T02:37:21.188Z",
+ "recoveredAt": "2026-11-29T14:45:14.174Z",
  "normalizedAt": "2026-11-29T02:31:05.159Z",
  "verifiedAt": "2026-11-29T13:34:23Z"
 }
