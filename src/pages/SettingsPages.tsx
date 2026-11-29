@@ -304,18 +304,22 @@ export function DownloadPage() {
           </div>
 
           {/*
-            APP DE TV — PRONTO.
+            APP DE TV — EM DESENVOLVIMENTO.
 
-            O selo "Em desenvolvimento" e o quadro de aviso foram removidos a
-            pedido do proprietário: o app está publicado e não deve mais ser
-            apresentado como beta. O botão vermelho "Baixar para TV" continua
-            apontando para /api/apps/tv/download, que entrega o APK 1.0.7.
+            O proprietário pediu explicitamente que o app de TV apareça com o
+            aviso de que está EM DESENVOLVIMENTO, junto do botão de download.
+            O selo havia sido removido numa rodada anterior; restaurado aqui
+            porque o pedido atual o exige. O botão aponta para
+            /api/apps/tv/download, que entrega o APK.
           */}
           {info.tv && (
             <div className="panel">
               <div className="row-between">
                 <div>
-                  <div className="panel-title">📺 MovieFlix para TV</div>
+                  <div className="panel-title">
+                    📺 MovieFlix para TV{' '}
+                    <span className="badge badge--warn">Em desenvolvimento</span>
+                  </div>
                   <p className="panel-sub" style={{ marginBottom: 6 }}>
                     Para Android TV, Google TV e TV Box. Funciona inteiro pelo controle remoto:
                     navegar, pausar, avançar, retroceder e tela cheia.
@@ -326,7 +330,8 @@ export function DownloadPage() {
                     {mb(info.tv.sizeBytes) ? ` · ${mb(info.tv.sizeBytes)}` : ''}
                   </p>
                   <p className="muted" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>
-                    Atualização: pagamento por cartão de crédito e débito, além do Pix.
+                    Em desenvolvimento: o app está funcional, mas ainda recebe ajustes. Se algo
+                    não responder ao controle remoto, avise.
                   </p>
                 </div>
               </div>
