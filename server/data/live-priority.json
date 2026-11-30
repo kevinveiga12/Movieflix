@@ -1,18 +1,18 @@
 {
   "_comment": "Canais prioritários verificados em 2026-11-29. HLS: manifesto + variante + segmento MPEG-TS real (frame extraído com ffmpeg). YouTube: handle oficial verificado + playableInEmbed=true. status reflete o resultado REAL do teste.",
-  "_verifiedAt": "2026-11-29T18:20:00.000Z",
+  "_verifiedAt": "2026-11-30T15:50:00.000Z",
   "channels": [
     {
       "id": "record",
       "name": "Record",
       "category": "abertos",
-      "url": "https://cdn.jmvstream.com/w/LVW-10842/LVW10842_513N26MDBL/chunklist.m3u8",
+      "url": "https://cdn.live.br1.jmvstream.com/w/LVW-10842/LVW10842_513N26MDBL/chunklist.m3u8",
       "hosts": [
-        "cdn.jmvstream.com"
+        "cdn.live.br1.jmvstream.com"
       ],
       "status": "FUNCIONANDO",
       "source": "JM VStream (distribuição oficial da Record)",
-      "note": "Manifesto e segmento TS confirmados. Alternativa oficial documentada: @tvrecord no YouTube (canal verificado, playableInEmbed=true).",
+      "note": "Host mudou em 30/11/2026: cdn.jmvstream.com passou a responder 301 para cdn.live.br1.jmvstream.com, e o proxy não seguia o redirect (segmento 400). URL atualizada; segmento TS de 627 KB confirmado.",
       "youtubeHandle": "@tvrecord",
       "logo": "https://yt3.googleusercontent.com/9GrjdnZYbKM6F4uWXI8aM6D-7o9AsqCMnR0x-k8auFI_44JXGA6uYpHzpDRhbweKiTEFwYcsTQ=s320-c-k-c0x00ffffff-no-rj"
     },
@@ -272,6 +272,20 @@
       "source": "NXPlay (distribuição oficial da Band) — sinal Band SP",
       "officialUrl": "https://www.band.com.br/ao-vivo",
       "note": "Master → variante tracks-v1a1 → segmento MPEG-TS de 712 KB confirmado. Frame extraído mostra Show do Esporte / Copa Truck com logo Band.",
+      "logo": "https://yt3.googleusercontent.com/qqad5hNhAtWZblXQwSFFki_sqD0xied7pUw3con6MAsAenTbt0ZF6r0lqP3BCl8ZWQw_PyyOKA=s320-c-k-c0x00ffffff-no-rj"
+    },
+    {
+      "id": "band-rj",
+      "name": "Band RJ",
+      "category": "abertos",
+      "url": "https://cdn-6.nxplay.com.br/BAND_RJ/index.m3u8",
+      "hosts": [
+        "cdn-6.nxplay.com.br"
+      ],
+      "status": "FUNCIONANDO",
+      "source": "NXPlay (distribuição oficial da Band) — sinal Band RJ",
+      "officialUrl": "https://www.band.com.br/ao-vivo",
+      "note": "Master → variante → segmento MPEG-TS confirmado. Frame extraído mostra 'Os Donos da Bola RJ' com logo Band.",
       "logo": "https://yt3.googleusercontent.com/qqad5hNhAtWZblXQwSFFki_sqD0xied7pUw3con6MAsAenTbt0ZF6r0lqP3BCl8ZWQw_PyyOKA=s320-c-k-c0x00ffffff-no-rj"
     },
     {

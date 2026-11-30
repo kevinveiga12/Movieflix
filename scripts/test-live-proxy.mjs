@@ -23,7 +23,6 @@ const TARGETS = [
   'sbt-news',
   'red-bull-tv-br',
   '30a-golf-kingdom',
-  '48-hours',
   'abn-afghanistan',
   'abc-wtvq-dt',
   'akc-tv',
@@ -144,6 +143,35 @@ for (const id of TARGETS) {
   console.log(
     `${row.ok ? 'PASS' : 'FAIL'}  ${id.padEnd(22)} manifesto=${row.manifest} variante=${row.variant ?? '-'} segmento=${row.segment ?? '-'}  ${row.note}`,
   )
+}
+
+/*
+  FONTES MORTAS CONHECIDAS — não entram na lista de "precisa passar".
+
+  `48-hours` aponta para um evento DAI do Google que responde 410 Gone direto
+  na origem (verificado em 30/11/2026, sem passar pelo proxy). O catálogo já a
+  marca como TEMPORARIAMENTE INDISPONÍVEL, então `playable` é false e o card
+  mostra o aviso honesto em vez de abrir um player que nunca carrega. O teste
+  abaixo garante que ela CONTINUA marcada como não reproduzível — se alguém
+  "consertar" o status sem a fonte voltar, isto falha.
+*/
+const KNOWN_DEAD = ['48-hours']
+let catalog = []
+try {
+  const r = await fetch(`${BASE}/api/live-tv/channels`, {
+    headers: { 'x-live-test': '1' },
+  })
+  if (r.ok) catalog = (await r.json()).channels || []
+} catch {
+  /* sem catálogo: o bloco abaixo é pulado */
+}
+for (const id of KNOWN_DEAD) {
+  const ch = catalog.find((c) => c.id === id)
+  if (!ch) continue
+  const ok = ch.playable === false
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${id.padEnd(20)} fonte morta (410) marcada como não reproduzível`)
+  if (ok) pass++
+  else fail++
 }
 
 console.log(`\n=== ${pass} passaram, ${fail} falharam ===`)

@@ -98,6 +98,20 @@ function extractVideoId(html) {
  * fazia canais 24h legítimos aparecerem como "fora do ar".
  */
 async function isLiveNow(videoId) {
+  const info = await liveInfo(videoId)
+  return info.live
+}
+
+/**
+ * Confirma que o vídeo está ao vivo E devolve o título real da transmissão.
+ *
+ * O título é o que a emissora está exibindo agora ("Jornal da Band", "SBT
+ * Brasil"). É o dado mais próximo de "programa atual" que existe sem uma API
+ * de EPG — e é REAL, lido da página do vídeo, não inventado. Quando não dá
+ * para extrair, devolve string vazia e a interface simplesmente não mostra a
+ * linha, em vez de exibir um programa fictício.
+ */
+async function liveInfo(videoId) {
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
   try {
@@ -105,11 +119,22 @@ async function isLiveNow(videoId) {
       signal: ctrl.signal,
       headers: { 'User-Agent': UA, 'Accept-Language': 'pt-BR,pt;q=0.9' },
     })
-    if (!res.ok) return false
+    if (!res.ok) return { live: false, title: '' }
     const html = await res.text()
-    return /"isLiveNow":true/.test(html) || /"isLive":true/.test(html)
+    const live = /"isLiveNow":true/.test(html) || /"isLive":true/.test(html)
+    // Título: `"title":"…"` dentro de videoDetails é o título do vídeo.
+    let title = ''
+    const m = html.match(/"videoDetails":\{[^}]*?"title":"((?:[^"\\]|\\.)*)"/)
+    if (m) {
+      try {
+        title = JSON.parse(`"${m[1]}"`)
+      } catch {
+        title = m[1]
+      }
+    }
+    return { live, title: title.slice(0, 120) }
   } catch {
-    return false
+    return { live: false, title: '' }
   } finally {
     clearTimeout(t)
   }
@@ -125,18 +150,19 @@ async function isLiveNow(videoId) {
  * Cache de 3 min evita bater no YouTube a cada requisição do player.
  */
 export async function resolveLiveVideo(handle) {
-  if (!handle) return { videoId: null, live: false }
+  if (!handle) return { videoId: null, live: false, title: '' }
 
   const key = handle.replace(/^@/, '').toLowerCase()
   const hit = cache.get(key)
   if (hit && Date.now() - hit.checkedAt < TTL_MS) {
-    return { videoId: hit.videoId, live: hit.live }
+    return { videoId: hit.videoId, live: hit.live, title: hit.title || '' }
   }
 
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
   let videoId = null
   let live = false
+  let title = ''
   try {
     const res = await fetch(`https://www.youtube.com/${handle}/live`, {
       signal: ctrl.signal,
@@ -146,17 +172,21 @@ export async function resolveLiveVideo(handle) {
     if (res.ok) {
       const html = await res.text()
       videoId = extractVideoId(html)
-      if (videoId) live = await isLiveNow(videoId)
+      if (videoId) {
+        const info = await liveInfo(videoId)
+        live = info.live
+        title = info.title
+      }
     }
   } catch {
     // rede/timeout: devolve o último valor conhecido, se houver
-    if (hit) return { videoId: hit.videoId, live: hit.live }
+    if (hit) return { videoId: hit.videoId, live: hit.live, title: hit.title || '' }
   } finally {
     clearTimeout(t)
   }
 
-  cache.set(key, { videoId, live, checkedAt: Date.now() })
-  return { videoId, live }
+  cache.set(key, { videoId, live, title, checkedAt: Date.now() })
+  return { videoId, live, title }
 }
 
 /** Limpa o cache (usado nos testes). */

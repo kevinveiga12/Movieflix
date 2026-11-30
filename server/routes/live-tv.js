@@ -197,13 +197,16 @@ liveTvRouter.get('/embed', requireLiveAccess, async (req, res) => {
   }
 
   try {
-    const { videoId, live } = await resolveLiveVideo(channel.youtubeHandle)
+    const { videoId, live, title } = await resolveLiveVideo(channel.youtubeHandle)
     res.set('Cache-Control', 'no-store')
     return res.json({
       channel: channel.id,
       videoId: live ? videoId : null,
       embedUrl: live ? embedUrlFor(videoId) : '',
       live: Boolean(live && videoId),
+      // Título real da transmissão (o que a emissora exibe agora). Vazio
+      // quando não foi possível extrair — a interface não inventa programa.
+      title: live ? title || '' : '',
     })
   } catch (e) {
     console.error('[MovieFlix] live-tv/embed:', e?.message)

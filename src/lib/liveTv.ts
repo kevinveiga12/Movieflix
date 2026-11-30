@@ -121,7 +121,7 @@ export async function fetchLiveTicket(channelId: string): Promise<string> {
  */
 export async function fetchLiveEmbed(
   channelId: string,
-): Promise<{ live: boolean; embedUrl: string; videoId: string | null }> {
+): Promise<{ live: boolean; embedUrl: string; videoId: string | null; title: string }> {
   const headers = await authHeader()
   const res = await fetch(`/api/live-tv/embed?c=${encodeURIComponent(channelId)}`, { headers })
   if (!res.ok) {
