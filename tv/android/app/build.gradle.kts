@@ -106,8 +106,8 @@ android {
           Esta versão sobe para 21 para que a correção chegue de fato aos
           aparelhos. Nenhuma funcionalidade foi removida.
         */
-        versionCode = 21
-        versionName = "1.0.19"
+        versionCode = 22
+        versionName = "1.0.20"
 
         val api = (project.findProperty("movieflixApi") as String?) ?: "https://movieflix.velixir.run"
         buildConfigField("String", "API_BASE_URL", "\"$api\"")

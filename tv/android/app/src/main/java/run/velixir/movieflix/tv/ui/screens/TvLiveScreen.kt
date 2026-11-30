@@ -16,10 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -180,85 +177,45 @@ fun TvLiveScreen(vm: TvViewModel) {
         }
 
         if (cats.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                item {
-                    LiveCatChip("Todos", activeCat == null) { activeCat = null }
-                }
-                items(cats) { c ->
-                    LiveCatChip(c.label, activeCat == c.code) { activeCat = c.code }
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-        }
+            /*
+              LAYOUT DE TRÊS COLUNAS (30/11/2026).
 
-        when {
-            s.liveLoading && s.liveChannels.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MfColors.Red)
-                }
-            }
+              Antes: chips de categoria numa faixa horizontal e uma grade de
+              canais ocupando a tela toda. Numa TV, isso obrigava a rolar muito
+              e escondia o que estava selecionado.
 
-            s.liveError != null && s.liveChannels.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            s.liveError ?: "",
-                            color = MfColors.TextMuted,
-                            fontFamily = MfSans,
-                            fontSize = 14.sp,
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        LiveCatChip("Tentar de novo", false) { vm.loadLiveChannels() }
+              Agora: categorias à esquerda, lista de canais no centro e, à
+              direita, o canal selecionado com o botão de assistir. O player
+              continua sendo o TvLivePlayer em tela cheia — que já funciona e
+              tem zapping por ↑/↓ —, aberto ao confirmar o canal. Não trocamos
+              o player: só mudamos como se chega nele.
+            */
+            Row(Modifier.fillMaxSize()) {
+                // ── Coluna 1: categorias ──────────────────────────────────
+                LazyColumn(
+                    Modifier.width(210.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(bottom = 40.dp),
+                ) {
+                    item {
+                        LiveCatChip("Todos", activeCat == null) { activeCat = null }
+                    }
+                    items(cats) { c ->
+                        LiveCatChip(c.label, activeCat == c.code) { activeCat = c.code }
                     }
                 }
-            }
 
-            visible.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        "Nenhum canal nesta categoria.",
-                        color = MfColors.TextMuted,
-                        fontFamily = MfSans,
-                        fontSize = 14.sp,
-                    )
-                }
-            }
+                Spacer(Modifier.width(18.dp))
 
-            else -> {
-                /*
-                  Grade de canais.
-
-                  `minSize = 300.dp` dá 4 colunas numa TV 1080p (área útil ~1180dp
-                  depois do menu de 232dp). É o mesmo raciocínio do catálogo, mas
-                  com cards mais largos porque aqui o conteúdo é logotipo + texto,
-                  não pôster 2:3.
-                */
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 300.dp),
+                // ── Coluna 2: canais ──────────────────────────────────────
+                LazyColumn(
+                    Modifier.width(330.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 40.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(visible, key = { it.id }) { ch ->
                         LiveChannelCard(ch) {
-                            /*
-                              CANAL SEM FONTE NÃO ABRE O PLAYER.
-
-                              O servidor marca `playable = false` quando o
-                              último teste real não achou transmissão. Abrir
-                              mesmo assim daria tela preta; aqui mostramos o
-                              aviso e não pedimos ticket.
-                            */
                             if (!ch.playable) {
-                                /*
-                                  MENSAGEM POR ESTADO REAL, não uma frase genérica.
-
-                                  Antes todo canal não reproduzível recebia o
-                                  mesmo texto ("só no aplicativo da emissora"),
-                                  inclusive os que estavam apenas fora do ar
-                                  naquele momento. Isso confundia: o usuário
-                                  procurava um app que não resolveria nada.
-                                */
                                 ticketError = when (ch.status) {
                                     "TEMPORARIAMENTE INDISPONÍVEL" ->
                                         "${ch.name}: o sinal está fora do ar neste momento. Tente novamente mais tarde."
@@ -271,8 +228,6 @@ fun TvLiveScreen(vm: TvViewModel) {
                                 }
                                 return@LiveChannelCard
                             }
-                            // Pede o ticket ANTES de abrir o player. Sem `?t=`
-                            // o ExoPlayer recebe 401 e o canal não toca.
                             ticketError = null
                             scope.launch {
                                 val t = vm.liveTicket(ch.id)
@@ -284,6 +239,113 @@ fun TvLiveScreen(vm: TvViewModel) {
                                 }
                             }
                         }
+                    }
+                }
+
+                Spacer(Modifier.width(18.dp))
+
+                // ── Coluna 3: canal selecionado ───────────────────────────
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxSize(),
+                ) {
+                    val sel = visible.firstOrNull()
+                    if (sel == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                "Nenhum canal nesta categoria.",
+                                color = MfColors.TextMuted,
+                                fontFamily = MfSans,
+                                fontSize = 14.sp,
+                            )
+                        }
+                    } else {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF0A0A10)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (sel.logo.isNotBlank()) {
+                                AsyncImage(
+                                    model = sel.logo,
+                                    contentDescription = sel.name,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(120.dp),
+                                )
+                            } else {
+                                Text(
+                                    sel.name.take(2).uppercase(),
+                                    color = MfColors.TextMuted,
+                                    fontFamily = MfDisplay,
+                                    fontSize = 40.sp,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LiveBadge()
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                sel.name,
+                                color = MfColors.Text,
+                                fontFamily = MfDisplay,
+                                fontSize = 26.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            sel.category,
+                            color = MfColors.TextDim,
+                            fontFamily = MfSans,
+                            fontSize = 13.sp,
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            "Use as setas para escolher um canal e OK para assistir.",
+                            color = MfColors.TextMuted,
+                            fontFamily = MfSans,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+            }
+        } else {
+            when {
+                s.liveLoading && s.liveChannels.isEmpty() -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = MfColors.Red)
+                    }
+                }
+
+                s.liveError != null && s.liveChannels.isEmpty() -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                s.liveError ?: "",
+                                color = MfColors.TextMuted,
+                                fontFamily = MfSans,
+                                fontSize = 14.sp,
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            LiveCatChip("Tentar de novo", false) { vm.loadLiveChannels() }
+                        }
+                    }
+                }
+
+                else -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            "Nenhum canal disponível.",
+                            color = MfColors.TextMuted,
+                            fontFamily = MfSans,
+                            fontSize = 14.sp,
+                        )
                     }
                 }
             }
