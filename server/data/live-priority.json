@@ -1,6 +1,6 @@
 {
   "_comment": "Canais prioritários verificados em 2026-11-29. HLS: manifesto + variante + segmento MPEG-TS real (frame extraído com ffmpeg). YouTube: handle oficial verificado + playableInEmbed=true. status reflete o resultado REAL do teste.",
-  "_verifiedAt": "2026-11-30T15:50:00.000Z",
+  "_verifiedAt": "2026-11-30",
   "channels": [
     {
       "id": "record",
@@ -254,11 +254,11 @@
       "hosts": [],
       "status": "FUNCIONANDO",
       "source": "TV Globo (canal oficial no YouTube — embed autorizado)",
-      "officialUrl": "https://globoplay.globo.com/ao-vivo/",
-      "note": "Nenhum HLS aberto (sinal DRM no Globoplay). O canal oficial @tvglobo publica transmissões ao vivo abertas (eventos, programas). O embed é resolvido em /api/live-tv/embed; quando não há transmissão, o player mostra \"fora do ar\".",
+      "officialUrl": "https://globoplay.globo.com/",
+      "note": "TV Globo. NAO existe sinal 24h aberto e autorizado: o Globoplay exige login e envia x-frame-options: SAMEORIGIN (proibe incorporacao), e a Globo declara que os sinais da TV Globo e das afiliadas precisam de autorizacao para distribuicao. O canal oficial @tvglobo no YouTube transmite ao vivo apenas em eventos esporadicos (verificado 2026-11-30: isLiveNow=false). Quando ha transmissao oficial, ela toca aqui dentro; fora disso o player mostra \"fora do ar\". Para o sinal 24h e preciso contrato de distribuicao com a Globo.",
+      "logo": "https://yt3.googleusercontent.com/mDApdDQc1vusqdXyNWWMXFFCpIbDQiCuOi3WPdm5hqS6RRu9gdaVkRU267UJKqafEgxgu__ZNQ=s320-c-k-c0x00ffffff-no-rj",
       "kind": "youtube",
-      "youtubeHandle": "@tvglobo",
-      "logo": "https://yt3.googleusercontent.com/mDApdDQc1vusqdXyNWWMXFFCpIbDQiCuOi3WPdm5hqS6RRu9gdaVkRU267UJKqafEgxgu__ZNQ=s320-c-k-c0x00ffffff-no-rj"
+      "youtubeHandle": "@tvglobo"
     },
     {
       "id": "band",
@@ -340,11 +340,11 @@
       "hosts": [],
       "status": "FUNCIONANDO",
       "source": "GloboNews (canal oficial no YouTube — embed autorizado)",
-      "officialUrl": "https://globoplay.globo.com/ao-vivo/",
-      "note": "Sinal fechado no Globoplay. O canal oficial @globonews publica transmissões ao vivo abertas; o embed é resolvido em /api/live-tv/embed.",
+      "officialUrl": "https://globoplay.globo.com/",
+      "note": "GloboNews. Canal por assinatura (sinal fechado no Globoplay, com login). O canal oficial @globonews no YouTube transmite ao vivo em eventos/jornais esporadicos (verificado 2026-11-30: isLiveNow=false). Quando ha transmissao oficial, toca aqui dentro.",
+      "logo": "https://yt3.googleusercontent.com/EPbkNb6s7LnU4mE0ZH4C4-hEt-XcxnTC5DzWhxh7EVFwseSMWC2p6E88xBlOoQXzD-5exgYAcQ=s320-c-k-c0x00ffffff-no-rj",
       "kind": "youtube",
-      "youtubeHandle": "@globonews",
-      "logo": "https://yt3.googleusercontent.com/EPbkNb6s7LnU4mE0ZH4C4-hEt-XcxnTC5DzWhxh7EVFwseSMWC2p6E88xBlOoQXzD-5exgYAcQ=s320-c-k-c0x00ffffff-no-rj"
+      "youtubeHandle": "@globonews"
     },
     {
       "id": "tv-senado",

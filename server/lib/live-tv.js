@@ -506,18 +506,15 @@ const YOUTUBE_CHANNELS = [
     status: 'aprovada',
     source: 'Jovem Pan News (canal oficial no YouTube — embed autorizado)',
   },
-  {
-    id: 'globonews-yt',
-    name: 'GloboNews',
-    category: 'noticias',
-    logo: 'https://yt3.googleusercontent.com/EPbkNb6s7LnU4mE0ZH4C4-hEt-XcxnTC5DzWhxh7EVFwseSMWC2p6E88xBlOoQXzD-5exgYAcQ=s320-c-k-c0x00ffffff-no-rj',
-    description: 'GloboNews — jornalismo 24 horas. Transmissão oficial no YouTube quando ao vivo.',
-    playable: true,
-    kind: 'youtube',
-    youtubeHandle: '@globonews',
-    status: 'aprovada',
-    source: 'GloboNews (canal oficial no YouTube — embed autorizado)',
-  },
+  /*
+    GloboNews e TV Globo NÃO estão nesta lista.
+
+    Elas vivem em `server/data/live-priority.json`, que é a última palavra do
+    catálogo. Manter as duas cópias aqui criava DUPLICATA na interface: o
+    usuário via "GloboNews" duas vezes e "TV Globo" duas vezes, e as duas
+    versões mostravam "fora do ar" ao mesmo tempo — parecia que o canal estava
+    quebrado em dobro. Uma entrada por canal, só na lista de prioridade.
+  */
   {
     id: 'band-jornalismo-yt',
     name: 'BandNews TV',
@@ -541,18 +538,6 @@ const YOUTUBE_CHANNELS = [
     youtubeHandle: '@ESPNBrasil',
     status: 'aprovada',
     source: 'ESPN Brasil (canal oficial no YouTube — embed autorizado)',
-  },
-  {
-    id: 'tv-globo-yt',
-    name: 'TV Globo',
-    category: 'abertos',
-    logo: 'https://yt3.googleusercontent.com/mDApdDQc1vusqdXyNWWMXFFCpIbDQiCuOi3WPdm5hqS6RRu9gdaVkRU267UJKqafEgxgu__ZNQ=s320-c-k-c0x00ffffff-no-rj',
-    description: 'TV Globo — transmissões oficiais no YouTube quando ao vivo (eventos, programas).',
-    playable: true,
-    kind: 'youtube',
-    youtubeHandle: '@TVGlobo',
-    status: 'aprovada',
-    source: 'TV Globo (canal oficial no YouTube — embed autorizado)',
   },
   {
     id: 'redetv-yt',
