@@ -4,8 +4,9 @@ import { useAuth } from '../context/AuthContext'
 import { loadCatalog, getAll, invalidateHiddenCache } from '../lib/catalog'
 import { CheckIcon, XIcon, SearchIcon, SettingsIcon, UserIcon, FilmIcon, KeyIcon, DownloadIcon, InfoIcon } from '../components/Icons'
 import type { Title } from '../lib/types'
+import { FreeTrialTab, PlanChangePanel } from '../components/AdminExtras'
 
-type Tab = 'overview' | 'catalog' | 'users' | 'plans' | 'availability' | 'megaembed' | 'apps' | 'hidden'
+type Tab = 'overview' | 'catalog' | 'users' | 'plans' | 'availability' | 'megaembed' | 'apps' | 'hidden' | 'trial'
 
 interface Stats {
   users: number
@@ -192,6 +193,7 @@ export function AdminPage() {
             ['hidden', 'Títulos ocultos'],
             ['megaembed', 'MegaEmbed'],
             ['apps', 'Aplicativos'],
+            ['trial', 'Período grátis'],
           ] as const
         ).map(([k, label]) => (
           <button key={k} className={`chip ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>
@@ -317,6 +319,17 @@ export function AdminPage() {
       {tab === 'megaembed' && <MegaEmbedTab api={api} />}
 
       {tab === 'apps' && <AppsTab token={token} />}
+
+      {tab === 'trial' && (
+        <FreeTrialTab
+          api={api}
+          onChanged={async (msg) => {
+            setNotice(msg)
+            await loadAll()
+          }}
+          onError={(m) => setError(m)}
+        />
+      )}
 
       {tab === 'plans' && (
         <PlansTab
@@ -1769,6 +1782,25 @@ function UsersTab({
                     >
                       <CheckIcon size={15} /> Conceder plano
                     </button>
+
+                    {/*
+                      TROCA DE PLANO — 30 dias completos ou manter os dias
+                      restantes, com confirmação e histórico.
+
+                      Fica ao lado do "Conceder plano" porque é o mesmo tipo de
+                      operação (concessão manual), mas com regras próprias: a
+                      opção "manter dias restantes" preserva o vencimento e é
+                      recusada quando não há período válido.
+                    */}
+                    <PlanChangePanel
+                      userId={u.id}
+                      api={api}
+                      onChanged={async (msg) => {
+                        await loadAccess(u.id)
+                        await onChanged(msg)
+                      }}
+                      onError={onError}
+                    />
 
                     {/* ── Código de 1 mês grátis ─────────────────────────────── */}
                     <button

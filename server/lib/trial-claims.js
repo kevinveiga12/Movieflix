@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { getAdminClient } from './supabase-server.js'
 import { adminEmails } from './profile.js'
+import { getFreeTrialDays } from './free-trial-config.js'
 
 /**
  * Registro do benefício de 30 dias grátis — por E-MAIL e por DISPOSITIVO.
@@ -59,8 +60,13 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export const DEVICE_COOKIE = 'mf_did'
 const COOKIE_MAX_AGE = 2 * 365 * 24 * 60 * 60
 
-/** Duração do benefício. */
-export const TRIAL_DAYS = 30
+/**
+ * Duração do benefício, em dias.
+ *
+ * Passou a ser CONFIGURÁVEL pelo painel (padrão 7 dias). O valor vigente vem
+ * de `getFreeTrialDays()`; esta constante é só o padrão de referência.
+ */
+export const TRIAL_DAYS = 7
 
 function sha256(s) {
   return createHash('sha256').update(s).digest('hex')
@@ -239,7 +245,7 @@ export async function applyTrialMetadata({ userId, email, granted, deviceKeys, r
     ? {
         granted: true,
         started_at: now.toISOString(),
-        ends_at: new Date(now.getTime() + TRIAL_DAYS * DAY_MS).toISOString(),
+        ends_at: new Date(now.getTime() + getFreeTrialDays() * DAY_MS).toISOString(),
         device_keys: deviceKeys ?? [],
       }
     : {

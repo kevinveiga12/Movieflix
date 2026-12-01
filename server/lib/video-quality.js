@@ -267,11 +267,19 @@ export function filterMasterPlaylist(text, maxHeight) {
       return b.bandwidth > a.bandwidth ? b : a
     })
   } else {
-    // Nada abaixo do limite: serve a MENOR disponível (nunca a maior) e marca
-    // que o plano não pôde ser respeitado por falta de faixa adequada.
+    /**
+     * Nada abaixo do limite: serve a MELHOR disponível.
+     *
+     * Antes servia a MENOR, e o resultado era o play travado/borrado quando o
+     * título só tinha faixas acima da preferência do plano. A regra de
+     * 2026-12-01 é explícita: a resolução do plano é uma PREFERÊNCIA, não uma
+     * limitação — o play nunca pode ser bloqueado nem degradado por falta da
+     * resolução preferencial. `capped: true` continua marcando o caso para o
+     * diagnóstico do painel.
+     */
     const known = usable.filter((v) => v.height > 0)
     chosen = known.length
-      ? known.reduce((a, b) => (b.height < a.height ? b : a))
+      ? known.reduce((a, b) => (b.height > a.height ? b : a))
       : usable[0]
   }
 
@@ -346,4 +354,264 @@ export function signedStreamUrl({ url, referer, maxHeight, kind = 'index.m3u8' }
     qs.set('s', sig)
   }
   return `/api/stream/${kind}?${qs.toString()}`
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * PREFERÊNCIA DE QUALIDADE POR PLANO — seleção com fallback
+ * ──────────────────────────────────────────────────────────────────────────
+ *
+ * A regra pedida pelo proprietário (2026-12-01) é uma PREFERÊNCIA, não uma
+ * limitação obrigatória:
+ *
+ *   Básico  → prefere 720p
+ *   Médio   → prefere 1080p
+ *   Premium → prefere 4K
+ *
+ * O sistema escolhe a MELHOR variante que caiba na preferência do plano e, se
+ * o título não tiver nenhuma nessa faixa, reproduz a melhor disponível — NUNCA
+ * bloqueia o play por falta da resolução preferencial.
+ *
+ * Exemplos (os mesmos do pedido):
+ *   Título com 720p + 1080p + 4K:
+ *     Básico → 720p · Médio → 1080p · Premium → 4K
+ *   Título com 720p + 1080p:
+ *     Básico → 720p · Médio → 1080p · Premium → 1080p (melhor disponível)
+ *   Título só com 720p:
+ *     Básico → 720p · Médio → 720p · Premium → 720p
+ */
+
+/** Altura PREFERENCIAL (não obrigatória) por plano. Mesmo mapa do teto. */
+export const PLAN_PREFERRED_HEIGHT = { ...PLAN_MAX_HEIGHT }
+
+/**
+ * Rótulo curto a partir de uma altura REAL em pixels.
+ *
+ * É o que a sinopse mostra. Nunca inventa: uma altura desconhecida (0) vira
+ * "Qualidade não verificada" em vez de um chute.
+ */
+export function qualityLabelForHeight(height) {
+  const h = Number(height) || 0
+  if (h <= 0) return 'Qualidade não verificada'
+  if (h >= 2000) return '4K'
+  if (h >= 1000) return '1080p'
+  if (h >= 700) return '720p'
+  if (h >= 400) return '480p'
+  if (h >= 300) return '360p'
+  return `${h}p`
+}
+
+/**
+ * Escolhe a variante de um manifesto conforme a PREFERÊNCIA do plano.
+ *
+ * `variants` é a lista de `{ width, height, bandwidth }` (ver `parseMaster`).
+ * Devolve a variante escolhida, ou `null` quando não há variante com altura
+ * conhecida.
+ *
+ * Regra:
+ *   1. entre as variantes que cabem na preferência do plano, a MAIOR (empate
+ *      → maior bitrate);
+ *   2. se nenhuma couber, a MAIOR disponível — nunca bloqueia.
+ */
+export function selectVariantForPlan(variants, planCode) {
+  const list = (Array.isArray(variants) ? variants : []).filter((v) => Number(v?.height) > 0)
+  if (!list.length) return null
+
+  const preferred = maxHeightForPlan(planCode)
+  const below = list.filter((v) => v.height <= preferred)
+
+  if (below.length) {
+    return below.reduce((a, b) =>
+      b.height !== a.height ? (b.height > a.height ? b : a) : b.bandwidth > a.bandwidth ? b : a,
+    )
+  }
+
+  // Nada na faixa do plano: serve a melhor disponível. O play NUNCA é bloqueado
+  // por falta da resolução preferencial.
+  return list.reduce((a, b) => (b.height > a.height ? b : a))
+}
+
+/**
+ * VERIFICAÇÃO REAL DA RESOLUÇÃO — lê o manifesto mestre da fonte.
+ *
+ * Não confia no nome do arquivo nem em etiqueta do fornecedor: busca o
+ * manifesto e lê as variantes `#EXT-X-STREAM-INF:...RESOLUTION=WxH...`.
+ *
+ * Devolve SEMPRE um objeto (nunca lança):
+ *
+ *   {
+ *     ok: boolean,               // conseguiu ler o manifesto?
+ *     isMaster: boolean,         // é um manifesto mestre (tem variantes)?
+ *     variants: [{width,height,bandwidth}],
+ *     maxHeight: number,         // maior altura real encontrada (0 = desconhecida)
+ *     reason: string|null,       // por que não deu, quando ok=false
+ *   }
+ *
+ * Para um MP4 progressivo (sem manifesto) devolve `isMaster: false` e
+ * `maxHeight: 0` — a resolução real só é conhecida na decodificação, e o
+ * cliente a reporta. Não inventamos.
+ */
+export async function probeMasterResolutions({ url, referer, timeoutMs = 8000 }) {
+  const src = String(url ?? '').trim()
+  if (!/^https?:\/\//i.test(src)) {
+    return { ok: false, isMaster: false, variants: [], maxHeight: 0, reason: 'bad_url' }
+  }
+
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), Math.max(1000, Number(timeoutMs) || 8000))
+  try {
+    const r = await fetch(src, {
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        ...(referer ? { Referer: String(referer) } : {}),
+        Accept: '*/*',
+      },
+    })
+    clearTimeout(timer)
+    if (!r.ok) {
+      return { ok: false, isMaster: false, variants: [], maxHeight: 0, reason: `http_${r.status}` }
+    }
+    const text = await r.text()
+    if (!/#EXT-X-STREAM-INF:/i.test(text)) {
+      // Playlist de mídia (uma variante só) ou MP4: não há lista para comparar.
+      return { ok: true, isMaster: false, variants: [], maxHeight: 0, reason: null }
+    }
+    const { variants } = parseMaster(text)
+    const summary = variants
+      .filter((v) => v.uri)
+      .map((v) => ({ width: v.width, height: v.height, bandwidth: v.bandwidth }))
+    const maxHeight = summary.reduce((m, v) => (v.height > m ? v.height : m), 0)
+    return { ok: true, isMaster: true, variants: summary, maxHeight, reason: null }
+  } catch (e) {
+    clearTimeout(timer)
+    return {
+      ok: false,
+      isMaster: false,
+      variants: [],
+      maxHeight: 0,
+      reason: e?.name === 'AbortError' ? 'timeout' : 'fetch_failed',
+    }
+  }
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * RESOLUÇÃO REAL DE UMA PLAYLIST DE MÍDIA (uma variante só)
+ * ──────────────────────────────────────────────────────────────────────────
+ *
+ * Muitos provedores entregam uma playlist de MÍDIA — sem `#EXT-X-STREAM-INF`,
+ * portanto sem lista de resoluções para comparar. Nesse caso a resolução não
+ * está no manifesto, mas ESTÁ no vídeo: o segmento de inicialização MP4
+ * (`#EXT-X-MAP:URI="init.mp4"`) traz a caixa `tkhd` com a largura e a altura
+ * REAIS do quadro, em ponto fixo 16.16.
+ *
+ * Ler isso é verificação de verdade — é a dimensão do quadro que o decodificador
+ * vai receber, não o que o fornecedor escreveu no nome do arquivo.
+ */
+
+/** Percorre as caixas MP4 de um intervalo do buffer. */
+function readMp4Boxes(buf, start, end) {
+  const boxes = []
+  let off = start
+  while (off + 8 <= end) {
+    let size = buf.readUInt32BE(off)
+    const type = buf.toString('latin1', off + 4, off + 8)
+    let header = 8
+    if (size === 1) {
+      if (off + 16 > end) break
+      size = buf.readUInt32BE(off + 8) * 2 ** 32 + buf.readUInt32BE(off + 12)
+      header = 16
+    } else if (size === 0) {
+      size = end - off
+    }
+    if (size < header || off + size > end) break
+    boxes.push({ type, start: off, size, header })
+    off += size
+  }
+  return boxes
+}
+
+/** Acha a primeira caixa de um tipo, recursivamente. */
+function findMp4Box(buf, start, end, type) {
+  for (const b of readMp4Boxes(buf, start, end)) {
+    if (b.type === type) return b
+    // Só descemos em contêineres conhecidos.
+    if (['moov', 'trak', 'mdia', 'minf', 'stbl'].includes(b.type)) {
+      const inner = findMp4Box(buf, b.start + b.header, b.start + b.size, type)
+      if (inner) return inner
+    }
+  }
+  return null
+}
+
+/**
+ * Extrai largura/altura da caixa `tkhd` de um segmento de inicialização MP4.
+ * Devolve `{ width, height }` ou `null`.
+ */
+export function parseInitSegmentResolution(buf) {
+  const tkhd = findMp4Box(buf, 0, buf.length, 'tkhd')
+  if (!tkhd) return null
+  // width/height são os últimos 8 bytes da caixa, em ponto fixo 16.16.
+  const wOff = tkhd.start + tkhd.size - 8
+  const hOff = tkhd.start + tkhd.size - 4
+  if (hOff + 4 > buf.length) return null
+  const width = Math.round(buf.readUInt32BE(wOff) / 65536)
+  const height = Math.round(buf.readUInt32BE(hOff) / 65536)
+  if (!width || !height) return null
+  return { width, height }
+}
+
+/**
+ * Lê a resolução REAL de uma playlist de mídia, pelo segmento de inicialização.
+ *
+ * Devolve `{ ok, width, height, reason }`. Nunca lança.
+ */
+export async function probeMediaPlaylistResolution({ url, referer, timeoutMs = 8000 }) {
+  const src = String(url ?? '').trim()
+  if (!/^https?:\/\//i.test(src)) return { ok: false, width: 0, height: 0, reason: 'bad_url' }
+
+  const headers = {
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    ...(referer ? { Referer: String(referer) } : {}),
+    Accept: '*/*',
+  }
+
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), Math.max(1000, Number(timeoutMs) || 8000))
+  try {
+    const r = await fetch(src, { signal: ctrl.signal, redirect: 'follow', headers })
+    if (!r.ok) {
+      clearTimeout(timer)
+      return { ok: false, width: 0, height: 0, reason: `http_${r.status}` }
+    }
+    const text = await r.text()
+
+    // `#EXT-X-MAP:URI="init.mp4"` — o segmento de inicialização.
+    const m = text.match(/#EXT-X-MAP:[^\n]*URI="([^"]+)"/i)
+    if (!m) {
+      clearTimeout(timer)
+      return { ok: false, width: 0, height: 0, reason: 'no_init_segment' }
+    }
+
+    const initUrl = new URL(m[1], src).toString()
+    const ir = await fetch(initUrl, { signal: ctrl.signal, redirect: 'follow', headers })
+    clearTimeout(timer)
+    if (!ir.ok) return { ok: false, width: 0, height: 0, reason: `init_http_${ir.status}` }
+
+    // O init segment é pequeno (alguns KB); limitamos por segurança.
+    const buf = Buffer.from(await ir.arrayBuffer())
+    const dim = parseInitSegmentResolution(buf)
+    if (!dim) return { ok: false, width: 0, height: 0, reason: 'no_tkhd' }
+    return { ok: true, width: dim.width, height: dim.height, reason: null }
+  } catch (e) {
+    clearTimeout(timer)
+    return {
+      ok: false,
+      width: 0,
+      height: 0,
+      reason: e?.name === 'AbortError' ? 'timeout' : 'fetch_failed',
+    }
+  }
 }

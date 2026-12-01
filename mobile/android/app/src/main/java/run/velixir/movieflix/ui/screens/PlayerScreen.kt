@@ -381,24 +381,25 @@ private fun DirectPlayer(
         val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context)
         if (maxHeight > 0) {
             /*
-              `setMaxVideoSize` no Parameters: o track selector DESCARTA toda
-              faixa de vídeo mais alta que o teto.
+              `setMaxVideoSize` no Parameters: o track selector PREFERE a
+              faixa mais alta que caiba no teto do plano.
 
-              `setExceedVideoConstraintsIfNecessary(false)` é o que torna o
-              limite DURO: sem ele, o ExoPlayer ignora as restrições quando
-              nenhuma faixa cabe e acaba escolhendo a MELHOR (4K) — exatamente
-              o que o plano não permite. Com `false`, ele nunca entrega acima
-              do teto.
+              `setExceedVideoConstraintsIfNecessary(true)` é o que garante a
+              regra pedida pelo proprietário (2026-12-01): a resolução do plano
+              é uma PREFERÊNCIA, não uma limitação obrigatória. Quando NENHUMA
+              faixa cabe no teto (ex.: título só tem 4K e o plano é Básico), o
+              ExoPlayer ultrapassa a restrição e toca a melhor faixa disponível
+              em vez de ficar sem vídeo.
 
-              O caso "nenhuma faixa abaixo do teto" não acontece na prática:
-              o proxy já serve a menor variante disponível, e o provedor real
-              entrega uma única faixa de 720p. Se um dia acontecer, o player
-              fica sem vídeo em vez de furar o plano — que é a regra pedida.
+              Antes era `false`, e o resultado era exatamente o que o pedido
+              proíbe: o play travava por falta da resolução preferencial. Agora
+              o vídeo SEMPRE inicia; o teto só decide qual faixa é escolhida
+              quando há mais de uma.
             */
             trackSelector.setParameters(
                 trackSelector.buildUponParameters()
                     .setMaxVideoSize(Int.MAX_VALUE, maxHeight)
-                    .setExceedVideoConstraintsIfNecessary(false)
+                    .setExceedVideoConstraintsIfNecessary(true)
                     .build(),
             )
         }

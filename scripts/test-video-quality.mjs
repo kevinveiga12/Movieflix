@@ -21,6 +21,8 @@ import {
   signStreamParams,
   verifyStreamSig,
   signedStreamUrl,
+  selectVariantForPlan,
+  qualityLabelForHeight,
 } from '../server/lib/video-quality.js'
 
 let pass = 0
@@ -139,7 +141,12 @@ const s = filterMasterPlaylist(SEM_1080, 1080)
 eq('Sem 1080: cai na melhor abaixo (720p)', s.chosen.height, 720)
 ok('Sem 1080: não marcado como capped', s.capped === false)
 
-// Título só com faixas ACIMA do plano: serve a MENOR, nunca a maior.
+// Título só com faixas ACIMA do plano: serve a MELHOR disponível.
+//
+// MUDANÇA DE REGRA (2026-12-01): antes servia a MENOR, e o resultado era o
+// play travado/borrado quando o título não tinha faixa na preferência do plano.
+// A resolução do plano é uma PREFERÊNCIA, não uma limitação — o play nunca pode
+// ser bloqueado nem degradado por falta da resolução preferencial.
 const SO_4K = `#EXTM3U
 #EXT-X-STREAM-INF:BANDWIDTH=15000000,RESOLUTION=3840x2160
 2160/index.m3u8
@@ -147,7 +154,7 @@ const SO_4K = `#EXTM3U
 1440/index.m3u8
 `
 const o = filterMasterPlaylist(SO_4K, 720)
-eq('Só acima do plano: serve a MENOR (1440p)', o.chosen.height, 1440)
+eq('Só acima do plano: serve a MELHOR disponível (4K)', o.chosen.height, 2160)
 eq('Só acima do plano: marcado como capped', o.capped, true)
 
 // Playlist de MÍDIA (sem STREAM-INF) passa intacta.
@@ -229,6 +236,108 @@ ok(
 )
 
 /* ── RESULTADO ────────────────────────────────────────────────────────────── */
+/* ── 6. PREFERÊNCIA POR PLANO — Testes A, B e C ─────────────────────────── */
+console.log('\n6. Preferência de qualidade por plano — Testes A, B e C')
+
+const V_720_1080_4K = [
+  { width: 1280, height: 720, bandwidth: 2500000 },
+  { width: 1920, height: 1080, bandwidth: 5000000 },
+  { width: 3840, height: 2160, bandwidth: 15000000 },
+]
+const V_720_1080 = [
+  { width: 1280, height: 720, bandwidth: 2500000 },
+  { width: 1920, height: 1080, bandwidth: 5000000 },
+]
+const V_720 = [{ width: 1280, height: 720, bandwidth: 2500000 }]
+
+// Teste A — 720p + 1080p + 4K
+eq('A · Básico → 720p', selectVariantForPlan(V_720_1080_4K, 'basico').height, 720)
+eq('A · Médio → 1080p', selectVariantForPlan(V_720_1080_4K, 'standard').height, 1080)
+eq('A · Premium → 4K', selectVariantForPlan(V_720_1080_4K, 'premium').height, 2160)
+
+// Teste B — 720p + 1080p (sem 4K)
+eq('B · Básico → 720p', selectVariantForPlan(V_720_1080, 'basico').height, 720)
+eq('B · Médio → 1080p', selectVariantForPlan(V_720_1080, 'standard').height, 1080)
+eq(
+  'B · Premium → 1080p (melhor disponível, NÃO bloqueia)',
+  selectVariantForPlan(V_720_1080, 'premium').height,
+  1080,
+)
+
+// Teste C — só 720p
+eq('C · Básico → 720p', selectVariantForPlan(V_720, 'basico').height, 720)
+eq('C · Médio → 720p', selectVariantForPlan(V_720, 'standard').height, 720)
+eq('C · Premium → 720p', selectVariantForPlan(V_720, 'premium').height, 720)
+
+// Nunca bloqueia quando há variante com altura conhecida.
+ok('Nunca bloqueia: sempre há escolha', selectVariantForPlan(V_720, 'premium') !== null)
+eq('Sem variantes → null (não inventa)', selectVariantForPlan([], 'premium'), null)
+
+// Rótulos da sinopse
+eq('Rótulo 2160 → 4K', qualityLabelForHeight(2160), '4K')
+eq('Rótulo 1080 → 1080p', qualityLabelForHeight(1080), '1080p')
+eq('Rótulo 720 → 720p', qualityLabelForHeight(720), '720p')
+eq('Rótulo 0 → não verificada', qualityLabelForHeight(0), 'Qualidade não verificada')
+
+/* ── 7. PERÍODO GRATUITO — 7 dias, configurável ─────────────────────────── */
+console.log('\n7. Período gratuito — padrão 7 dias, configurável')
+
+const ftc = await import('../server/lib/free-trial-config.js')
+eq('Padrão = 7 dias', ftc.DEFAULT_FREE_TRIAL_DAYS, 7)
+eq('getFreeTrialDays() começa em 7', ftc.getFreeTrialDays(), 7)
+eq('normalizeFreeTrialDays(7)', ftc.normalizeFreeTrialDays(7), 7)
+eq('normalizeFreeTrialDays("14")', ftc.normalizeFreeTrialDays('14'), 14)
+eq('normalizeFreeTrialDays(0) recusado', ftc.normalizeFreeTrialDays(0), null)
+eq('normalizeFreeTrialDays(999) recusado', ftc.normalizeFreeTrialDays(999), null)
+eq('normalizeFreeTrialDays("abc") recusado', ftc.normalizeFreeTrialDays('abc'), null)
+
+/* ── 8. PARSER DO SEGMENTO DE INICIALIZAÇÃO (playlist de mídia) ─────────── */
+console.log('\n8. Resolução real de playlist de mídia — caixa tkhd')
+
+const { parseInitSegmentResolution } = await import('../server/lib/video-quality.js')
+
+/**
+ * Monta um init segment MP4 mínimo: ftyp + moov > trak > tkhd.
+ * `tkhd` com width/height em ponto fixo 16.16 nos últimos 8 bytes.
+ */
+function buildInitSegment(width, height) {
+  const tkhdBody = Buffer.alloc(84)
+  tkhdBody.writeUInt32BE(width * 65536, 76)
+  tkhdBody.writeUInt32BE(height * 65536, 80)
+  const tkhd = Buffer.concat([
+    Buffer.from([0, 0, 0, 0]),
+    Buffer.from('tkhd', 'latin1'),
+    tkhdBody,
+  ])
+  tkhd.writeUInt32BE(tkhd.length, 0)
+
+  const trak = Buffer.concat([Buffer.from([0, 0, 0, 0]), Buffer.from('trak', 'latin1'), tkhd])
+  trak.writeUInt32BE(trak.length, 0)
+
+  const moov = Buffer.concat([Buffer.from([0, 0, 0, 0]), Buffer.from('moov', 'latin1'), trak])
+  moov.writeUInt32BE(moov.length, 0)
+
+  const ftyp = Buffer.concat([
+    Buffer.from([0, 0, 0, 16]),
+    Buffer.from('ftyp', 'latin1'),
+    Buffer.from('isom', 'latin1'),
+    Buffer.from([0, 0, 0, 0]),
+  ])
+
+  return Buffer.concat([ftyp, moov])
+}
+
+const init720 = parseInitSegmentResolution(buildInitSegment(1280, 720))
+eq('tkhd 1280x720 → largura', init720?.width, 1280)
+eq('tkhd 1280x720 → altura', init720?.height, 720)
+
+const init4k = parseInitSegmentResolution(buildInitSegment(3840, 2160))
+eq('tkhd 3840x2160 → altura', init4k?.height, 2160)
+eq('tkhd 3840x2160 → rótulo 4K', qualityLabelForHeight(init4k?.height), '4K')
+
+eq('buffer sem tkhd → null', parseInitSegmentResolution(Buffer.from('nao-e-mp4')), null)
+
+/* ── RESULTADO ──────────────────────────────────────────────────────────── */
 console.log(`\n${'─'.repeat(60)}`)
 console.log(`  ${pass} passaram, ${fail} falharam`)
 if (fail) {

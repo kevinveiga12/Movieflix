@@ -93,13 +93,13 @@ check('código errado é recusado', () => {
   assert.equal(wrong.reason, 'invalid')
 })
 
-// 5. código correto libera 30 dias
+// 5. código correto libera 7 dias (era 30 antes de 2026-12-01)
 const good = await redeemCode({ userId: A, code: gen.code })
-check('código correto libera 30 dias', () => {
+check('código correto libera 7 dias', () => {
   assert.equal(good.ok, true)
-  assert.equal(good.days, 30)
+  assert.equal(good.days, 7)
   const dias = (new Date(good.endsAt) - Date.now()) / 86400000
-  assert.ok(dias > 29.9 && dias <= 30)
+  assert.ok(dias > 6.9 && dias <= 7)
 })
 check('benefício gravado em app_metadata.trial', () => {
   const t = store.get(A).app_metadata.trial

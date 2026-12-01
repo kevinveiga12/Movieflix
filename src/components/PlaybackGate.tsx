@@ -34,17 +34,17 @@ export function PlaybackGate({
     },
     no_trial: {
       heading: 'Sua conta está ativa',
-      body: 'Para assistir, escolha um plano ou peça seu mês grátis pelo WhatsApp. O código de 6 dígitos é digitado na aba de contas.',
+      body: 'Para assistir, escolha um plano ou peça seu período grátis de 7 dias pelo WhatsApp. O código de 6 dígitos é digitado na aba de contas.',
       cta: { label: 'Ver planos', to: '/planos' },
     },
     trial_expired: {
-      heading: 'Seu mês grátis terminou',
-      body: 'Você assistiu de graça por 1 mês. Para continuar, escolha um plano — a contratação é pelo WhatsApp.',
+      heading: 'Seu período grátis terminou',
+      body: 'Você assistiu de graça por 7 dias. Para continuar, escolha um plano — a contratação é pelo WhatsApp.',
       cta: { label: 'Ver planos', to: '/planos' },
     },
     trial_used: {
       heading: 'O período grátis deste aparelho já foi usado',
-      body: 'Este aparelho já utilizou os 30 dias gratuitos em outra conta. Sua conta está criada e você pode entrar normalmente — para assistir, escolha um plano.',
+      body: 'Este aparelho já utilizou os 7 dias gratuitos em outra conta. Sua conta está criada e você pode entrar normalmente — para assistir, escolha um plano.',
       cta: { label: 'Ver planos', to: '/planos' },
     },
     trial_unknown: {
@@ -57,7 +57,7 @@ export function PlaybackGate({
       body: 'Esta conta está com o acesso desativado. Fale com o suporte para reativar.',
     },
     plan_too_low: {
-      heading: 'Seu mês grátis terminou',
+      heading: 'Seu período grátis terminou',
       body: 'Para continuar assistindo, escolha um plano — a contratação é pelo WhatsApp.',
       cta: { label: 'Ver planos', to: '/planos' },
     },
@@ -123,7 +123,7 @@ export function PlaybackGate({
           <div className="alert alert--info" style={{ marginTop: 20, textAlign: 'left' }}>
             <InfoIcon size={18} />
             <span>
-              Precisa de acesso? Escolha um plano ou peça seu <strong>mês grátis</strong> pelo WhatsApp — o
+              Precisa de acesso? Escolha um plano ou peça seu <strong>período grátis de 7 dias</strong> pelo WhatsApp — o
               código de 6 dígitos é digitado na aba de contas.
             </span>
           </div>

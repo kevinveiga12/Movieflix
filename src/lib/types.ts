@@ -183,8 +183,30 @@ export interface PlaybackAuth {
     capped: boolean
     reason: string
   }
+  /**
+   * Resolução REAL que esta reprodução vai priorizar.
+   *
+   * Vem da leitura do manifesto da fonte (não do nome do arquivo). `null`
+   * quando a fonte não é HLS direto ou não deu para verificar.
+   */
+  selected_quality?: TitleQuality | null
   requiredPlan?: string | null
   subscription?: { plan_code: string | null; status: string; expires_at: string | null } | null
+}
+
+/**
+ * Qualidade REAL de um título, verificada no manifesto da fonte.
+ *
+ * `verified: false` significa "não foi possível verificar" — e nesse caso
+ * `label` é o texto neutro "Qualidade não verificada". Nunca é um chute.
+ */
+export interface TitleQuality {
+  verified: boolean
+  label: string
+  height: number
+  available: number[]
+  plan: { code: string | null; name: string; preferred_height: number }
+  reason: string | null
 }
 
 export interface Profile {

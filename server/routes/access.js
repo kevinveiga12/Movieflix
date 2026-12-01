@@ -21,7 +21,8 @@ import {
   MEGAEMBED_ONLY,
 } from '../lib/megaembed.js'
 import { resolvePlaybackChain, recentPlaybackDecisions, breakerStatus } from '../lib/playback-chain.js'
-import { qualityForAccess, signedStreamUrl } from '../lib/video-quality.js'
+import { qualityForAccess, signedStreamUrl, selectVariantForPlan, qualityLabelForHeight } from '../lib/video-quality.js'
+import { probeTitleQuality } from '../lib/quality-probe.js'
 import { isAllowedStreamHost } from '../lib/stream-resolver.js'
 import { isKidsRequest } from '../lib/profile-context.js'
 import { isKidsContent } from '../lib/profiles.js'
@@ -262,6 +263,38 @@ router.post('/playback/authorize', strict, async (req, res, next) => {
       }
     }
 
+    /**
+     * QUALIDADE SELECIONADA — a resolução que ESTA reprodução vai priorizar.
+     *
+     * Só é sondada quando a primeira fonte é um HLS direto (é a única em que dá
+     * para ler as variantes reais antes de tocar). A sondagem é cacheada por
+     * 10 min em `quality.js`, então não pesa no caminho quente.
+     *
+     * Quando não dá para verificar, `selected` vem com `verified: false` e o
+     * rótulo neutro — nunca um chute. O player continua reportando a altura
+     * REAL decodificada no selo, que é a fonte da verdade final.
+     */
+    let selected = null
+    try {
+      const first = sources[0]
+      if (first?.mode === 'direct' && /\.m3u8(\?|#|$)/i.test(first.url)) {
+        const probe = await probeTitleQuality({ tmdbId, season: s, episode: e })
+        if (probe?.ok && probe.isMaster && probe.variants.length) {
+          const chosen = selectVariantForPlan(probe.variants, quality.plan_code ?? 'basico')
+          selected = {
+            verified: Boolean(chosen?.height),
+            height: chosen?.height ?? 0,
+            label: qualityLabelForHeight(chosen?.height ?? 0),
+            available: [...new Set(probe.variants.map((v) => v.height).filter((h) => h > 0))].sort(
+              (a, b) => a - b,
+            ),
+          }
+        }
+      }
+    } catch {
+      selected = null
+    }
+
     res.json({
       allowed: true,
       title: { tmdb_id: title.tmdb_id, title: title.title, quality: title.quality },
@@ -283,6 +316,8 @@ router.post('/playback/authorize', strict, async (req, res, next) => {
        *   • avisar "seu plano permite até 1080p" quando `capped`.
        */
       quality,
+      /** Resolução REAL que esta reprodução vai priorizar (null = não verificada). */
+      selected_quality: selected,
       access: auth.access ?? null,
     })
   } catch (e) {

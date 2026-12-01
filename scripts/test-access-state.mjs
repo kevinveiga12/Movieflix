@@ -40,18 +40,35 @@ check('conta nova NÃO recebe mês grátis', () => {
   assert.equal(s.reason, 'no_trial')
 })
 
-// 2. Conta antiga: criada há 10 dias, sem marca nenhuma
+// 2. Conta antiga: criada há 3 dias, sem marca nenhuma.
+//
+// O período gratuito passou de 30 para 7 dias (2026-12-01). Uma conta de 3 dias
+// ainda está DENTRO da janela; uma de 10 dias já teria expirado — por isso a
+// data abaixo é 3 dias, e não 10.
 const antiga = {
   id: 'u2',
   email: 'antiga@example.com',
-  created_at: iso(Date.now() - 10 * DAY),
+  created_at: iso(Date.now() - 3 * DAY),
   app_metadata: {},
 }
-check('conta antiga mantém o mês grátis em curso', () => {
+check('conta antiga mantém o período grátis em curso (7 dias)', () => {
   const s = accessState(antiga)
   assert.equal(s.allowed, true)
   assert.equal(s.reason, 'trial')
-  assert.ok(s.daysLeft > 19 && s.daysLeft <= 20, `daysLeft=${s.daysLeft}`)
+  assert.ok(s.daysLeft > 3 && s.daysLeft <= 4, `daysLeft=${s.daysLeft}`)
+})
+
+// 2b. Conta de 10 dias: com o período de 7 dias, já expirou.
+const dezDias = {
+  id: 'u2b',
+  email: 'dez@example.com',
+  created_at: iso(Date.now() - 10 * DAY),
+  app_metadata: {},
+}
+check('conta de 10 dias já passou dos 7 dias gratuitos', () => {
+  const s = accessState(dezDias)
+  assert.equal(s.allowed, false)
+  assert.equal(s.reason, 'trial_expired')
 })
 
 // 3. Conta antiga com o mês já vencido
@@ -73,7 +90,7 @@ const comCodigo = {
   email: 'codigo@example.com',
   created_at: iso(Date.now() - 40 * DAY),
   app_metadata: {
-    trial: { granted: true, started_at: iso(Date.now()), ends_at: iso(Date.now() + 30 * DAY), source: 'admin_code' },
+    trial: { granted: true, started_at: iso(Date.now()), ends_at: iso(Date.now() + 7 * DAY), source: 'admin_code' },
   },
 }
 check('código resgatado libera mesmo em conta antiga', () => {

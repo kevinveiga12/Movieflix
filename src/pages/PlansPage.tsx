@@ -107,7 +107,7 @@ export function PlansPage() {
         Planos
       </h1>
       <p className="muted" style={{ marginBottom: 24, fontSize: '0.95rem' }}>
-        Escolha um plano para assistir. Se ainda não usou, peça seu <strong>mês grátis</strong> pelo
+        Escolha um plano para assistir. Se ainda não usou, peça seu <strong>período grátis de 7 dias</strong> pelo
         WhatsApp — o código de 6 dígitos é digitado na aba de contas.
       </p>
 
@@ -125,7 +125,7 @@ export function PlansPage() {
         <div className="alert alert--info" style={{ marginBottom: 20 }}>
           <InfoIcon size={18} />
           <span>
-            Você está no <strong>mês grátis</strong> — {trialDays} dia{trialDays === 1 ? '' : 's'} restante
+            Você está no <strong>período grátis</strong> — {trialDays} dia{trialDays === 1 ? '' : 's'} restante
             {trialDays === 1 ? '' : 's'}
             {access?.trialEndsAt && ` (até ${new Date(access.trialEndsAt).toLocaleDateString('pt-BR')})`}.
           </span>
@@ -149,7 +149,7 @@ export function PlansPage() {
           </h3>
           <p className="panel-sub" style={{ marginBottom: 20 }}>
             Os planos ainda não foram cadastrados no painel. Fale com a gente pelo WhatsApp para
-            contratar ou para pedir seu mês grátis.
+            contratar ou para pedir seu período grátis.
           </p>
           <a
             className="btn btn--primary"
@@ -316,7 +316,7 @@ export function PlansPage() {
       <div className="panel" style={{ marginTop: 16 }}>
         <div className="panel-title">Como funciona</div>
         <p className="panel-sub" style={{ marginBottom: 10 }}>
-          Crie sua conta e assista por 1 mês sem pagar nada. Ao final do período gratuito, o acesso é
+          Crie sua conta e assista por 7 dias sem pagar nada. Ao final do período gratuito, o acesso é
           pausado até a contratação de um plano. Sua conta guarda favoritos, histórico e o ponto onde
           você parou em todos os dispositivos.
         </p>

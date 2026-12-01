@@ -1,5 +1,6 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
 import { getAdminClient } from './supabase-server.js'
+import { getFreeTrialDays } from './free-trial-config.js'
 
 /**
  * Código de 6 dígitos que libera 1 MÊS GRÁTIS — gerado pelo administrador.
@@ -40,8 +41,13 @@ import { getAdminClient } from './supabase-server.js'
 /** Validade do código, em dias. */
 export const TRIAL_CODE_TTL_DAYS = 7
 
-/** Duração do benefício liberado pelo código. */
-export const TRIAL_DAYS = 30
+/**
+ * Duração do benefício liberado pelo código, em dias.
+ *
+ * Passou a ser CONFIGURÁVEL pelo painel (padrão 7 dias). O valor vigente vem
+ * de `getFreeTrialDays()`; esta constante é só o padrão de referência.
+ */
+export const TRIAL_DAYS = 7
 
 /** Tentativas permitidas por janela. */
 export const TRIAL_CODE_MAX_ATTEMPTS = 5
@@ -207,7 +213,8 @@ export async function redeemTrialCode({ userId, code, admin: injected }) {
   if (new Date(hit.expires_at).getTime() <= now) return { ok: false, reason: 'expired' }
 
   /* ── libera os 30 dias ────────────────────────────────────────────────── */
-  const endsAt = new Date(now + TRIAL_DAYS * DAY_MS).toISOString()
+  const days = getFreeTrialDays()
+  const endsAt = new Date(now + days * DAY_MS).toISOString()
   meta.trial = {
     granted: true,
     started_at: new Date(now).toISOString(),
@@ -222,5 +229,5 @@ export async function redeemTrialCode({ userId, code, admin: injected }) {
   })
   if (writeErr) return { ok: false, reason: 'write_failed', detail: writeErr.message }
 
-  return { ok: true, endsAt, days: TRIAL_DAYS }
+  return { ok: true, endsAt, days }
 }

@@ -1196,6 +1196,40 @@ h4 {
   margin-bottom: 24px;
 }
 
+/*
+  QUALIDADE DO VÍDEO — linha discreta na sinopse.
+
+  Deliberadamente pequena e sem destaque: é informação, não um aviso. Fica
+  logo abaixo da descrição, alinhada com as outras informações do título.
+*/
+.detail-quality {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  margin: -12px 0 22px;
+  color: var(--text-soft);
+}
+
+.detail-quality__label {
+  text-transform: uppercase;
+  font-weight: 600;
+  opacity: 0.65;
+}
+
+.detail-quality__value {
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* "Qualidade não verificada" — mais apagado, para não parecer um dado firme. */
+.detail-quality__value--unknown {
+  font-weight: 500;
+  font-style: italic;
+  opacity: 0.6;
+}
+
 .detail-actions {
   display: flex;
   flex-wrap: wrap;

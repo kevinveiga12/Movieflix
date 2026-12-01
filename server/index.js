@@ -9,9 +9,11 @@ import path from 'node:path'
 import { getHeapStatistics } from 'node:v8'
 import { fileURLToPath } from 'node:url'
 import { adminRouter } from './routes/admin.js'
+import { adminExtrasRouter } from './routes/admin-extras.js'
 import { catalogRouter } from './routes/catalog.js'
 import { tmdbRouter } from './routes/tmdb.js'
 import { accessRouter } from './routes/access.js'
+import { qualityRouter } from './routes/quality.js'
 import { profilesRouter } from './routes/profiles.js'
 import { dbCatalogRouter } from './routes/db-catalog.js'
 import { plansRouter } from './routes/plans.js'
@@ -26,6 +28,7 @@ import { reconcilePending } from './lib/subscription-activation.js'
 import { mercadopagoWebhookRouter } from './routes/mercadopago-webhook.js'
 import { catalogStats, orphanSeasons, hasDbCatalog } from './lib/db-catalog.js'
 import { confirmAllPendingEmails } from './lib/profile.js'
+import { loadFreeTrialConfig } from './lib/free-trial-config.js'
 
 dotenv.config()
 
@@ -202,6 +205,9 @@ app.use('/api/admin/apps', appsRouter)
 // o router já aplica requireAdmin, e passar duas vezes seria redundante.
 app.use('/api/admin/payments', paymentsAdminRouter)
 app.use('/api/admin', adminRouter)
+// Período gratuito configurável + troca de plano com histórico. Mesmo prefixo
+// e mesmo requireAdmin — para o frontend é como se sempre tivesse existido.
+app.use('/api/admin', adminExtrasRouter)
 app.use('/api/db', dbCatalogRouter)
 app.use('/api/plans', plansRouter)
 // Cobrança Pix (Mercado Pago). O webhook fica em /api/mercadopago/webhook e
@@ -215,6 +221,9 @@ app.use('/api/mercadopago', mercadopagoWebhookRouter)
 app.use('/api', streamRouter)
 
 app.use('/api', accessRouter)
+// Qualidade REAL do título (para a sinopse). Público: a sinopse é visível antes
+// do login. Não devolve URL de stream — só a resolução verificada.
+app.use('/api', qualityRouter)
 // Perfis da conta (limites por plano + perfil infantil).
 app.use('/api/profiles', profilesRouter)
 
@@ -292,6 +301,17 @@ app.use((err, _req, res, _next) => {
 
 app.listen(PORT, HOST, () => {
   console.log(`[MovieFlix] servidor em http://${HOST}:${PORT}`)
+
+  /**
+   * Carrega a duração do período gratuito do arquivo de configuração.
+   *
+   * `accessState()` é síncrona e roda em todo pedido de reprodução, então o
+   * valor fica em cache. Carregar aqui garante que o painel e o gate usem o
+   * MESMO número desde o primeiro pedido — e que o padrão seja 7 dias, não 30.
+   */
+  loadFreeTrialConfig()
+    .then((cfg) => console.log('[MovieFlix] período gratuito:', cfg.days, 'dias'))
+    .catch((e) => console.warn('[MovieFlix] período gratuito (padrão 7):', e?.message ?? e))
   // Diagnóstico de configuração no boot — mostra só SE existe, nunca o valor.
   console.log(
     '[MovieFlix] config:',

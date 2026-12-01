@@ -6,6 +6,8 @@ import { CarouselRow } from '../components/CarouselRow'
 import { useAuth } from '../context/AuthContext'
 import { useFavorites, useHistory, parseEpisodeId } from '../lib/userData'
 import { firstEpisode } from '../lib/player'
+import { fetchTitleQuality } from '../lib/access'
+import type { TitleQuality } from '../lib/types'
 import { enterFullscreenNow, requestAutoFullscreen } from '../lib/autoFullscreen'
 import { PlayIcon, HeartIcon, StarIcon, ArrowLeft, CheckIcon, InfoIcon } from '../components/Icons'
 import type { MediaType } from '../lib/types'
@@ -22,6 +24,33 @@ export function TitleDetailPage() {
   useEffect(() => {
     loadCatalog().then(() => setReady(true))
   }, [])
+
+  /**
+   * QUALIDADE REAL DO VÍDEO — para a sinopse.
+   *
+   * Pergunta ao backend qual resolução será REALMENTE priorizada para o plano
+   * do usuário. O backend lê o manifesto da fonte; se não conseguir verificar,
+   * devolve o rótulo neutro "Qualidade não verificada" — nunca um chute.
+   *
+   * Para série, consulta o PRIMEIRO episódio: é o que o botão "Assistir"
+   * abre, então é a qualidade que a pessoa realmente vai ver.
+   */
+  const [videoQuality, setVideoQuality] = useState<TitleQuality | null>(null)
+  useEffect(() => {
+    if (!ready || !id) return
+    let alive = true
+    const first = type === 'tv' ? firstEpisode(getById(id, type as MediaType) as never) : null
+    fetchTitleQuality({
+      tmdbId: id,
+      season: first?.season ?? null,
+      episode: first?.episode ?? null,
+    }).then((q) => {
+      if (alive) setVideoQuality(q)
+    })
+    return () => {
+      alive = false
+    }
+  }, [ready, id, type])
 
   const title = useMemo(
     () => (ready ? getById(id ?? '', type as MediaType) : undefined),
@@ -133,6 +162,29 @@ export function TitleDetailPage() {
               {title.language && <span>{title.language}</span>}
             </div>
             <p className="detail-desc">{title.description}</p>
+
+            {/*
+              QUALIDADE DO VÍDEO — discreta, junto das informações do título.
+
+              Mostra a resolução REAL que será priorizada para o plano do
+              usuário, verificada no manifesto da fonte. Quando não dá para
+              verificar, mostra "Qualidade não verificada" em vez de inventar.
+              Não é um aviso nem um pop-up: é uma linha de informação.
+            */}
+            {videoQuality && (
+              <p className="detail-quality">
+                <span className="detail-quality__label">Qualidade do vídeo:</span>{' '}
+                <span
+                  className={
+                    videoQuality.verified
+                      ? 'detail-quality__value'
+                      : 'detail-quality__value detail-quality__value--unknown'
+                  }
+                >
+                  {videoQuality.label}
+                </span>
+              </p>
+            )}
 
             <div className="detail-actions">
               {playable ? (

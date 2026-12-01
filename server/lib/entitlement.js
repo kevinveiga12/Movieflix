@@ -1,6 +1,7 @@
 import { getAnonClient, getClientAsUser, hasDb as dbConfigured } from './supabase-server.js'
 import { adminEmails } from './profile.js'
 import { trialFromMetadata } from './trial-claims.js'
+import { getFreeTrialDays } from './free-trial-config.js'
 
 /**
  * Autorização de reprodução — feita SEMPRE no servidor.
@@ -78,8 +79,14 @@ export async function resolveUser(token) {
  * Nada aqui apaga conta, assinatura ou pagamento — só lê e decide.
  */
 
-/** Duração do período gratuito, em dias. */
-export const FREE_TRIAL_DAYS = 30
+/**
+ * Duração do período gratuito, em dias.
+ *
+ * Passou a ser CONFIGURÁVEL pelo painel (padrão 7 dias). O valor vive em
+ * `free-trial-config.js`; aqui só reexportamos o padrão para compatibilidade
+ * com quem importava a constante.
+ */
+export const FREE_TRIAL_DAYS = 7
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -93,7 +100,8 @@ export function trialEndsAt(user) {
   if (!created) return null
   const t = new Date(created).getTime()
   if (!Number.isFinite(t)) return null
-  return new Date(t + FREE_TRIAL_DAYS * DAY_MS)
+  // Duração vigente, lida do painel (padrão 7 dias).
+  return new Date(t + getFreeTrialDays() * DAY_MS)
 }
 
 /**

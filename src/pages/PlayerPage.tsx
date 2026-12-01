@@ -351,11 +351,15 @@ export function PlayerPage() {
         hls.attachMedia(video)
 
         /**
-         * Aplica o teto assim que o manifesto é lido.
+         * Aplica a PREFERÊNCIA assim que o manifesto é lido.
          *
          * `levels` só existe depois de MANIFEST_PARSED. Escolhemos o índice da
-         * MAIOR faixa cuja altura cabe no plano e travamos ali. Se nenhuma
-         * couber, travamos no nível 0 (o mais baixo) — nunca liberamos o topo.
+         * MAIOR faixa cuja altura cabe na preferência do plano e travamos ali.
+         *
+         * Se NENHUMA faixa couber (ex.: título só tem 4K e o plano é Básico),
+         * travamos na MELHOR disponível — nunca no nível 0. A resolução do
+         * plano é uma preferência, não uma limitação: o play não pode travar
+         * por falta da resolução preferencial (regra de 2026-12-01).
          */
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           if (!maxHeight || !hls.levels?.length) return
@@ -368,7 +372,20 @@ export function PlayerPage() {
               capIndex = i
             }
           })
-          hls.autoLevelCapping = capIndex >= 0 ? capIndex : 0
+          if (capIndex < 0) {
+            // Nada na faixa do plano: a melhor disponível, nunca a mais baixa.
+            let topIndex = 0
+            let topHeight = 0
+            hls.levels.forEach((lvl, i) => {
+              const h = lvl.height || 0
+              if (h > topHeight) {
+                topHeight = h
+                topIndex = i
+              }
+            })
+            capIndex = topIndex
+          }
+          hls.autoLevelCapping = capIndex
         })
 
         // Qualidade REAL em uso — o que o selo do player mostra.

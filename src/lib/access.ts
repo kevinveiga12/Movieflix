@@ -1,5 +1,5 @@
 import { supabase } from './supabase'
-import type { Plan, Subscription, PlaybackAuth, DbSeason, Title, PixCharge, CardCharge } from './types'
+import type { Plan, Subscription, PlaybackAuth, DbSeason, Title, PixCharge, CardCharge, TitleQuality } from './types'
 
 /**
  * Acesso a conteúdo e planos — sempre via backend.
@@ -225,6 +225,36 @@ export async function fetchSubscription(): Promise<{
  * Sempre devolve um objeto — nunca lança por 401/402/403, porque a UI precisa
  * mostrar o motivo (criar conta, assinar, plano maior).
  */
+/**
+ * QUALIDADE REAL DO TÍTULO — para a sinopse.
+ *
+ * Pergunta ao backend qual resolução será REALMENTE priorizada para o plano do
+ * usuário. O backend lê o manifesto da fonte e devolve a altura escolhida; se
+ * não conseguir verificar, devolve `verified: false` e o rótulo neutro.
+ *
+ * Nunca lança: a sinopse não pode quebrar por causa disto. Em erro, devolve
+ * `null` e a UI simplesmente não mostra a linha.
+ */
+export async function fetchTitleQuality(args: {
+  tmdbId: number | string
+  season?: number | null
+  episode?: number | null
+}): Promise<TitleQuality | null> {
+  const qs = new URLSearchParams()
+  if (args.season != null) qs.set('season', String(args.season))
+  if (args.episode != null) qs.set('episode', String(args.episode))
+  const suffix = qs.toString() ? `?${qs.toString()}` : ''
+  try {
+    const headers = await authHeader()
+    return await getJson<TitleQuality>(
+      `/api/quality/${encodeURIComponent(String(args.tmdbId))}${suffix}`,
+      { headers },
+    )
+  } catch {
+    return null
+  }
+}
+
 export async function authorizePlayback(args: {
   tmdbId: number | string
   season?: number

@@ -17,10 +17,13 @@ function formatWatched(seconds: number): string {
 }
 
 /**
- * SEÇÃO "1 MÊS GRÁTIS"
+ * SEÇÃO "PERÍODO GRÁTIS"
  *
- * O mês grátis deixou de ser automático: ninguém recebe 30 dias ao criar a
+ * O período grátis deixou de ser automático: ninguém recebe dias ao criar a
  * conta. Quem libera é o administrador, por um código de 6 dígitos.
+ *
+ * A duração passou de 30 para 7 dias (2026-12-01) e é configurável no painel.
+ * O texto abaixo não fixa o número: quem manda é o backend.
  *
  * Aqui ficam as duas coisas lado a lado, como pedido:
  *   1. o botão que abre o WhatsApp do administrador com a mensagem pronta
@@ -70,8 +73,8 @@ function TrialSection({ email, name }: { email: string | null | undefined; name?
     if (r.ok) {
       setOk(
         r.endsAt
-          ? `Pronto! Seu mês grátis está liberado até ${new Date(r.endsAt).toLocaleDateString('pt-BR')}.`
-          : (r.message ?? 'Mês grátis liberado.'),
+          ? `Pronto! Seu período grátis está liberado até ${new Date(r.endsAt).toLocaleDateString('pt-BR')}.`
+          : (r.message ?? 'Período grátis liberado.'),
       )
       setCode('')
       const fresh = await fetchSubscription().catch(() => null)
@@ -87,14 +90,14 @@ function TrialSection({ email, name }: { email: string | null | undefined; name?
 
   return (
     <div className="panel">
-      <div className="panel-title">1 mês grátis</div>
+      <div className="panel-title">Período grátis</div>
       <p className="panel-sub">
-        Peça o código de 6 dígitos pelo WhatsApp e digite aqui para liberar seus 30 dias gratuitos.
+        Peça o código de 6 dígitos pelo WhatsApp e digite aqui para liberar seus dias gratuitos.
       </p>
 
       {onTrial && (
         <div className="alert alert--success" style={{ marginBottom: 14 }}>
-          Você já está no mês grátis — {status?.daysLeft} dia{status?.daysLeft === 1 ? '' : 's'} restante
+          Você já está no período grátis — {status?.daysLeft} dia{status?.daysLeft === 1 ? '' : 's'} restante
           {status?.daysLeft === 1 ? '' : 's'}
           {status?.trialEndsAt && ` (até ${new Date(status.trialEndsAt).toLocaleDateString('pt-BR')})`}.
         </div>
