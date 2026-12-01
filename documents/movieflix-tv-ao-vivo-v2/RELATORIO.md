@@ -323,8 +323,23 @@ StreamBetter.
 | Release 334 (`6f859ac`) | **Succeeded** |
 | Deploy em produção | **Healthy** às 00:18 UTC |
 | Site em produção | **confirmado** — bundle `index-DUTbW0tO.js` serve `/api/live-tv/stream/index.m3u8` |
-| `Build APKs` | **em execução** quando encerrei (`in_progress`, commit `de371b5`) |
+| `Build APKs` (run `46544625326`, commit `de371b5`) | **em andamento** — passos 1–15 success, `Build TV` in_progress |
 | APK da TV | **não confirmado** — ver abaixo |
+
+### O que o build já provou
+
+O run `46544625326` passou os **15 primeiros passos**, incluindo:
+
+```
+ 7 Testes do controle do player (JVM)        success
+ 9 Testes da TV ao vivo                      success
+12 Testes do catálogo de TV ao vivo          success   ← era o que bloqueava
+15 Build mobile                              success
+16 Build TV                                  in_progress
+```
+
+O passo 12 — o que derrubou o build anterior — **agora passa**. E o `Build mobile`
+compilou. O `Build TV` ainda rodava quando o run acabou.
 
 ### Produção: confirmado com evidência
 
