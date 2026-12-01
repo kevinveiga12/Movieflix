@@ -8,6 +8,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 /** Arquivo gerado por `scripts/importar-internet-archive.mjs`. */
 const ARQUIVO_ARCHIVE = path.join(__dirname, '..', '..', 'public', 'filmes', 'internet-archive.json')
 
+/** Arquivo gerado por `scripts/importar-nasa.mjs`. */
+const ARQUIVO_NASA = path.join(__dirname, '..', '..', 'public', 'filmes', 'nasa.json')
+
 /**
  * FONTES ABERTAS — catálogo curado de obras com licença explícita.
  * ═══════════════════════════════════════════════════════════════════════════
@@ -152,7 +155,7 @@ export const BLENDER_OPEN_MOVIES = [
 export function mergeOpenSources(movies) {
   const base = Array.isArray(movies) ? movies : []
   const existentes = new Set(base.map((m) => String(m?.id ?? '')))
-  const extras = [...BLENDER_OPEN_MOVIES, ...archiveItems()].filter(
+  const extras = [...BLENDER_OPEN_MOVIES, ...nasaItems(), ...archiveItems()].filter(
     (m) => !existentes.has(String(m.id)),
   )
   if (!extras.length) return base
@@ -222,9 +225,70 @@ function archiveItems() {
   return _archiveCache
 }
 
+/**
+ * Itens da NASA, lidos de `public/filmes/nasa.json`.
+ *
+ * ── POR QUE A NASA É A FONTE PRINCIPAL DE 4K ──────────────────────────────
+ *
+ * O material audiovisual da NASA é de DOMÍNIO PÚBLICO (17 U.S.C. §105: obra
+ * do governo federal dos EUA não é objeto de direito autoral). Entre todas as
+ * fontes que medi, é a única com 4K REAL em MP4/H.264 reproduzível num
+ * `<video>`:
+ *
+ *   Blender (CC-BY)   1080p, 3 obras, 4K só como .zip/.torrent
+ *   Internet Archive  SD — acervo histórico digitalizado
+ *   Xiph / Wikimedia  SD — masters em formato de arquivo
+ *   NASA              1080p e 2160p, MP4 servido por CDN
+ *
+ * Medido em 2026-12-01: 19 itens em 3840×2160 e 40 em 1920×1080, todos com
+ * `~orig.mp4` decodificado por ffprobe e duração >= 5 min.
+ */
+let _nasaCache = null
+
+function nasaItems() {
+  if (_nasaCache) return _nasaCache
+  try {
+    const bruto = fs.readFileSync(ARQUIVO_NASA, 'utf8')
+    const d = JSON.parse(bruto)
+    const itens = Array.isArray(d?.itens) ? d.itens : []
+    _nasaCache = itens
+      .filter((i) => i.reproducao_validada === true && Number(i.width) > Number(i.height))
+      .map((i) => ({
+        id: `nasa-${i.identifier}`,
+        tmdb_id: null,
+        title: i.titulo,
+        original_title: i.titulo,
+        year: i.ano ?? null,
+        type: 'movie',
+        media_type: 'movie',
+        category: 'Documentário',
+        language: 'en',
+        description:
+          (i.descricao && i.descricao.trim()) ||
+          'Produção audiovisual da NASA, em domínio público (17 U.S.C. §105).',
+        poster_url: null,
+        backdrop_url: null,
+        video_url: i.url,
+        quality: i.qualidade || qualityLabelForHeight(i.height, i.width),
+        height: i.height,
+        width: i.width,
+        duration_seconds: i.duracao_s ?? null,
+        codec: i.codec,
+        licenca: 'Domínio público (NASA)',
+        licenca_url: i.licenca_url,
+        fonte: 'nasa',
+        reproducao_validada: true,
+        validado_em: i.validado_em ?? null,
+      }))
+  } catch {
+    _nasaCache = []
+  }
+  return _nasaCache
+}
+
 /** Quantos títulos abertos existem, por resolução medida. */
 export function openSourcesStats() {
-  const todos = [...BLENDER_OPEN_MOVIES, ...archiveItems()]
+  const todos = [...BLENDER_OPEN_MOVIES, ...nasaItems(), ...archiveItems()]
   const por = {}
   for (const m of todos) {
     const k = `${m.height}p`
@@ -234,6 +298,7 @@ export function openSourcesStats() {
     total: todos.length,
     por_resolucao: por,
     blender: BLENDER_OPEN_MOVIES.length,
+    nasa: nasaItems().length,
     internet_archive: archiveItems().length,
   }
 }
