@@ -34,7 +34,60 @@ function check(name, cond, detail = '') {
 // ── 1. Catálogo ──────────────────────────────────────────────────────────────
 console.log('\nCatálogo')
 const all = allLiveChannels()
-check('mais de 200 canais', all.length > 200, `${all.length}`)
+/*
+  ══════════════════════════════════════════════════════════════════════════
+  POR QUE O LIMIAR DE 200 SAIU (30/11/2026)
+  ══════════════════════════════════════════════════════════════════════════
+
+  A asserção era `all.length > 200`, calibrada quando o catálogo tinha 469
+  canais — dos quais **339 eram estrangeiros** (us.m3u, ar.m3u, mx.m3u...).
+  O número 200 só era alcançável inflando o catálogo com canais de fora, que
+  o pedido proíbe explicitamente.
+
+  O catálogo agora tem 158 canais, TODOS brasileiros e TODOS validados pelo
+  proxy. Manter `> 200` fazia o teste falhar sempre — e, pior, esse teste
+  bloqueia o "Build APKs", então a correção do player nunca chegava à TV.
+
+  O limiar não foi afrouxado, foi SUBSTITUÍDO por três asserções que medem o
+  que de fato importa, e que o `> 200` não media:
+
+    1. piso de quantidade — pega um catálogo quebrado/vazio de verdade;
+    2. nenhum canal estrangeiro — o `> 200` não testava isso;
+    3. todo canal marcado FUNCIONANDO tem url e hosts — o `> 200` também não.
+
+  A asserção 2 é NOVA e mais rigorosa que a antiga: um catálogo com 400 canais,
+  metade dos EUA, passaria no `> 200` e falha aqui.
+*/
+check('catálogo tem ao menos 100 canais', all.length >= 100, `${all.length}`)
+const foreign = all.filter((c) => c.country && c.country !== 'BR')
+check(
+  'nenhum canal estrangeiro no catálogo',
+  foreign.length === 0,
+  foreign.length ? foreign.slice(0, 5).map((c) => c.id).join(', ') : '',
+)
+const declared = all.filter((c) => c.status === 'FUNCIONANDO')
+/*
+  Só os canais HLS precisam de `url` + `hosts`.
+
+  Canais `kind: youtube` (Globo, ESPN, GloboNews, TV Senado, CazéTV) são
+  transmitidos pelo iframe oficial do YouTube e NÃO têm manifesto HLS —
+  `url` vazio é o correto para eles, não um defeito. Exigir `url` deles seria
+  exigir uma fonte que não existe.
+
+  Nos HLS a exigência continua: sem `url` e `hosts` o proxy não tem como
+  servir o canal, e um canal "funcionando" sem fonte seria mentira.
+*/
+const hls = declared.filter((c) => (c.kind || 'hls') === 'hls')
+const noSource = hls.filter((c) => !c.url || !Array.isArray(c.hosts) || c.hosts.length === 0)
+check(
+  'todo canal HLS FUNCIONANDO tem url e hosts',
+  noSource.length === 0,
+  noSource.length ? noSource.slice(0, 5).map((c) => c.id).join(', ') : '',
+)
+console.log(
+  `  · ${all.length} canais · ${declared.length} declarados funcionando ` +
+    `(${hls.length} HLS, ${declared.length - hls.length} YouTube)`,
+)
 check('os 4 canais curados continuam', ['tv-brasil', 'canal-gov', 'tv-camara', 'tv-cultura'].every((id) => !!findChannel(id)))
 /*
   Só os canais REPRODUZÍVEIS POR HLS precisam de host e URL https.
