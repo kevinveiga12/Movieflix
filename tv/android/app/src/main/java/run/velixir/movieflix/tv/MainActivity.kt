@@ -200,6 +200,18 @@ fun MovieFlixTvApp(
             "plans" -> route = TvRoute.Plans
             "account" -> route = TvRoute.Account
             "admin" -> route = TvRoute.Admin
+            /*
+             * TV AO VIVO por rota direta.
+             *
+             * Existe para a captura no CI poder abrir a aba sem depender de
+             * clicar no menu — o índice do item "TV ao vivo" muda conforme o
+             * servidor libera ou não a aba, e coordenada fixa já errou antes.
+             *
+             * A rota NÃO contorna a autorização: a tela chama
+             * `loadLiveChannels()`, e as rotas `/api/live-tv/...` devolvem 403
+             * sem permissão. Aqui só se pula a navegação, não a checagem.
+             */
+            "livetv" -> route = TvRoute.LiveTv
             "player" -> s.movies.firstOrNull()?.let { route = TvRoute.Player(it, null, null) }
             "embed" -> route = TvRoute.EmbedDiag(
                 intentUrl ?: "https://myembed.biz/filme/1292035",

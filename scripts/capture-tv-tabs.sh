@@ -62,8 +62,17 @@ X=110
 # ficam por ultimo. Antes de cada toque o teclado e fechado.
 N=0
 # Cada entrada e "indice_no_menu:rotulo". O indice e a posicao REAL do item no
-# menu lateral (1=Inicio, 2=Filmes, ... 11=Configuracoes) — nao o contador do
-# loop. A ordem de VISITA e outra: as abas que nao exigem login primeiro.
+# menu lateral — nao o contador do loop. A ordem de VISITA e outra: as abas que
+# nao exigem login primeiro.
+#
+# ATENCAO: o menu NAO tem tamanho fixo. "TV ao vivo" so aparece quando o
+# servidor libera a aba, e "Painel Admin" so para administrador. Com a TV ao
+# vivo liberada sao 13 itens; sem ela, 12. Indice fixo aqui ja apontou para o
+# item errado antes (a captura de "Configuracoes" saiu mostrando o login).
+#
+# Por isso os indices abaixo valem para o menu SEM "TV ao vivo" (12 itens), e a
+# TV ao vivo e capturada por ROTA DIRETA no fim do script, onde o indice nao
+# importa. Se o menu mudar de novo, o aviso de contagem abaixo denuncia.
 for PAIR in 2:filmes 3:series 4:categorias 5:buscar 6:favoritos 7:historico 8:planos 11:configuracoes 9:conta 10:perfis; do
   IDX=${PAIR%%:*}
   LABEL=${PAIR##*:}
@@ -102,6 +111,28 @@ sleep 14
 bash scripts/shot.sh "$OUT/tv-player.png" "tv player" || echo "AVISO: player escuro (video) — nao falha o build"
 
 echo "OK: telas extras da TV capturadas"
+
+# ── TV AO VIVO (rota direta) ────────────────────────────────────────────────
+#
+# Por que rota direta e nao clique no menu: o item "TV ao vivo" so existe
+# quando o servidor libera a aba para a conta, entao a posicao dele no menu
+# muda. Clicar por indice fixo ja errou antes. A rota `mf_route livetv` abre a
+# tela direto, e a tela continua pedindo autorizacao ao servidor — a rota pula
+# a navegacao, nao a checagem.
+echo "=== TV ao vivo (rota direta) ==="
+adb shell am force-stop run.velixir.movieflix.tv
+sleep 2
+adb shell am start -n run.velixir.movieflix.tv/.MainActivity --es mf_route livetv
+sleep 16
+bash scripts/shot.sh "$OUT/tv-live.png" "tv live" || echo "AVISO: TV ao vivo nao confirmada"
+
+# Foco na grade: o painel de destaque segue o canal em foco, entao mover o
+# D-pad para baixo troca o destaque. Prova que a navegacao funciona.
+adb shell input keyevent KEYCODE_DPAD_DOWN >/dev/null 2>&1 || true
+sleep 1
+adb shell input keyevent KEYCODE_DPAD_DOWN >/dev/null 2>&1 || true
+sleep 2
+bash scripts/shot.sh "$OUT/tv-live-foco.png" "tv live foco" || echo "AVISO: foco nao confirmado"
 
 # ── Diagnostico do embed ────────────────────────────────────────────────────
 echo "=== Embed (diagnostico) ==="
