@@ -299,7 +299,7 @@ export async function fetchSeriesEpisodes(tmdbId: string | number) {
 
 /** É uma URL de arquivo reproduzível pelo <video>? */
 export function isDirectMedia(url: string): boolean {
-  return /\.(mp4|m4v|webm|m3u8|mpd)(\?|#|$)/i.test(url)
+  return /\.(mp4|m4v|mov|webm|mkv|ogv|m3u8|mpd)(\?|#|$)/i.test(url)
 }
 
 /**

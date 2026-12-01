@@ -40,7 +40,7 @@ function normalizeVideoUrl(raw: string | null | undefined, tmdbId: number): stri
   const url = String(raw ?? '').trim()
   if (!url) return ''
   // Arquivo direto (MP4/HLS) cadastrado pelo admin: preservado como está.
-  if (/\.(mp4|m4v|webm|m3u8|mpd)(\?|#|$)/i.test(url)) return url
+  if (/\.(mp4|m4v|mov|webm|mkv|ogv|m3u8|mpd)(\?|#|$)/i.test(url)) return url
   const m = EMBED_HOST.exec(url)
   if (!m) return url
   const host = m[1].toLowerCase()

@@ -189,7 +189,7 @@ router.post('/playback/authorize', strict, async (req, res, next) => {
      * sozinho quando a opção 1 não entrega vídeo — antes o cliente recebia uma
      * única URL e, se ela falhasse, ficava sem saída.
      */
-    const isDirect = /\.(mp4|m4v|webm|m3u8|mpd)(\?|#|$)/i.test(sourceUrl)
+    const isDirect = /\.(mp4|m4v|mov|webm|mkv|ogv|m3u8|mpd)(\?|#|$)/i.test(sourceUrl)
 
     let sources
     if (isDirect) {

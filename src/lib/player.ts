@@ -39,7 +39,7 @@ export interface PlaybackSource {
 /** Domínio do provedor de embed. */
 export const EMBED_PROVIDER = 'https://mgeb.space'
 
-const DIRECT_EXT = /\.(mp4|m4v|webm|m3u8|mpd)(\?|#|$)/i
+const DIRECT_EXT = /\.(mp4|m4v|mov|webm|mkv|ogv|m3u8|mpd)(\?|#|$)/i
 
 export function isDirectUrl(url: string): boolean {
   return DIRECT_EXT.test(url)

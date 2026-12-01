@@ -165,7 +165,7 @@ function normalizeRecord(t) {
   // Qualquer host de embed que não seja o MegaEmbed é reescrito — não só o
   // Streambetter. Assim nenhum resquício do player azul chega ao cliente.
   let video_url = t.video_url
-  if (typeof video_url === 'string' && video_url && !/\.(mp4|m4v|webm|m3u8|mpd)(\?|#|$)/i.test(video_url)) {
+  if (typeof video_url === 'string' && video_url && !/\.(mp4|m4v|mov|webm|mkv|ogv|m3u8|mpd)(\?|#|$)/i.test(video_url)) {
     const host = (/^https?:\/\/([^/]+)/i.exec(video_url)?.[1] ?? '').toLowerCase()
     const isMega = host === 'mgeb.space' || host.endsWith('.mgeb.space')
     if (!isMega) {

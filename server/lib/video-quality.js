@@ -389,9 +389,36 @@ export const PLAN_PREFERRED_HEIGHT = { ...PLAN_MAX_HEIGHT }
  * É o que a sinopse mostra. Nunca inventa: uma altura desconhecida (0) vira
  * "Qualidade não verificada" em vez de um chute.
  */
-export function qualityLabelForHeight(height) {
+export function qualityLabelForHeight(height, width) {
   const h = Number(height) || 0
+  const w = Number(width) || 0
   if (h <= 0) return 'Qualidade não verificada'
+
+  /**
+   * ── LARGURA MANDA, QUANDO CONHECIDA ────────────────────────────────────
+   *
+   * Cinema não é 16:9. Um filme 2.35:1 em Full HD tem 1920×800 — a ALTURA é
+   * 800, mas o quadro é Full HD de verdade. Classificar só pela altura
+   * rebaixava "Sintel" (2048×872) e "Tears of Steel" (1920×800) para 720p,
+   * o que é falso: a largura é 1920/2048.
+   *
+   * A regra correta usa a LARGURA como referência de faixa e a altura só
+   * quando a largura não é conhecida. Assim:
+   *   1920×800  → 1080p (Full HD letterboxed)
+   *   2048×872  → 1080p (2K DCI, acima de Full HD)
+   *   1280×534  → 720p
+   *   640×360   → 360p
+   */
+  if (w > 0) {
+    if (w >= 3800) return '4K'
+    if (w >= 2500) return '1440p'
+    if (w >= 1900) return '1080p'
+    if (w >= 1200) return '720p'
+    if (w >= 800) return '480p'
+    if (w >= 600) return '360p'
+    return `${h}p`
+  }
+
   if (h >= 2000) return '4K'
   if (h >= 1000) return '1080p'
   if (h >= 700) return '720p'

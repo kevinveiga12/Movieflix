@@ -194,7 +194,7 @@ export async function resolveSources({ tmdbId, season = null, episode = null, ca
   const candidates = []
 
   // 1) A URL do catálogo, quando é embed (a escolha do admin).
-  if (catalogUrl && !/\.(mp4|m4v|webm|m3u8|mpd)(\?|#|$)/i.test(catalogUrl)) {
+  if (catalogUrl && !/\.(mp4|m4v|mov|webm|mkv|ogv|m3u8|mpd)(\?|#|$)/i.test(catalogUrl)) {
     candidates.push({ id: 'catalog', label: 'Servidor principal', url: catalogUrl })
   }
 

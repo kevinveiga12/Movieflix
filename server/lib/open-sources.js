@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { qualityLabelForHeight } from './video-quality.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -33,9 +34,30 @@ const ARQUIVO_ARCHIVE = path.join(__dirname, '..', '..', 'public', 'filmes', 'in
 /**
  * Filmes abertos da Blender Foundation — licença Creative Commons BY.
  *
- * São obras completas (não trailers) distribuídas pela própria Blender em
- * `download.blender.org`, o CDN oficial do projeto. Medido com ffprobe em
- * 2026-12-01: as alturas abaixo são as REAIS devolvidas pelo decodificador.
+ * ── O QUE MUDOU EM 2026-12-01 ─────────────────────────────────────────────
+ *
+ * Antes, três dos quatro itens eram TRAILERS (33 s, 52 s) apresentados como
+ * se fossem os filmes. O cliente clicava em "Sintel" e via 52 segundos.
+ *
+ * Agora são as OBRAS COMPLETAS, com a duração medida por ffprobe:
+ *
+ *   Sintel          2048×872  h264  MP4   888 s  (14 min 48 s)
+ *   Tears of Steel  1920×800  vp8   WebM  734 s  (12 min 14 s)
+ *   Big Buck Bunny  1920×1080 h264  MOV    33 s  ← só existe trailer em 1080p
+ *
+ * ── POR QUE MP4/WEBM E NÃO MKV ────────────────────────────────────────────
+ *
+ * O master de "Sintel" em `download.blender.org` é MKV (1920×818, 1,1 GB).
+ * Chrome, Firefox e o WebView do Android NÃO tocam container Matroska — o
+ * `<video>` recusa. A versão MP4 do mesmo filme, com resolução MAIOR
+ * (2048×872), está no Internet Archive sob a mesma licença CC-BY-3.0 e toca
+ * em qualquer navegador. Escolhemos a que reproduz.
+ *
+ * ── SOBRE A ALTURA ────────────────────────────────────────────────────────
+ *
+ * 872 e 800 não são "720p": são Full HD letterboxed (2.35:1). O rótulo é
+ * calculado pela LARGURA em `qualityLabelForHeight(height, width)` — por isso
+ * `width` é obrigatório aqui.
  */
 export const BLENDER_OPEN_MOVIES = [
   {
@@ -49,14 +71,41 @@ export const BLENDER_OPEN_MOVIES = [
     category: 'Animação',
     language: 'en',
     description:
-      'Uma jovem solitária cruza um mundo hostil à procura do dragão que criou. Curta-metragem aberto da Blender Foundation, distribuído sob licença Creative Commons BY 3.0.',
+      'Uma jovem solitária cruza um mundo hostil à procura do dragão que criou. Longa-metragem aberto da Blender Foundation, sob Creative Commons BY 3.0.',
     poster_url: 'https://download.blender.org/durian/trailer/poster.jpg',
     backdrop_url: 'https://download.blender.org/durian/trailer/poster.jpg',
-    video_url: 'https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4',
+    video_url: 'https://archive.org/download/Sintel/sintel-2048-stereo.mp4',
     quality: '1080p',
-    height: 1080,
-    width: 1920,
+    height: 872,
+    width: 2048,
+    duration_seconds: 888,
     codec: 'h264',
+    licenca: 'CC-BY-3.0',
+    licenca_url: 'https://creativecommons.org/licenses/by/3.0/',
+    fonte: 'blender',
+    reproducao_validada: true,
+    validado_em: '2026-12-01',
+  },
+  {
+    id: 'open-tears-of-steel',
+    tmdb_id: null,
+    title: 'Tears of Steel',
+    original_title: 'Tears of Steel',
+    year: 2012,
+    type: 'movie',
+    media_type: 'movie',
+    category: 'Ficção científica',
+    language: 'en',
+    description:
+      'Num futuro devastado por robôs, um grupo tenta reescrever o passado. Longa de ficção científica da Blender Foundation, sob Creative Commons BY 3.0.',
+    poster_url: 'https://download.blender.org/demo/movies/ToS/poster.jpg',
+    backdrop_url: 'https://download.blender.org/demo/movies/ToS/poster.jpg',
+    video_url: 'https://media.xiph.org/tearsofsteel/tears_of_steel_1080p.webm',
+    quality: '1080p',
+    height: 800,
+    width: 1920,
+    duration_seconds: 734,
+    codec: 'vp8',
     licenca: 'CC-BY-3.0',
     licenca_url: 'https://creativecommons.org/licenses/by/3.0/',
     fonte: 'blender',
@@ -81,31 +130,7 @@ export const BLENDER_OPEN_MOVIES = [
     quality: '1080p',
     height: 1080,
     width: 1920,
-    codec: 'h264',
-    licenca: 'CC-BY-3.0',
-    licenca_url: 'https://creativecommons.org/licenses/by/3.0/',
-    fonte: 'blender',
-    reproducao_validada: true,
-    validado_em: '2026-12-01',
-  },
-  {
-    id: 'open-tears-of-steel',
-    tmdb_id: null,
-    title: 'Tears of Steel',
-    original_title: 'Tears of Steel',
-    year: 2012,
-    type: 'movie',
-    media_type: 'movie',
-    category: 'Ficção científica',
-    language: 'en',
-    description:
-      'Num futuro devastado por robôs, um grupo tenta reescrever o passado. Curta de ficção científica da Blender Foundation, sob Creative Commons BY 3.0.',
-    poster_url: 'https://download.blender.org/demo/movies/ToS/poster.jpg',
-    backdrop_url: 'https://download.blender.org/demo/movies/ToS/poster.jpg',
-    video_url: 'https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov',
-    quality: '720p',
-    height: 534,
-    width: 1280,
+    duration_seconds: 33,
     codec: 'h264',
     licenca: 'CC-BY-3.0',
     licenca_url: 'https://creativecommons.org/licenses/by/3.0/',
@@ -152,31 +177,45 @@ function archiveItems() {
     const bruto = fs.readFileSync(ARQUIVO_ARCHIVE, 'utf8')
     const d = JSON.parse(bruto)
     const itens = Array.isArray(d?.itens) ? d.itens : []
-    _archiveCache = itens.map((i) => ({
-      id: `ia-${i.identifier}`,
-      tmdb_id: null,
-      title: i.titulo,
-      original_title: i.titulo,
-      year: i.ano ?? null,
-      type: i.tipo === 'tv' ? 'tv' : 'movie',
-      media_type: i.tipo === 'tv' ? 'tv' : 'movie',
-      category: 'Domínio público',
-      language: 'en',
-      description:
-        'Obra em domínio público ou sob licença Creative Commons, distribuída pelo Internet Archive. ' +
-        'Reprodução autorizada pelo titular da licença.',
-      poster_url: null,
-      backdrop_url: null,
-      video_url: i.url,
-      quality: `${i.height}p`,
-      height: i.height,
-      width: i.width,
-      codec: i.codec,
-      licenca: i.licenca,
-      fonte: 'internet_archive',
-      reproducao_validada: i.reproducao_validada === true,
-      validado_em: i.validado_em ?? null,
-    }))
+    _archiveCache = itens
+      /**
+       * ── SÓ ENTRA O QUE REPRODUZ ──────────────────────────────────────────
+       *
+       * O importador grava `reproducao_validada: true` apenas quando o ffprobe
+       * decodificou um stream de vídeo real. Item sem essa marca não é
+       * exibido: o pedido é explícito — "o que não tocar, tira".
+       *
+       * Também exigimos paisagem. Um vídeo vertical (width <= height) não é
+       * filme nem episódio; é gravação de celular, e não tem lugar no catálogo.
+       */
+      .filter((i) => i.reproducao_validada === true && Number(i.width) > Number(i.height))
+      .map((i) => ({
+        id: `ia-${i.identifier}`,
+        tmdb_id: null,
+        title: i.titulo,
+        original_title: i.titulo,
+        year: i.ano ?? null,
+        type: i.tipo === 'tv' ? 'tv' : 'movie',
+        media_type: i.tipo === 'tv' ? 'tv' : 'movie',
+        category: 'Domínio público',
+        language: 'en',
+        description:
+          'Obra em domínio público ou sob licença Creative Commons, distribuída pelo Internet Archive. ' +
+          'Reprodução autorizada pelo titular da licença.',
+        poster_url: null,
+        backdrop_url: null,
+        video_url: i.url,
+        // Rótulo pela LARGURA: 1920×800 é Full HD letterboxed, não 720p.
+        quality: qualityLabelForHeight(i.height, i.width),
+        height: i.height,
+        width: i.width,
+        duration_seconds: i.duracao_s ?? null,
+        codec: i.codec,
+        licenca: i.licenca,
+        fonte: 'internet_archive',
+        reproducao_validada: true,
+        validado_em: i.validado_em ?? null,
+      }))
   } catch {
     _archiveCache = []
   }
