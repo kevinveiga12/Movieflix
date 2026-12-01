@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { mergeOpenSources } from './open-sources.js'
 
 /**
  * Catálogo estático — UM único cache para todo o servidor.
@@ -230,6 +231,16 @@ export async function loadStatic(kind) {
         if (allowed.size) out = out.filter((t) => allowed.has(String(t.tmdb_id)))
       }
 
+      /*
+       * FONTES ABERTAS — mescladas DEPOIS do filtro de disponibilidade.
+       *
+       * Elas não passam pelo MegaEmbed: são arquivos MP4 servidos pelo CDN
+       * oficial da Blender, com licença Creative Commons e resolução medida.
+       * Filtrá-las pelo catálogo do provedor as removeria por engano — o
+       * `tmdb_id` delas é nulo, então `allowed.has('null')` nunca casa.
+       */
+      if (kind === 'movie') out = mergeOpenSources(out)
+
       cache[kind] = out
       return cache[kind]
     } catch {
@@ -255,4 +266,17 @@ export async function findStatic(tmdbId) {
   if (!Number.isFinite(id)) return null
   const { movies, series } = await loadBoth()
   return movies.find((t) => Number(t.tmdb_id) === id) ?? series.find((t) => Number(t.tmdb_id) === id) ?? null
+}
+
+/**
+ * Busca por ID de fonte aberta (ex.: `open-sintel`).
+ *
+ * As fontes abertas não têm `tmdb_id`, então `findStatic` nunca as acharia.
+ * O player e o `/api/playback/authorize` precisam resolver por este caminho.
+ */
+export async function findOpenSource(id) {
+  const alvo = String(id ?? '')
+  if (!alvo) return null
+  const { movies } = await loadBoth()
+  return movies.find((t) => String(t.id) === alvo) ?? null
 }

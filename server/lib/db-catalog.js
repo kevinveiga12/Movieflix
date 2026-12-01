@@ -1,5 +1,5 @@
 import { getAnonClient, hasDb } from './supabase-server.js'
-import { loadStatic, findStatic } from './static-catalog.js'
+import { loadStatic, findStatic, findOpenSource } from './static-catalog.js'
 import { hasGenre } from './genres.js'
 
 /**
@@ -158,8 +158,22 @@ export async function listMovies({ limit = 60, offset = 0, genre, q } = {}) {
   }
 }
 
-/** Busca um título por tmdb_id — banco primeiro, catálogo depois. */
+/**
+ * Busca um título por tmdb_id — banco primeiro, catálogo depois.
+ *
+ * Aceita também o ID de uma FONTE ABERTA (ex.: `open-sintel`). Essas obras não
+ * têm `tmdb_id` — são arquivos MP4 com licença Creative Commons servidos pelo
+ * CDN oficial da Blender — então `Number('open-sintel')` daria NaN e o título
+ * seria recusado como "não está no catálogo". O desvio acontece antes da
+ * conversão numérica.
+ */
 export async function findTitle(tmdbId) {
+  const bruto = String(tmdbId ?? '').trim()
+  if (bruto && !/^\d+$/.test(bruto)) {
+    const aberto = await findOpenSource(bruto)
+    return aberto ? { ...aberto, source: 'open' } : null
+  }
+
   const id = Number(tmdbId)
   if (!Number.isFinite(id)) return null
 
