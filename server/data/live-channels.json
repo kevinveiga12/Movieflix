@@ -2,25 +2,6 @@
  "generatedAt": "2026-11-30T23:56:23.230Z",
  "channels": [
   {
-   "id": "1001-noites",
-   "name": "1001 Noites",
-   "url": "https://cpbr.appflux.com.br:2000/hls/1001noites/1001noites.m3u8",
-   "logo": "",
-   "category": "Variedades",
-   "country": "BR",
-   "open": false,
-   "source": "iptv-org-api (canal brasileiro)",
-   "tvgId": "1001Noites.br",
-   "verifiedAt": "2026-11-30T23:56:23.229Z",
-   "kind": "hls",
-   "status": "FUNCIONANDO",
-   "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "2432344B",
-    "at": "2026-11-30T23:56:23.229Z"
-   }
-  },
-  {
    "id": "adesso-tv",
    "name": "Adesso TV",
    "url": "https://cdn.jmvstream.com/w/LVW-9715/LVW9715_12B26T62tm/playlist.m3u8",
@@ -116,44 +97,6 @@
    }
   },
   {
-   "id": "band",
-   "name": "Band",
-   "url": "http://170.84.165.204/BAND_HD/index.m3u8",
-   "logo": "",
-   "category": "Canais abertos",
-   "country": "BR",
-   "open": true,
-   "source": "iptv-org-api (canal brasileiro)",
-   "tvgId": "Band.br",
-   "verifiedAt": "2026-11-30T23:56:23.229Z",
-   "kind": "hls",
-   "status": "FUNCIONANDO",
-   "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "673792B",
-    "at": "2026-11-30T23:56:23.229Z"
-   }
-  },
-  {
-   "id": "band-sports",
-   "name": "Band Sports",
-   "url": "https://cdn-5.nxplay.com.br/BAND_SPORTS/index.m3u8",
-   "logo": "",
-   "category": "Esportes",
-   "country": "BR",
-   "open": false,
-   "source": "iptv-org-api (canal brasileiro)",
-   "tvgId": "BandSports.br",
-   "verifiedAt": "2026-11-30T23:56:23.229Z",
-   "kind": "hls",
-   "status": "FUNCIONANDO",
-   "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "249664B",
-    "at": "2026-11-30T23:56:23.229Z"
-   }
-  },
-  {
    "id": "bem-mais-tv",
    "name": "Bem Mais TV",
    "url": "https://video09.logicahost.com.br/bemmaistv01/bemmaistv01/playlist.m3u8",
@@ -241,11 +184,12 @@
    "tvgId": "CanalGov.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "484664B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "fetch failed",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -735,11 +679,12 @@
    "tvgId": "JovemPanNews.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "1979264B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "fetch failed",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -1047,25 +992,6 @@
    }
   },
   {
-   "id": "record",
-   "name": "Record",
-   "url": "http://170.84.165.204/Record_HD/index.m3u8",
-   "logo": "",
-   "category": "Canais abertos",
-   "country": "BR",
-   "open": true,
-   "source": "iptv-org-api (canal brasileiro)",
-   "tvgId": "Record.br",
-   "verifiedAt": "2026-11-30T23:56:23.230Z",
-   "kind": "hls",
-   "status": "FUNCIONANDO",
-   "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "746548B",
-    "at": "2026-11-30T23:56:23.230Z"
-   }
-  },
-  {
    "id": "recordtv",
    "name": "RecordTV",
    "url": "https://cdn.jmvstream.com/w/LVW-10842/LVW10842_513N26MDBL/chunklist.m3u8",
@@ -1096,11 +1022,12 @@
    "tvgId": "RecordNews.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "2078152B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "fetch failed",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -1248,11 +1175,12 @@
    "tvgId": "RedeSPTV.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "238196B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "fetch failed",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -1408,25 +1336,6 @@
    }
   },
   {
-   "id": "sbt-nova-mutum",
-   "name": "SBT Nova Mutum",
-   "url": "https://video09.logicahost.com.br/sbtmutum/sbtmutum/playlist.m3u8",
-   "logo": "",
-   "category": "Canais abertos",
-   "country": "BR",
-   "open": true,
-   "source": "iptv-org-api (canal brasileiro)",
-   "tvgId": "SBTNovaMutum.br",
-   "verifiedAt": "2026-11-30T23:56:23.230Z",
-   "kind": "hls",
-   "status": "FUNCIONANDO",
-   "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "711392B",
-    "at": "2026-11-30T23:56:23.230Z"
-   }
-  },
-  {
    "id": "sic-tv",
    "name": "SIC TV",
    "url": "https://parecisfmlive.brasilstream.com.br/hls/parecisfmlive/index.m3u8",
@@ -1499,25 +1408,6 @@
    "lastProbe": {
     "status": "FUNCIONANDO",
     "detail": "1013320B",
-    "at": "2026-11-30T23:56:23.230Z"
-   }
-  },
-  {
-   "id": "tcm-10",
-   "name": "TCM 10 HD",
-   "url": "https://live.tcm10.com.br/tcm10hd/stream.m3u8",
-   "logo": "",
-   "category": "Notícias",
-   "country": "BR",
-   "open": false,
-   "source": "iptv-org-api (canal brasileiro)",
-   "tvgId": "TCM10HD.br",
-   "verifiedAt": "2026-11-30T23:56:23.230Z",
-   "kind": "hls",
-   "status": "FUNCIONANDO",
-   "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "972336B",
     "at": "2026-11-30T23:56:23.230Z"
    }
   },
@@ -1666,11 +1556,12 @@
    "tvgId": "TVAliancaCatarinense.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "86292B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "fetch failed",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -1723,11 +1614,12 @@
    "tvgId": "TVBrasil.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "472632B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "fetch failed",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -1799,11 +1691,12 @@
    "tvgId": "TVCamara.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "2167131B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "fetch failed",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -1932,11 +1825,12 @@
    "tvgId": "TVCultura.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "732824B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "fetch failed",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -2084,11 +1978,12 @@
    "tvgId": "TVideoNews.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "653864B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "fetch failed",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -2293,11 +2188,12 @@
    "tvgId": "TVPadreCicero.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "706128B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "fetch failed",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -2445,11 +2341,12 @@
    "tvgId": "TVShowFortaleza.br",
    "verifiedAt": "2026-11-30T23:56:23.230Z",
    "kind": "hls",
-   "status": "FUNCIONANDO",
+   "status": "NAO_VERIFICADO",
    "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "5061148B",
-    "at": "2026-11-30T23:56:23.230Z"
+    "status": "NAO_VERIFICADO",
+    "detail": "This operation was aborted",
+    "at": "2026-12-01T00:00:00Z",
+    "note": "Host http:// em IP não alcançável do ambiente de auditoria. Não é prova de canal morto."
    }
   },
   {
@@ -2943,25 +2840,6 @@
    "lastProbe": {
     "status": "FUNCIONANDO",
     "detail": "2860608B",
-    "at": "2026-11-30T23:56:23.230Z"
-   }
-  },
-  {
-   "id": "sbt",
-   "name": "SBT Ⓨ",
-   "url": "https://www.youtube.com/watch?v=ABVQXgr2LW4",
-   "logo": "https://logodownload.org/wp-content/uploads/2013/12/sbt-logo.png",
-   "category": "Canais abertos",
-   "country": "BR",
-   "open": true,
-   "source": "free-tv-br",
-   "tvgId": "SBTNacional.br",
-   "verifiedAt": "2026-11-30T23:56:23.230Z",
-   "kind": "hls",
-   "status": "FUNCIONANDO",
-   "lastProbe": {
-    "status": "FUNCIONANDO",
-    "detail": "783772B",
     "at": "2026-11-30T23:56:23.230Z"
    }
   },

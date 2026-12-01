@@ -231,6 +231,14 @@ const VALID_STATUS = [
   'aprovada',
   'pendente',
   'FUNCIONANDO',
+  /*
+    NAO_VERIFICADO: o canal está no catálogo mas a auditoria não conseguiu
+    alcançar o host (tipicamente http:// em IP, bloqueado no ambiente de
+    auditoria). Não é "funcionando" nem "morto" — é honestamente desconhecido.
+    Sem este estado, a única saída seria marcar como FUNCIONANDO sem prova
+    (mentira) ou remover um canal que pode estar no ar (perda).
+  */
+  'NAO_VERIFICADO',
   'FONTE ALTERNATIVA',
   'TEMPORARIAMENTE INDISPONÍVEL',
   'SEM FONTE COMPATÍVEL',
