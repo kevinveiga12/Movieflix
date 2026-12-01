@@ -18,6 +18,178 @@ interface Stats {
   updatedAt: string | null
 }
 
+/**
+ * COBERTURA REAL DE QUALIDADE — os dois indicadores.
+ *
+ * ── POR QUE DOIS E NÃO UM ────────────────────────────────────────────────────
+ *
+ * "1080p ou superior" e "4K ou superior" respondem perguntas diferentes. Somar
+ * os dois num número só esconderia que o 4K é uma fração pequena do 1080p.
+ * Aqui cada um tem sua linha, seu percentual e sua barra.
+ *
+ * ── O QUE O PAINEL NÃO ESCONDE ───────────────────────────────────────────────
+ *
+ * `nao_medidos` aparece na tela. Um título que não pôde ser medido NÃO é
+ * contado como coberto — e o painel diz quantos são, para que ninguém leia
+ * "0%" como "não tem nada" nem "100%" como "tudo medido".
+ */
+interface Cobertura {
+  gerado_em: string | null
+  auditoria_disponivel: boolean
+  meta_percentual: number
+  indicador_a_1080p: { titulos: number; total: number; percentual: number; meta_atingida: boolean }
+  indicador_b_4k: { titulos: number; total: number; percentual: number }
+  filmes: {
+    total: number
+    cobertos_1080p: number
+    cobertos_4k: number
+    abaixo_1080p: number
+    sem_fonte: number
+    nao_medidos: number
+    percentual_1080p: number
+    percentual_4k: number
+  }
+  series: {
+    total: number
+    completas_1080p: number
+    completas_4k: number
+    parciais: number
+    sem_fonte: number
+    nao_medidas: number
+    episodios_testados: number
+    episodios_1080p: number
+    percentual_1080p: number
+    percentual_4k: number
+    amostragem: string
+  }
+}
+
+function Barra({ pct, cor }: { pct: number; cor: string }) {
+  return (
+    <div
+      style={{
+        height: 8,
+        borderRadius: 999,
+        background: 'rgba(255,255,255,0.09)',
+        overflow: 'hidden',
+        marginTop: 8,
+      }}
+    >
+      <div
+        style={{
+          width: `${Math.min(100, Math.max(0, pct))}%`,
+          height: '100%',
+          background: cor,
+          borderRadius: 999,
+          transition: 'width .4s ease',
+        }}
+      />
+    </div>
+  )
+}
+
+function CoberturaPanel({ api }: { api: (p: string) => Promise<any> }) {
+  const [c, setC] = useState<Cobertura | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+
+  useEffect(() => {
+    let vivo = true
+    api('/cobertura')
+      .then((d) => { if (vivo) setC(d) })
+      .catch((e) => { if (vivo) setErro((e as Error).message) })
+    return () => { vivo = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  if (erro) {
+    return (
+      <div className="panel" style={{ marginTop: 20 }}>
+        <div className="panel-title">Cobertura real de qualidade</div>
+        <p className="panel-sub" style={{ marginBottom: 0 }}>Não foi possível carregar: {erro}</p>
+      </div>
+    )
+  }
+  if (!c) {
+    return (
+      <div className="panel" style={{ marginTop: 20 }}>
+        <div className="panel-title">Cobertura real de qualidade</div>
+        <p className="panel-sub" style={{ marginBottom: 0 }}>Medindo…</p>
+      </div>
+    )
+  }
+
+  const a = c.indicador_a_1080p
+  const b = c.indicador_b_4k
+
+  return (
+    <div className="panel" style={{ marginTop: 20 }}>
+      <div className="panel-title">Cobertura real de qualidade</div>
+      <p className="panel-sub">
+        Resolução medida no segmento de inicialização do stream — não é a etiqueta do fornecedor.
+        {c.gerado_em && <> Auditoria de {new Date(c.gerado_em).toLocaleString('pt-BR')}.</>}
+        {!c.auditoria_disponivel && (
+          <> <strong>Sem arquivo de auditoria:</strong> os números abaixo contam apenas as fontes abertas.</>
+        )}
+      </p>
+
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))' }}>
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <span className="muted" style={{ fontSize: '0.82rem' }}>Indicador A · 1080p ou superior</span>
+            <span style={{ fontWeight: 800, fontSize: '1.5rem' }}>{a.percentual}%</span>
+          </div>
+          <Barra pct={a.percentual} cor={a.meta_atingida ? '#22c55e' : '#f59e0b'} />
+          <div className="muted" style={{ fontSize: '0.78rem', marginTop: 6 }}>
+            {a.titulos.toLocaleString('pt-BR')} de {a.total.toLocaleString('pt-BR')} títulos · meta {c.meta_percentual}%{' '}
+            {a.meta_atingida ? '✓ atingida' : '✗ não atingida'}
+          </div>
+        </div>
+
+        <div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <span className="muted" style={{ fontSize: '0.82rem' }}>Indicador B · 4K ou superior</span>
+            <span style={{ fontWeight: 800, fontSize: '1.5rem' }}>{b.percentual}%</span>
+          </div>
+          <Barra pct={b.percentual} cor="#3b82f6" />
+          <div className="muted" style={{ fontSize: '0.78rem', marginTop: 6 }}>
+            {b.titulos.toLocaleString('pt-BR')} de {b.total.toLocaleString('pt-BR')} títulos
+          </div>
+        </div>
+      </div>
+
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', marginTop: 18 }}>
+        {[
+          ['Filmes', c.filmes.total],
+          ['Filmes 1080p+', c.filmes.cobertos_1080p],
+          ['Filmes 4K+', c.filmes.cobertos_4k],
+          ['Filmes abaixo de 1080p', c.filmes.abaixo_1080p],
+          ['Filmes sem fonte', c.filmes.sem_fonte],
+          ['Filmes não medidos', c.filmes.nao_medidos],
+          ['Séries', c.series.total],
+          ['Séries completas 1080p+', c.series.completas_1080p],
+          ['Séries completas 4K+', c.series.completas_4k],
+          ['Séries parciais', c.series.parciais],
+          ['Séries não medidas', c.series.nao_medidas],
+          ['Episódios testados', c.series.episodios_testados],
+          ['Episódios 1080p+', c.series.episodios_1080p],
+        ].map(([label, valor]) => (
+          <div key={String(label)}>
+            <div style={{ fontSize: '1.25rem', fontWeight: 800 }}>
+              {Number(valor).toLocaleString('pt-BR')}
+            </div>
+            <div className="muted" style={{ fontSize: '0.78rem' }}>{label}</div>
+          </div>
+        ))}
+      </div>
+
+      <p className="panel-sub" style={{ marginBottom: 0, marginTop: 14, fontSize: '0.78rem' }}>
+        Séries: {c.series.amostragem}. Uma série só conta como completa quando todos os episódios
+        testados estão em 1080p+.
+      </p>
+    </div>
+  )
+}
+
 interface AdminUser {
   id: string
   email: string | null
@@ -221,6 +393,8 @@ export function AdminPage() {
               </div>
             ))}
           </div>
+
+          <CoberturaPanel api={api} />
 
           <div className="panel" style={{ marginTop: 20 }}>
             <div className="panel-title">Como o catálogo funciona</div>

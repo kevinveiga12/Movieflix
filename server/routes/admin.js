@@ -14,6 +14,7 @@ import { applyTrialMetadata } from '../lib/trial-claims.js'
 import { availabilityStats, loadStatic, loadRaw } from '../lib/static-catalog.js'
 import { verifyTitles, probeTitle, EMBED_BASE } from '../lib/verify-embeds.js'
 import { generateTrialCode, publicCodes, TRIAL_CODE_TTL_DAYS } from '../lib/trial-codes.js'
+import { coberturaGeral } from '../lib/cobertura.js'
 
 const router = Router()
 
@@ -355,6 +356,31 @@ router.get('/availability', async (_req, res, next) => {
       provedor: 'embedmovies',
       comoAtualizar: 'node scripts/validar-disponibilidade.cjs',
     })
+  } catch (e) {
+    next(e)
+  }
+})
+
+/**
+ * GET /api/admin/cobertura — os DOIS indicadores de qualidade real.
+ *
+ * ── POR QUE ESTA ROTA EXISTE ─────────────────────────────────────────────────
+ *
+ * O painel mostrava "quantos títulos existem", não "quantos tocam em 1080p".
+ * São coisas diferentes, e a diferença é o que o proprietário precisa ver.
+ *
+ * Indicador A (1080p+) e Indicador B (4K+) são INDEPENDENTES e nunca somados:
+ * um título em 4K conta nos dois, mas o painel mostra cada número na sua
+ * própria linha, com o seu próprio percentual.
+ *
+ * O denominador é o catálogo público INTEIRO — não reduzimos a conta tirando
+ * os títulos sem fonte. `nao_medidos` aparece separado de `sem_fonte` para que
+ * "não consegui medir" nunca seja lido como "não tem".
+ */
+router.get('/cobertura', async (req, res, next) => {
+  try {
+    const meta = Number(req.query.meta) || 50
+    res.json(await coberturaGeral({ metaPercentual: meta }))
   } catch (e) {
     next(e)
   }

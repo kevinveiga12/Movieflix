@@ -41,3 +41,6 @@ core
 audit/
 server/data/payments.json
 server/data/payments.json.*.tmp
+
+# auditoria local (jsonl de medição, não é entregável)
+tmp/

@@ -1,0 +1,21 @@
+{
+  "gerado_em": "2026-12-01T18:12:27.289Z",
+  "fonte": "Wikimedia Commons",
+  "licencas_aceitas": [
+    "Domínio público",
+    "CC0",
+    "CC-BY",
+    "CC-BY-SA"
+  ],
+  "total_examinados": 144,
+  "total_aprovados": 0,
+  "por_resolucao": {},
+  "rejeitados": {
+    "licenca": 0,
+    "resolucao": 62,
+    "formato": 25,
+    "nao_filme": 0,
+    "inacessivel": 57
+  },
+  "itens": []
+}
