@@ -253,6 +253,18 @@ function nasaItems() {
     const itens = Array.isArray(d?.itens) ? d.itens : []
     _nasaCache = itens
       .filter((i) => i.reproducao_validada === true && Number(i.width) > Number(i.height))
+      /**
+       * ── FORA OS VÍDEOS 360° ──────────────────────────────────────────────
+       *
+       * Parte do acervo da NASA é vídeo imersivo 360° (equiretangular). O
+       * arquivo é enorme — 5952×3968, 5120×2560 — e a resolução é real, mas
+       * num player plano a imagem aparece ESTICADA e distorcida: o quadro
+       * espera projeção esférica, não uma tela retangular.
+       *
+       * Exibir isso como "6K" seria tecnicamente verdadeiro e praticamente
+       * inútil. Fica de fora, e o motivo está aqui para quem for revisar.
+       */
+      .filter((i) => !/360|equirect|immersive|\bVR\b/i.test(String(i.titulo ?? '')))
       .map((i) => ({
         id: `nasa-${i.identifier}`,
         tmdb_id: null,

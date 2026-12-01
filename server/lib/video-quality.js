@@ -410,6 +410,8 @@ export function qualityLabelForHeight(height, width) {
    *   640×360   → 360p
    */
   if (w > 0) {
+    if (w >= 7000) return '8K'
+    if (w >= 5000) return '5K'
     if (w >= 3800) return '4K'
     if (w >= 2500) return '1440p'
     if (w >= 1900) return '1080p'
