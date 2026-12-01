@@ -135,3 +135,37 @@ o 1.0.16.
 Lição: o commit que publica o APK precisa ele mesmo compilar. Quando ele falha,
 não basta publicar a release anterior: ela não contém o APK novo. Um commit
 seguinte (que reenvia a fonte) resolve, porque carrega o APK já comitado.
+
+## 2026-12-01 — 1.0.21: build OK, deploy do commit do APK falhou
+
+O workflow `Build APKs` do commit `a26e28a` compilou e publicou os APKs com
+sucesso (passo "Publicar APK Android no site" = success), gerando o commit
+`5c52c82` com `storage/apps/movieflix-tv.apk` (1.0.21, versionCode 23,
+SHA-256 `501e3e8d...`) e o manifesto `storage/apps/tv-version.json` atualizado.
+
+O deploy da Velixir para `5c52c82` **falhou** (release `78e83d4c`, mesmo 404 de
+retenção de fonte). Produção continuou no release de `a26e28a`, que é anterior
+ao commit do APK — logo `/api/apps/tv/version` seguia anunciando 1.0.20.
+
+O APK em si já estava público e íntegro em
+`raw.githubusercontent.com/.../main/storage/apps/movieflix-tv.apk` (SHA-256
+idêntico ao do manifesto), porque o workflow o comitou no `main`.
+
+Correção aplicada: um commit seguinte (este documento) reenvia a fonte e
+carrega o APK já comitado — exatamente a lição de 2026-11-28.
+
+### Defeito separado: o job estoura o timeout de 60 min
+
+O job `build` tem `timeout-minutes: 60`. Os passos de emulador
+("Rodar emulador e capturar telas") rodam DEPOIS da publicação e não terminam
+dentro do limite, então o run é marcado `cancelled` mesmo tendo compilado e
+publicado tudo. Consequências: o run parece uma falha, e os passos
+"Upload APKs" / "Upload chave de assinatura" (que vêm depois do emulador) são
+pulados.
+
+Não corrigido nesta rodada de propósito: qualquer alteração em
+`.github/workflows/build-apks.yml` dispara um build novo, e a trava de entrega
+do próprio workflow falha quando `versionCode` não é maior que o publicado
+(23 não é maior que 23). A correção deve entrar junto com o próximo
+`versionCode` (24), movendo os passos de emulador para um job separado com
+`continue-on-error: true`, ou elevando o timeout do job.
