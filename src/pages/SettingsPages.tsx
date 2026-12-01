@@ -128,10 +128,11 @@ export function SettingsPage() {
 /* ────────────────────────────────────────────────────────────────────────────
  * PÁGINA DE APLICATIVOS
  *
- * Três apps: Android, iPhone e TV. O de TV voltou a esta página a pedido do
- * proprietário, com o selo "Em desenvolvimento" — ele ainda não foi validado
- * num aparelho físico, e o aviso existe para que ninguém o trate como pronto.
- * O painel administrativo continua com a cópia dele.
+ * Três apps: Android, iPhone e TV. O de TV é um produto oficialmente lançado:
+ * a página mostra a versão atual, a data da última atualização, o botão de
+ * download e o histórico de alterações — todos vindos de `/api/apps`, que lê o
+ * manifesto oficial da versão publicada. Nada aqui é escrito à mão, então a
+ * página nunca anuncia uma versão diferente da que o atualizador entrega.
  *
  * Ambos os apps são cascas que carregam o site publicado. Isso é o que garante
  * a regra "espelho": qualquer mudança no site aparece no app na próxima
@@ -155,8 +156,11 @@ interface AppInfo {
     minAndroid: string
     sizeBytes: number
     url: string
-    status?: string
-    notice?: string
+    /** Data da última atualização (ISO), vinda do manifesto da versão. */
+    updatedAt?: string | null
+    releaseDate?: string | null
+    /** Histórico de alterações da versão publicada. */
+    changelog?: string[]
     updateNote?: string
     platforms?: string[]
   }
@@ -174,17 +178,30 @@ const FALLBACK: AppInfo = {
   ios: { available: true, minIos: '16.0', install: 'pwa' },
   tv: {
     available: true,
-    version: '1.0.15',
+    /*
+      Sem versão fixa aqui: se /api/apps não responder, a página mostra o botão
+      de download (que é estável) e omite versão/data — em vez de anunciar um
+      número que pode estar desatualizado.
+    */
+    version: '',
     minAndroid: '8.0',
     sizeBytes: 0,
     url: '/api/apps/tv/download',
-    updateNote: 'pagamento por cartão de crédito e débito, além do Pix',
+    changelog: [],
     platforms: ['Android TV', 'Google TV', 'TV Box'],
   },
 }
 
 const mb = (bytes: number) =>
   bytes > 0 ? `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB` : null
+
+/** Data da última atualização, em português. Vazia quando não há data. */
+const fmtDate = (iso?: string | null) => {
+  if (!iso) return null
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })
+}
 
 export function DownloadPage() {
   const [env] = useState(() => {
@@ -304,12 +321,12 @@ export function DownloadPage() {
           </div>
 
           {/*
-            APP DE TV — EM DESENVOLVIMENTO.
+            APP DE TV — PRODUTO LANÇADO.
 
-            O proprietário pediu explicitamente que o app de TV apareça com o
-            aviso de que está EM DESENVOLVIMENTO, junto do botão de download.
-            O selo havia sido removido numa rodada anterior; restaurado aqui
-            porque o pedido atual o exige. O botão aponta para
+            A versão, a data da última atualização e o histórico de alterações
+            vêm de `/api/apps`, que lê o manifesto oficial da versão publicada.
+            A página não mantém cópia própria: quando uma versão nova é
+            publicada, estes dados mudam sozinhos. O botão aponta para
             /api/apps/tv/download, que entrega o APK.
           */}
           {info.tv && (
@@ -318,21 +335,22 @@ export function DownloadPage() {
                 <div>
                   <div className="panel-title">
                     📺 MovieFlix para TV{' '}
-                    <span className="badge badge--warn">Em desenvolvimento</span>
+                    <span className="badge badge--outline">Disponível</span>
                   </div>
                   <p className="panel-sub" style={{ marginBottom: 6 }}>
                     Para Android TV, Google TV e TV Box. Funciona inteiro pelo controle remoto:
                     navegar, pausar, avançar, retroceder e tela cheia.
                   </p>
                   <p className="muted" style={{ margin: 0, fontSize: '0.82rem' }}>
-                    {(info.tv.platforms ?? ['Android TV', 'Google TV', 'TV Box']).join(' · ')} ·
-                    versão {info.tv.version}
+                    {(info.tv.platforms ?? ['Android TV', 'Google TV', 'TV Box']).join(' · ')}
+                    {info.tv.version ? ` · versão ${info.tv.version}` : ''}
                     {mb(info.tv.sizeBytes) ? ` · ${mb(info.tv.sizeBytes)}` : ''}
                   </p>
-                  <p className="muted" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>
-                    Em desenvolvimento: o app está funcional, mas ainda recebe ajustes. Se algo
-                    não responder ao controle remoto, avise.
-                  </p>
+                  {fmtDate(info.tv.releaseDate ?? info.tv.updatedAt) && (
+                    <p className="muted" style={{ margin: '6px 0 0', fontSize: '0.82rem' }}>
+                      Última atualização: {fmtDate(info.tv.releaseDate ?? info.tv.updatedAt)}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -349,6 +367,20 @@ export function DownloadPage() {
                   Instale pelo pendrive ou pelo navegador da TV
                 </span>
               </div>
+
+              {/* Histórico de alterações da versão publicada. */}
+              {(info.tv.changelog ?? []).length > 0 && (
+                <div style={{ marginTop: 16 }}>
+                  <div className="panel-title" style={{ fontSize: '0.95rem', marginBottom: 8 }}>
+                    O que mudou nesta versão
+                  </div>
+                  <ul className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: '0.84rem', lineHeight: 1.7 }}>
+                    {(info.tv.changelog ?? []).map((nota, i) => (
+                      <li key={i}>{nota}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
         </>

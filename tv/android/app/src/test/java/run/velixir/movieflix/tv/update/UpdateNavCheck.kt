@@ -7,7 +7,8 @@ package run.velixir.movieflix.tv.update
  * usuário pediu:
  *
  *   · as setas para cima e para baixo navegam E rolam o conteúdo;
- *   · dá para chegar aos botões de baixo (ATUALIZAR AGORA / DEPOIS);
+ *   · dá para chegar aos botões de baixo (SIM, ATUALIZAR / NÃO, DEPOIS);
+ *   · o foco inicial fica no botão SIM, ATUALIZAR;
  *   · o OK seleciona o elemento em foco;
  *   · o BACK fecha quando é opcional e é bloqueado quando é obrigatório;
  *   · durante o download o BACK não fecha.
@@ -156,6 +157,21 @@ object UpdateNavCheck {
             n.onKey(UpdateNav.Tecla.Up)
             ok(n.scroll == 0, "↑ no topo mantém a rolagem em 0")
             ok(n.alvo == UpdateNav.Alvo.Conteudo, "↑ no topo mantém o foco no conteúdo")
+        }
+
+        // ── 12. FOCO INICIAL EM "SIM, ATUALIZAR" ───────────────────────────────
+        //
+        // A janela abre com o foco no botão primário (o pedido: "o foco inicial
+        // deve estar obrigatoriamente no botão SIM, ATUALIZAR"). A partir daí,
+        // → leva a NÃO, DEPOIS e OK aciona o que está em foco.
+        run {
+            val n = nav()
+            n.restaurar(UpdateNav.Alvo.Primario, 0)
+            ok(n.alvo == UpdateNav.Alvo.Primario, "abre com o foco no primário (SIM, ATUALIZAR)")
+            ok(n.onKey(UpdateNav.Tecla.Ok) == UpdateNav.Acao.AcionarPrimario, "OK já inicia a atualização")
+            n.onKey(UpdateNav.Tecla.Right)
+            ok(n.alvo == UpdateNav.Alvo.Secundario, "→ move o foco para NÃO, DEPOIS")
+            ok(n.onKey(UpdateNav.Tecla.Ok) == UpdateNav.Acao.AcionarSecundario, "OK em NÃO, DEPOIS fecha")
         }
 
         println("== $total verificações, $falhas falha(s) ==")

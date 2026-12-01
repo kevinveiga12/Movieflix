@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -273,6 +274,24 @@ fun TvCatalogScreen(vm: TvViewModel, kind: String, onOpen: (Title) -> Unit) {
     val list = if (kind == "tv") s.series else s.movies
     val gridState = rememberLazyGridState()
     val searchFocus = remember { FocusRequester() }
+    /*
+      Escopo da memória de foco desta tela. Filmes e Séries têm escopos
+      separados, então voltar de um filme não mexe na posição de Séries.
+    */
+    val focusScope = "catalog-$kind"
+
+    /*
+      ── BOTÃO VOLTAR INTELIGENTE ────────────────────────────────────────────
+
+      Ao voltar de um título, a grade é reconstruída. Aqui ela rola de volta até
+      o card que estava focado (o índice lembrado) e o próprio card pede o foco
+      (via `tvFocusMemory`). É o que faz a pessoa reencontrar a lista na MESMA
+      posição e com o MESMO card selecionado.
+    */
+    LaunchedEffect(Unit) {
+        val idx = TvFocusMemory.index(focusScope)
+        if (idx > 0) runCatching { gridState.scrollToItem(idx) }
+    }
 
     /*
       Campo de pesquisa local.
@@ -427,7 +446,14 @@ fun TvCatalogScreen(vm: TvViewModel, kind: String, onOpen: (Title) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(list.size, key = { "${list[it].type}-${list[it].tmdbId}" }) { i ->
-                    TvPosterCard(list[i], { onOpen(list[i]) }, fillWidth = true)
+                    TvPosterCard(
+                        list[i],
+                        { onOpen(list[i]) },
+                        fillWidth = true,
+                        focusKey = "${list[i].type}-${list[i].tmdbId}",
+                        focusScope = focusScope,
+                        focusIndex = i,
+                    )
                 }
                 /*
                   Rodapé discreto: um spinner pequeno enquanto o próximo bloco
@@ -499,7 +525,18 @@ private val SORT_OPTIONS = listOf(
 @Composable
 fun TvGenresScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
     val s by vm.state.collectAsState()
-    var selected by remember { mutableStateOf<String?>(null) }
+    /*
+      Gênero escolhido: lembrado entre visitas. Sem isto, voltar de um título
+      apagava a categoria e a grade voltava a ficar vazia — a pessoa perdia o
+      lugar onde estava.
+    */
+    var selected by remember { mutableStateOf(TvFocusMemory.string("genres")) }
+    val gridState = rememberLazyGridState()
+
+    LaunchedEffect(Unit) {
+        val idx = TvFocusMemory.index("genres")
+        if (idx > 0) runCatching { gridState.scrollToItem(idx) }
+    }
 
     Column(Modifier.fillMaxSize()) {
         TvPageTitle("Categorias")
@@ -517,6 +554,7 @@ fun TvGenresScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
             items(s.genres) { g ->
                 TvChip(g) {
                     selected = g
+                    TvFocusMemory.putString("genres", g)
                     vm.loadCatalog("movie", g)
                 }
             }
@@ -528,13 +566,21 @@ fun TvGenresScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
                 modifier = Modifier.padding(start = 48.dp, bottom = 14.dp),
             )
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                state = gridState,
                 columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(minSize = 130.dp),
                 contentPadding = PaddingValues(horizontal = 48.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(s.movies.size, key = { "${s.movies[it].type}-${s.movies[it].tmdbId}" }) { i ->
-                    TvPosterCard(s.movies[i], { onOpen(s.movies[i]) }, fillWidth = true)
+                    TvPosterCard(
+                        s.movies[i],
+                        { onOpen(s.movies[i]) },
+                        fillWidth = true,
+                        focusKey = "${s.movies[i].type}-${s.movies[i].tmdbId}",
+                        focusScope = "genres",
+                        focusIndex = i,
+                    )
                 }
             }
         } else {
@@ -546,10 +592,24 @@ fun TvGenresScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
 @Composable
 fun TvSearchScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
     val s by vm.state.collectAsState()
-    var term by remember { mutableStateOf("") }
+    /*
+      Termo lembrado: voltar de um resultado reencontra a mesma busca, em vez de
+      uma tela vazia pedindo para digitar de novo.
+    */
+    var term by remember { mutableStateOf(TvFocusMemory.string("search") ?: "") }
     val focus = remember { FocusRequester() }
+    val gridState = rememberLazyGridState()
 
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    /*
+      O foco vai para o campo de busca SÓ quando não há um card lembrado. Se a
+      pessoa estava navegando nos resultados, o foco volta para o card — não
+      para o campo.
+    */
+    LaunchedEffect(Unit) {
+        val idx = TvFocusMemory.index("search")
+        if (idx > 0) runCatching { gridState.scrollToItem(idx) }
+        else runCatching { focus.requestFocus() }
+    }
 
     Column(Modifier.fillMaxSize()) {
         TvPageTitle("Buscar")
@@ -557,6 +617,7 @@ fun TvSearchScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
             value = term,
             onValueChange = {
                 term = it
+                TvFocusMemory.putString("search", it)
                 vm.search(it)
             },
             placeholder = { Text("Buscar filmes e séries", color = MfColors.TextDim) },
@@ -581,13 +642,21 @@ fun TvSearchScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
             s.loading -> TvLoading()
             s.searchResults.isEmpty() -> TvEmpty("Nenhum resultado para \"$term\".", "🔍")
             else -> androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                state = gridState,
                 columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(minSize = 130.dp),
                 contentPadding = PaddingValues(horizontal = 48.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(s.searchResults.size, key = { "${s.searchResults[it].type}-${s.searchResults[it].tmdbId}" }) { i ->
-                    TvPosterCard(s.searchResults[i], { onOpen(s.searchResults[i]) }, fillWidth = true)
+                    TvPosterCard(
+                        s.searchResults[i],
+                        { onOpen(s.searchResults[i]) },
+                        fillWidth = true,
+                        focusKey = "${s.searchResults[i].type}-${s.searchResults[i].tmdbId}",
+                        focusScope = "search",
+                        focusIndex = i,
+                    )
                 }
             }
         }
@@ -597,6 +666,12 @@ fun TvSearchScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
 @Composable
 fun TvFavoritesScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
     val s by vm.state.collectAsState()
+    val gridState = rememberLazyGridState()
+
+    LaunchedEffect(Unit) {
+        val idx = TvFocusMemory.index("favorites")
+        if (idx > 0) runCatching { gridState.scrollToItem(idx) }
+    }
 
     Column(Modifier.fillMaxSize()) {
         TvPageTitle("Favoritos")
@@ -624,13 +699,21 @@ fun TvFavoritesScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
             )
         }
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            state = gridState,
             columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(minSize = 130.dp),
             contentPadding = PaddingValues(horizontal = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(titles.size, key = { "${titles[it].type}-${titles[it].tmdbId}" }) { i ->
-                TvPosterCard(titles[i], { onOpen(titles[i]) }, fillWidth = true)
+                TvPosterCard(
+                    titles[i],
+                    { onOpen(titles[i]) },
+                    fillWidth = true,
+                    focusKey = "${titles[i].type}-${titles[i].tmdbId}",
+                    focusScope = "favorites",
+                    focusIndex = i,
+                )
             }
         }
     }
@@ -640,6 +723,12 @@ fun TvFavoritesScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
 @Composable
 fun TvHistoryScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
     val s by vm.state.collectAsState()
+    val gridState = rememberLazyGridState()
+
+    LaunchedEffect(Unit) {
+        val idx = TvFocusMemory.index("history")
+        if (idx > 0) runCatching { gridState.scrollToItem(idx) }
+    }
 
     Column(Modifier.fillMaxSize()) {
         TvPageTitle("Histórico")
@@ -662,13 +751,21 @@ fun TvHistoryScreen(vm: TvViewModel, onOpen: (Title) -> Unit) {
             )
         }
         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            state = gridState,
             columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(minSize = 130.dp),
             contentPadding = PaddingValues(horizontal = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(titles.size, key = { "${titles[it].type}-${titles[it].tmdbId}" }) { i ->
-                TvPosterCard(titles[i], { onOpen(titles[i]) }, fillWidth = true)
+                TvPosterCard(
+                    titles[i],
+                    { onOpen(titles[i]) },
+                    fillWidth = true,
+                    focusKey = "${titles[i].type}-${titles[i].tmdbId}",
+                    focusScope = "history",
+                    focusIndex = i,
+                )
             }
         }
     }
@@ -1216,6 +1313,20 @@ fun TvDetailScreen(
           instância enquanto a temporada não muda.
     */
     var selectedSeason by remember(title.tmdbId) { mutableStateOf<Int?>(null) }
+    /*
+      ── BOTÃO VOLTAR INTELIGENTE (tela de detalhes) ────────────────────────
+
+      A tela de detalhes é longa: capa, sinopse, temporadas, episódios e o
+      carrossel de relacionados. Ao voltar do player, ela é reconstruída e o
+      foco cairia no topo. Aqui a lista rola de volta até o item lembrado
+      (temporada, episódio ou card relacionado) e o próprio item pede o foco.
+    */
+    val detailScope = "detail-${title.tmdbId}"
+    val detailListState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        val idx = TvFocusMemory.index(detailScope)
+        if (idx > 0) runCatching { detailListState.scrollToItem(idx) }
+    }
 
     LaunchedEffect(title.tmdbId) {
         if (isSeries) vm.loadSeasons(title.tmdbId)
@@ -1234,7 +1345,7 @@ fun TvDetailScreen(
     val season = s.seasons.firstOrNull { it.seasonNumber == selectedSeason } ?: s.seasons.firstOrNull()
     val firstEpisode = season?.episodes?.firstOrNull()
 
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(state = detailListState, modifier = Modifier.fillMaxSize()) {
         item {
             Box(
                 Modifier
@@ -1365,6 +1476,7 @@ fun TvDetailScreen(
                                     if (focused) Modifier.border(2.dp, Color.White, RoundedCornerShape(20.dp))
                                     else Modifier,
                                 )
+                                .tvFocusMemory(detailScope, "season-${seasonItem.seasonNumber}", 0)
                                 .onFocusChanged { focused = it.isFocused }
                                 .clickable { selectedSeason = seasonItem.seasonNumber }
                                 .padding(horizontal = 18.dp, vertical = 9.dp),
@@ -1412,6 +1524,11 @@ fun TvDetailScreen(
                         .then(
                             if (focused) Modifier.border(2.dp, MfColors.Red, RoundedCornerShape(10.dp))
                             else Modifier,
+                        )
+                        .tvFocusMemory(
+                            detailScope,
+                            "s${season?.seasonNumber ?: 0}e${ep.episodeNumber}",
+                            0,
                         )
                         .onFocusChanged { focused = it.isFocused }
                         .clickable { onPlay(season?.seasonNumber ?: 1, ep.episodeNumber) }
@@ -1477,6 +1594,7 @@ fun TvDetailScreen(
                     heading = if (isSeries) "Séries relacionadas" else "Filmes relacionados",
                     items = s.related,
                     onItemClick = onOpen,
+                    focusScope = detailScope,
                 )
             }
         }

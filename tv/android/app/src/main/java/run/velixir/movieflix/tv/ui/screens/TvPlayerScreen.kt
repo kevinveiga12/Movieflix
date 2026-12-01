@@ -9,6 +9,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -486,6 +490,25 @@ private fun TvDirectPlayer(
         player.addListener(qListener)
         onDispose { runCatching { player.removeListener(qListener) } }
     }
+
+    /*
+      ── AVISO DE QUALIDADE: APARECE E SOME SOZINHO ──────────────────────────
+
+      O selo de qualidade (ex.: 720p) aparece quando o vídeo inicia e desaparece
+      sozinho após ~3,5 s, com uma transição suave (fade). Antes ele ficava
+      PERMANENTEMENTE sobre o filme — o pedido é que o player fique limpo.
+
+      O efeito é reiniciado a cada novo conteúdo ou nova reprodução: a chave é
+      `url` + temporada + episódio, então trocar de filme, de episódio ou de
+      fonte faz o aviso voltar a aparecer e sumir de novo. Nada aqui toca os
+      controles de reprodução — é só a visibilidade do selo.
+    */
+    var qualityBadgeVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(url, season, episode) {
+        qualityBadgeVisible = true
+        delay(3500)
+        qualityBadgeVisible = false
+    }
     val positionState = remember { mutableStateOf(0.0) }
     val durationState = remember { mutableStateOf(0.0) }
 
@@ -782,31 +805,37 @@ private fun TvDirectPlayer(
               D-pad (o foco continua no Box do player).
             */
             if (quality != null) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(24.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0x66000000))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                AnimatedVisibility(
+                    visible = qualityBadgeVisible,
+                    enter = fadeIn(animationSpec = tween(220)),
+                    exit = fadeOut(animationSpec = tween(600)),
+                    modifier = Modifier.align(Alignment.TopStart),
                 ) {
-                    Text(
-                        if (activeHeight.value > 0) "${activeHeight.value}p" else quality!!.label,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        if (quality!!.capped) {
-                            "Plano ${quality!!.planName} · até ${quality!!.label}"
-                        } else {
-                            "Qualidade máxima"
-                        },
-                        color = Color(0xFFB9B9C4),
-                        fontSize = 13.sp,
-                    )
+                    Row(
+                        modifier = Modifier
+                            .padding(24.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x66000000))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (activeHeight.value > 0) "${activeHeight.value}p" else quality!!.label,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            if (quality!!.capped) {
+                                "Plano ${quality!!.planName} · até ${quality!!.label}"
+                            } else {
+                                "Qualidade máxima"
+                            },
+                            color = Color(0xFFB9B9C4),
+                            fontSize = 13.sp,
+                        )
+                    }
                 }
             }
 

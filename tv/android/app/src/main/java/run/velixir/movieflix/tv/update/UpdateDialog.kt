@@ -187,7 +187,11 @@ fun UpdateDialog(
       o usuário — alvo e rolagem — é preservado entre recriações.
     */
     var nav by remember { mutableStateOf<UpdateNav?>(null) }
-    var alvo by remember { mutableStateOf(UpdateNav.Alvo.Conteudo) }
+    /*
+      Foco inicial no botão SIM, ATUALIZAR — é o que o cliente quer acionar.
+      A seta para a direita leva a NÃO, DEPOIS (ver UpdateNav).
+    */
+    var alvo by remember { mutableStateOf(UpdateNav.Alvo.Primario) }
 
     /*
       Foco inicial.
@@ -231,7 +235,7 @@ fun UpdateDialog(
     }
 
     /* Rótulo do botão primário, conforme o estado atual. */
-    val primarioLabel = if (error != null) "TENTAR NOVAMENTE" else "ATUALIZAR AGORA"
+    val primarioLabel = if (error != null) "TENTAR NOVAMENTE" else "SIM, ATUALIZAR"
     val primarioAcao: () -> Unit = {
         if (permissionNeeded) permissionNeeded = false
         startDownload()
@@ -316,7 +320,7 @@ fun UpdateDialog(
                     .verticalScroll(scroll),
             ) {
                 Text(
-                    "ATUALIZAÇÃO DISPONÍVEL!",
+                    "NOVA ATUALIZAÇÃO DISPONÍVEL!",
                     color = MfColors.Red,
                     fontFamily = MfSans,
                     fontSize = 26.sp,
@@ -324,7 +328,7 @@ fun UpdateDialog(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "Deseja atualizar agora?",
+                    "Uma nova versão do MovieFlix TV está disponível.",
                     color = MfColors.Text,
                     fontFamily = MfSans,
                     fontSize = 18.sp,
@@ -332,7 +336,7 @@ fun UpdateDialog(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Uma nova versão do MovieFlix TV está disponível. Seus dados e seu login são mantidos.",
+                    "Seus dados e seu login são mantidos.",
                     color = MfColors.TextSoft,
                     fontFamily = MfSans,
                     fontSize = 15.sp,
@@ -340,8 +344,8 @@ fun UpdateDialog(
                 Spacer(Modifier.height(18.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    VersionBadge("Instalada", installedVersion)
-                    VersionBadge("Nova versão", manifest.version)
+                    VersionBadge("Versão instalada:", installedVersion)
+                    VersionBadge("Nova versão:", manifest.version)
                 }
 
                 if (manifest.notes.isNotEmpty()) {
@@ -432,7 +436,7 @@ fun UpdateDialog(
                     )
                     if (temSecundario) {
                         UpdateButton(
-                            label = "DEPOIS",
+                            label = "NÃO, DEPOIS",
                             primary = false,
                             focused = alvo == UpdateNav.Alvo.Secundario,
                             onClick = onDismiss,

@@ -4,18 +4,31 @@
   "apkUrl": "https://movieflix.velixir.run/api/apps/tv/download",
   "sha256": "d9668eedbf23e950bdb80eda48d3c5f1253303fe5540ff3aecc60abcd4859a67",
   "notes": [
-    "Controle remoto corrigido na tela de pagamento com cartão: agora dá para descer do número para validade, CVV e nome, e chegar ao botão Pagar",
-    "Teclado na tela abre e fecha sozinho ao navegar entre os campos do cartão, com foco visível em cada campo",
-    "Nova página de atualização, uma tela de verdade (não abre mais por cima do MovieFlix)",
-    "Botão Atualizar clicável pelo controle remoto, com foco visível, mostrando a versão instalada e a disponível",
-    "A página de atualização abre sozinha quando há versão nova e também fica no menu em Atualizar",
+    "Janela de atualização: ao abrir o app, se houver versão nova, ela aparece com o foco já no botão SIM, ATUALIZAR",
+    "A seta para a direita leva a NÃO, DEPOIS; o OK aciona o botão em foco e o foco é claramente visível",
+    "A janela não trava a navegação: NÃO, DEPOIS fecha e o app segue normal",
+    "Download com progresso, validação de integridade (SHA-256) e da assinatura do app antes de abrir o instalador oficial",
+    "Se o download ou a instalação falhar, aparece uma mensagem clara e dá para tentar de novo",
     "Atualizar mantém seu login, sua assinatura e seus dados",
-    "Agora com pagamento por cartão de crédito e débito, além do Pix",
-    "Cards menores e mais colunas nas páginas de Filmes e Séries: 4 cards por linha",
-    "Ordenação 'Mais recentes' corrigida: respeita a data real de lançamento",
-    "Proteção contra a tela de descanso durante a reprodução"
+    "Aviso de qualidade (ex.: 720p) agora aparece ao iniciar e desaparece sozinho em ~3,5 s, com transição suave — o player fica limpo",
+    "Botão Voltar inteligente: volta para a lista anterior na MESMA posição e com o MESMO card selecionado",
+    "Voltar funciona em Filmes, Séries, Categorias, Busca, Favoritos, Histórico, temporadas, episódios e conteúdos relacionados",
+    "Voltar não reinicia mais a tela inicial nem perde o foco"
   ],
   "mandatory": false,
   "publishedAt": "2026-11-30T16:14:37Z",
+  "releaseDate": "2026-11-30T16:14:37Z",
+  "changelog": [
+    "Janela de atualização: ao abrir o app, se houver versão nova, ela aparece com o foco já no botão SIM, ATUALIZAR",
+    "A seta para a direita leva a NÃO, DEPOIS; o OK aciona o botão em foco e o foco é claramente visível",
+    "A janela não trava a navegação: NÃO, DEPOIS fecha e o app segue normal",
+    "Download com progresso, validação de integridade (SHA-256) e da assinatura do app antes de abrir o instalador oficial",
+    "Se o download ou a instalação falhar, aparece uma mensagem clara e dá para tentar de novo",
+    "Atualizar mantém seu login, sua assinatura e seus dados",
+    "Aviso de qualidade (ex.: 720p) agora aparece ao iniciar e desaparece sozinho em ~3,5 s, com transição suave — o player fica limpo",
+    "Botão Voltar inteligente: volta para a lista anterior na MESMA posição e com o MESMO card selecionado",
+    "Voltar funciona em Filmes, Séries, Categorias, Busca, Favoritos, Histórico, temporadas, episódios e conteúdos relacionados",
+    "Voltar não reinicia mais a tela inicial nem perde o foco"
+  ],
   "minSupportedVersionCode": 0
 }

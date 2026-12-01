@@ -51,6 +51,7 @@ import run.velixir.movieflix.tv.ui.screens.TvSidebar
 import run.velixir.movieflix.tv.ui.screens.TvUpdateScreen
 import run.velixir.movieflix.tv.ui.theme.MfColors
 import run.velixir.movieflix.tv.ui.theme.MovieFlixTheme
+import run.velixir.movieflix.tv.update.UpdateDialog
 import run.velixir.movieflix.tv.update.UpdateKeyRouter
 import run.velixir.movieflix.tv.update.UpdateManager
 
@@ -148,6 +149,22 @@ fun MovieFlixTvApp(
      * pessoa tinha escolhido.
      */
     var afterLogin by remember { mutableStateOf<TvRoute?>(null) }
+
+    /*
+      ── BOTÃO VOLTAR INTELIGENTE ────────────────────────────────────────────
+
+      De onde a tela de detalhes foi aberta. Voltar devolve a pessoa à MESMA
+      lista (Filmes, Séries, Categorias, Busca, Favoritos, Histórico, Início) —
+      e a memória de foco (TvFocusMemory) restaura a posição e o card
+      selecionado. Antes, voltar de um título caía sempre na tela inicial.
+    */
+    var detailOrigin by remember { mutableStateOf<TvRoute>(TvRoute.Home) }
+
+    /** Abre um título lembrando de qual tela ele veio, para o Voltar acertar. */
+    fun openDetail(t: Title, from: TvRoute) {
+        detailOrigin = from
+        route = TvRoute.Detail(t)
+    }
     // Detalhe pedido pela rota de diagnóstico (captura no CI). O título é
     // resolvido no catálogo e a navegação segue pela rota REAL (TvRoute.Detail),
     // com o menu lateral — igual ao que o usuário vê ao clicar num card.
@@ -171,14 +188,22 @@ fun MovieFlixTvApp(
       por ele evita o bug clássico de "1.0.10 < 1.0.9" em comparação de string.
     */
     var updateManifest by remember { mutableStateOf<UpdateManager.Manifest?>(null) }
+    /*
+      A janela de atualização foi dispensada nesta sessão (NÃO, DEPOIS).
+      Enquanto for `false` e houver versão nova, a janela aparece por cima do
+      app — é o comportamento pedido: "a janela deve aparecer automaticamente
+      quando houver atualização disponível".
+    */
+    var updateDismissed by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val m = UpdateManager.check(BuildConfig.API_BASE_URL)
         updateManifest = m
-        if (UpdateManager.isNewer(m, BuildConfig.VERSION_CODE)) {
-            // REDIRECIONA para a página de atualização — não sobrepõe nada.
-            route = TvRoute.Update
-        }
+        /*
+          NÃO redireciona mais para uma rota: a atualização é uma JANELA
+          centralizada sobre o app (ver o `UpdateDialog` no fim deste Box).
+          Sem versão nova, nada aparece — o app abre normalmente.
+        */
     }
 
     /*
@@ -250,15 +275,12 @@ fun MovieFlixTvApp(
             .fillMaxSize()
             .onPreviewKeyEvent { ev ->
                 /*
-                  A atualização agora é uma ROTA (TvRoute.Update), não uma
-                  janela. Portanto NÃO existe mais tratador global de teclas:
-                  `UpdateKeyRouter` fica sem handler e `dispatch` devolve false,
-                  deixando a tecla seguir o caminho normal do Compose.
-
-                  Isso é essencial: um tratador global que consumisse as setas
-                  aqui na raiz era justamente o que impedia o D-pad de navegar
-                  dentro das telas (o bug relatado na tela de cartão). A página
-                  de atualização usa o foco normal, como qualquer outra tela.
+                  A janela de atualização registra seu tratador em
+                  `UpdateKeyRouter` enquanto existe. Com um tratador registrado,
+                  `dispatch` consome TODA tecla na raiz — o MovieFlix de trás não
+                  recebe nada. Sem janela aberta, `dispatch` devolve false e a
+                  tecla segue o caminho normal do Compose, então o D-pad navega
+                  as telas como sempre.
                 */
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 UpdateKeyRouter.dispatch(ev.key)
@@ -267,7 +289,12 @@ fun MovieFlixTvApp(
                 if (ev.type != KeyEventType.KeyDown || ev.key != Key.Back) return@onKeyEvent false
                 when (val r = route) {
                     is TvRoute.Player -> { route = TvRoute.Detail(r.title); true }
-                    is TvRoute.Detail -> { route = TvRoute.Home; true }
+                    /*
+                      Voltar do detalhe devolve à lista de ORIGEM (não à tela
+                      inicial). A posição e o card são restaurados pela memória
+                      de foco da própria lista.
+                    */
+                    is TvRoute.Detail -> { route = detailOrigin; true }
                     TvRoute.Login -> { route = TvRoute.Account; true }
                     TvRoute.Home -> false
                     else -> { route = TvRoute.Home; true }
@@ -366,20 +393,20 @@ fun MovieFlixTvApp(
                     when (r) {
                         TvRoute.Home -> TvHomeScreen(
                             vm,
-                            onOpen = { route = TvRoute.Detail(it) },
+                            onOpen = { openDetail(it, TvRoute.Home) },
                             onLoginRequired = {
                                 // Assistir sem sessão → login imediato.
                                 afterLogin = TvRoute.Home
                                 route = TvRoute.Login
                             },
                         )
-                        TvRoute.Movies -> TvCatalogScreen(vm, "movie") { route = TvRoute.Detail(it) }
-                        TvRoute.Series -> TvCatalogScreen(vm, "tv") { route = TvRoute.Detail(it) }
+                        TvRoute.Movies -> TvCatalogScreen(vm, "movie") { openDetail(it, TvRoute.Movies) }
+                        TvRoute.Series -> TvCatalogScreen(vm, "tv") { openDetail(it, TvRoute.Series) }
                         TvRoute.LiveTv -> TvLiveScreen(vm)
-                        TvRoute.Genres -> TvGenresScreen(vm) { route = TvRoute.Detail(it) }
-                        TvRoute.Search -> TvSearchScreen(vm) { route = TvRoute.Detail(it) }
-                        TvRoute.Favorites -> TvFavoritesScreen(vm) { route = TvRoute.Detail(it) }
-                        TvRoute.History -> TvHistoryScreen(vm) { route = TvRoute.Detail(it) }
+                        TvRoute.Genres -> TvGenresScreen(vm) { openDetail(it, TvRoute.Genres) }
+                        TvRoute.Search -> TvSearchScreen(vm) { openDetail(it, TvRoute.Search) }
+                        TvRoute.Favorites -> TvFavoritesScreen(vm) { openDetail(it, TvRoute.Favorites) }
+                        TvRoute.History -> TvHistoryScreen(vm) { openDetail(it, TvRoute.History) }
                         TvRoute.Plans -> TvPlansScreen(
                             vm,
                             onOpenPix = { route = TvRoute.Pix },
@@ -424,8 +451,13 @@ fun MovieFlixTvApp(
                                     route = TvRoute.Login
                                 }
                             },
-                            onBack = { route = TvRoute.Home },
-                            onOpen = { route = TvRoute.Detail(it) },
+                            onBack = { route = detailOrigin },
+                            /*
+                              Abrir um título relacionado NÃO muda a origem: o
+                              Voltar continua devolvendo à lista de onde a
+                              pessoa veio, não a um detalhe anterior.
+                            */
+                            onOpen = { openDetail(it, detailOrigin) },
                         )
                         else -> {}
                     }
@@ -446,12 +478,25 @@ fun MovieFlixTvApp(
         }
 
         /*
-          A atualização NÃO é mais uma janela por cima do app.
+          ── JANELA DE NOVA ATUALIZAÇÃO ──────────────────────────────────────
 
-          Ela é a rota `TvRoute.Update`, desenhada no mesmo lugar que as outras
-          telas. O cliente pediu uma página de verdade, e uma rota é exatamente
-          isso: o MovieFlix não fica atrás de um véu e o D-pad usa o foco normal
-          do Compose — o mesmo que já funciona em Home, Planos e Configurações.
+          Quando existe versão nova, uma janela centralizada aparece sobre o
+          MovieFlix. O foco inicial fica no botão SIM, ATUALIZAR; a seta para a
+          direita leva a NÃO, DEPOIS; o OK aciona o botão em foco. A janela
+          consome as teclas enquanto existe (não trava a navegação, mas também
+          não deixa o controle vazar para o app de trás).
+
+          "NÃO, DEPOIS" fecha a janela e libera o uso normal do app. A página
+          do menu lateral ("Atualizar") continua existindo para quem quiser
+          atualizar depois.
         */
+        val m = updateManifest
+        if (m != null && !updateDismissed && UpdateManager.isNewer(m, BuildConfig.VERSION_CODE)) {
+            UpdateDialog(
+                manifest = m,
+                installedVersion = BuildConfig.VERSION_NAME,
+                onDismiss = { updateDismissed = true },
+            )
+        }
     }
 }

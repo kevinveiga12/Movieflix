@@ -8,13 +8,12 @@ import { requireAdmin } from '../lib/auth.js'
 /**
  * Distribuição dos aplicativos MovieFlix.
  *
- * ── APK DA TV: PÚBLICO, MARCADO "EM DESENVOLVIMENTO" ────────────────────────
+ * ── APK DA TV: PÚBLICO, PRODUTO LANÇADO ─────────────────────────────────────
  *
- * O proprietário pediu o app de TV na página de downloads, com o aviso de que
- * está em desenvolvimento. Então ele é público agora — mas continua fora de
- * `public/`, porque o arquivo é grande e não deve ser servido como estático
- * sem controle de versão. Ele sai por `GET /api/apps/tv/download`, que é
- * público e responde com `Content-Disposition: attachment`.
+ * O app de TV é um produto oficialmente lançado. Ele é público — mas continua
+ * fora de `public/`, porque o arquivo é grande e não deve ser servido como
+ * estático sem controle de versão. Ele sai por `GET /api/apps/tv/download`,
+ * que é público e responde com `Content-Disposition: attachment`.
  *
  * O caminho antigo (`/api/admin/apps/tv/download`, atrás de `requireAdmin`)
  * continua existindo para o painel administrativo.
@@ -101,8 +100,10 @@ const publicRouter = Router()
 /**
  * GET /api/apps — o que o site mostra publicamente.
  *
- * Três aplicativos: Android, iOS e TV. O de TV vem com `status: 'beta'` e
- * `notice`, que é o que a página usa para desenhar o selo "em desenvolvimento".
+ * Três aplicativos: Android, iOS e TV. O de TV é um produto lançado: a página
+ * mostra a versão atual, a data da última atualização, o botão de download e o
+ * histórico de alterações — todos vindos do manifesto oficial
+ * (`storage/apps/tv-version.json`), nunca de um literal no código.
  */
 publicRouter.get('/', (_req, res) => {
   const apk = fileInfo(ANDROID_APK)
@@ -160,18 +161,25 @@ publicRouter.get('/', (_req, res) => {
         Ao gerar um APK novo, atualize aqui, em src/pages/SettingsPages.tsx e o
         versionName em tv/android/app/build.gradle.kts — os três.
       */
-      version: tvManifest?.version || '1.0.15',
+      version: tvManifest?.version || '1.0.20',
       minAndroid: '8.0',
       sizeBytes: tv.sizeBytes || 10972593,
-      updatedAt: tv.updatedAt,
+      /*
+        Data da última atualização: a do MANIFESTO (quando a versão foi
+        publicada) e, na falta dela, a do arquivo em disco. É o que a página
+        mostra como "última atualização" — nunca uma data fixa no código.
+      */
+      updatedAt: tvManifest?.publishedAt || tv.updatedAt,
+      releaseDate: tvManifest?.publishedAt || tv.updatedAt,
       url: '/api/apps/tv/download',
       fallbackUrl: TV_APK_CDN,
       /*
-        1.0.6 é a versão de produção: ordenação, pesquisa direta, proteção de
-        tela e atualizador integrado. O selo "beta" foi removido — o app não é
-        mais apresentado como em desenvolvimento.
+        Histórico de alterações da versão publicada. Vem do manifesto, que o
+        workflow de build preenche a cada release — a página não mantém uma
+        cópia própria que envelhece.
       */
-      updateNote: 'diálogo de atualização navegável pelo controle remoto',
+      changelog: Array.isArray(tvManifest?.notes) ? tvManifest.notes : [],
+      updateNote: Array.isArray(tvManifest?.notes) ? (tvManifest.notes[0] ?? '') : '',
       platforms: ['Android TV', 'Google TV', 'TV Box'],
     },
   })
@@ -288,8 +296,15 @@ publicRouter.get('/tv/version', (req, res) => {
     */
     sha256: sha,
     notes: verified ? (manifest.notes ?? []) : [],
+    /*
+      Histórico de alterações e data de publicação, com o mesmo nome que a
+      página de downloads usa. `notes` continua existindo porque o app já lê
+      esse campo; `changelog` é o alias público para o site.
+    */
+    changelog: verified ? (manifest.notes ?? []) : [],
     mandatory: verified ? Boolean(manifest.mandatory) : false,
     publishedAt: verified ? (manifest.publishedAt ?? null) : null,
+    releaseDate: verified ? (manifest.publishedAt ?? null) : null,
     minSupportedVersionCode: verified ? Number(manifest.minSupportedVersionCode ?? 0) : 0,
   })
 })

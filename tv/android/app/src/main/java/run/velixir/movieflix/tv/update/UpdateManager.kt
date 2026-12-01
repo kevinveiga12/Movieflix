@@ -3,6 +3,7 @@ package run.velixir.movieflix.tv.update
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -162,9 +163,54 @@ object UpdateManager {
             error("O arquivo baixado está corrompido (hash não confere). Tente novamente.")
         }
 
+        /*
+          Assinatura: o APK baixado TEM de estar assinado com a MESMA chave do
+          app instalado. Sem isto, o Android recusaria a instalação por cima (e
+          um APK de terceiro poderia se passar pelo MovieFlix). Verificamos
+          antes de abrir o instalador, para dar uma mensagem clara em vez de
+          deixar o sistema falhar sem explicação.
+        */
+        if (!assinaturaConfere(context, out)) {
+            out.delete()
+            error("A assinatura da atualização não confere com a do MovieFlix instalado. Instalação recusada por segurança.")
+        }
+
         onProgress(100)
         out
     }
+
+    /**
+     * O APK baixado está assinado com a mesma chave do app instalado?
+     *
+     * Compara o certificado de assinatura do arquivo com o do pacote atual.
+     * Em caso de dúvida (não foi possível ler o arquivo), devolve `false`: é
+     * mais seguro recusar do que instalar algo que não conseguimos verificar.
+     */
+    private fun assinaturaConfere(context: Context, apk: File): Boolean = runCatching {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+        val pm = context.packageManager
+        val instalado = pm.getPackageInfo(context.packageName, flags)
+        val novo = pm.getPackageArchiveInfo(apk.absolutePath, flags) ?: return@runCatching false
+
+        fun certs(info: android.content.pm.PackageInfo): Set<String> {
+            val bytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.signingInfo?.apkContentsSigners?.map { it.toByteArray() }
+            } else {
+                @Suppress("DEPRECATION")
+                info.signatures?.map { it.toByteArray() }
+            } ?: emptyList()
+            return bytes.map { MessageDigest.getInstance("SHA-256").digest(it).joinToString("") { b -> "%02x".format(b) } }.toSet()
+        }
+
+        val a = certs(instalado)
+        val b = certs(novo)
+        a.isNotEmpty() && a == b
+    }.getOrDefault(false)
 
     private fun sha256(file: File): String {
         val md = MessageDigest.getInstance("SHA-256")

@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -68,6 +71,63 @@ import run.velixir.movieflix.tv.ui.theme.MfSectionTitle
      .badge--red / --purple
      .section-title      barrinha 4px degradê vermelho→roxo
    ========================================================================== */
+
+/**
+ * ── MEMÓRIA DE FOCO (BOTÃO VOLTAR INTELIGENTE) ──────────────────────────────
+ *
+ * O pedido: ao voltar de um título, a pessoa deve reencontrar a lista anterior
+ * na MESMA posição e com o MESMO card selecionado — em Filmes, Séries,
+ * Categorias, Busca, Favoritos, Histórico, temporadas, episódios e conteúdos
+ * relacionados.
+ *
+ * O problema: cada tela é reconstruída ao voltar, então o foco cairia no
+ * primeiro card. Esta memória guarda, por ESCOPO (a tela), qual card estava
+ * focado e em que índice ele estava. Quando a tela volta a compor, o card
+ * lembrado pede o foco e a grade rola até ele.
+ *
+ * É um objeto simples, fora do Compose, de propósito: escrever aqui NÃO dispara
+ * recomposição (nada de laço de foco). A leitura acontece só na composição
+ * inicial da tela, que é exatamente quando queremos restaurar.
+ */
+object TvFocusMemory {
+    private val keys = mutableMapOf<String, String>()
+    private val indexes = mutableMapOf<String, Int>()
+    private val strings = mutableMapOf<String, String>()
+
+    fun remember(scope: String, key: String, index: Int) {
+        keys[scope] = key
+        indexes[scope] = index
+    }
+
+    fun key(scope: String): String? = keys[scope]
+    fun index(scope: String): Int = indexes[scope] ?: 0
+
+    /** Estado simples por escopo (ex.: gênero escolhido, termo de busca). */
+    fun putString(scope: String, value: String) {
+        strings[scope] = value
+    }
+
+    fun string(scope: String): String? = strings[scope]
+}
+
+/**
+ * Aplica a memória de foco a um item focável.
+ *
+ * Se este item é o que estava focado quando a tela foi deixada, ele pede o foco
+ * assim que compõe. Ao ganhar foco, grava a própria chave e índice — é o que a
+ * próxima visita vai restaurar.
+ */
+@Composable
+fun Modifier.tvFocusMemory(scope: String, key: String, index: Int): Modifier {
+    val requester = remember { FocusRequester() }
+    val isTarget = TvFocusMemory.key(scope) == key
+    LaunchedEffect(isTarget) {
+        if (isTarget) runCatching { requester.requestFocus() }
+    }
+    return this
+        .focusRequester(requester)
+        .onFocusChanged { if (it.isFocused) TvFocusMemory.remember(scope, key, index) }
+}
 
 /** Barrinha vertical em degradê que precede todo título de seção no site. */
 @Composable
@@ -151,12 +211,20 @@ fun TvPosterCard(
       o correto para um carrossel.
     */
     fillWidth: Boolean = false,
+    /** Chave de memória de foco: permite restaurar o card selecionado ao voltar. */
+    focusKey: String? = null,
+    focusScope: String = "",
+    focusIndex: Int = 0,
 ) {
     var focused by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(width.dp))
+            .then(
+                if (focusKey != null) Modifier.tvFocusMemory(focusScope, focusKey, focusIndex)
+                else Modifier,
+            )
             .onFocusChanged { focused = it.isFocused }
             .clickable(onClick = onClick)
             /*
@@ -324,6 +392,8 @@ fun TvRow(
     items: List<Title>,
     onItemClick: (Title) -> Unit,
     cardWidth: Int = 168,
+    /** Escopo de memória de foco: restaura o card selecionado ao voltar. */
+    focusScope: String = "",
 ) {
     if (items.isEmpty()) return
     Column(Modifier.padding(bottom = 26.dp)) {
@@ -336,7 +406,13 @@ fun TvRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(items, key = { "${it.type}-${it.tmdbId}" }) { t ->
-                TvPosterCard(t, onClick = { onItemClick(t) }, width = cardWidth)
+                TvPosterCard(
+                    t,
+                    onClick = { onItemClick(t) },
+                    width = cardWidth,
+                    focusKey = if (focusScope.isNotEmpty()) "${t.type}-${t.tmdbId}" else null,
+                    focusScope = focusScope,
+                )
             }
         }
     }

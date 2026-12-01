@@ -281,6 +281,10 @@ jobs:
           data.setdefault('notes', [])
           data.setdefault('mandatory', False)
           data.setdefault('minSupportedVersionCode', 0)
+          # Aliases públicos que a página de downloads lê. Mantidos em sincronia
+          # com `notes`/`publishedAt` AQUI, no build — nunca escritos à mão.
+          data['releaseDate'] = data['publishedAt']
+          data['changelog'] = data['notes']
           json.dump(data, open(path, 'w'), ensure_ascii=False, indent=2)
           print('manifesto atualizado:', path)
           PY

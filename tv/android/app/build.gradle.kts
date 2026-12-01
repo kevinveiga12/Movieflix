@@ -105,9 +105,32 @@ android {
 
           Esta versão sobe para 21 para que a correção chegue de fato aos
           aparelhos. Nenhuma funcionalidade foi removida.
+
+          1.0.21 — atualizador automático, botão Voltar inteligente e player.
+
+          • JANELA DE ATUALIZAÇÃO. Ao abrir o app, se houver versão nova, uma
+            janela centralizada aparece sobre o MovieFlix com o foco inicial no
+            botão SIM, ATUALIZAR. A seta para a direita leva a NÃO, DEPOIS; o OK
+            aciona o botão em foco; o foco é claramente visível. A janela não
+            trava a navegação e o BACK fecha quando a atualização é opcional.
+
+          • AVISO DE QUALIDADE. O selo de qualidade (ex.: 720p) aparece quando o
+            vídeo inicia e desaparece sozinho após ~3,5 s, com transição suave.
+            Não fica mais permanentemente sobre o filme. Vale para filmes,
+            séries e episódios, e reinicia a cada nova reprodução.
+
+          • BOTÃO VOLTAR INTELIGENTE. Voltar fecha apenas a tela atual e devolve
+            a pessoa à lista anterior, na MESMA posição e com o MESMO card
+            selecionado — em Filmes, Séries, Categorias, Busca, Favoritos,
+            Histórico, temporadas, episódios e conteúdos relacionados. Não
+            reinicia a tela inicial nem perde o foco.
+
+          versionCode 23 (o 1.0.20 saiu como 22). Instalar por cima preserva
+          login, assinatura e dados porque o applicationId e a chave de
+          assinatura são os mesmos.
         */
-        versionCode = 22
-        versionName = "1.0.20"
+        versionCode = 23
+        versionName = "1.0.21"
 
         val api = (project.findProperty("movieflixApi") as String?) ?: "https://movieflix.velixir.run"
         buildConfigField("String", "API_BASE_URL", "\"$api\"")
