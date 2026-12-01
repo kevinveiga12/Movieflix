@@ -214,6 +214,17 @@ function toCategoryCode(label) {
     'Música': 'musica',
     Variedades: 'variedades',
     entretenimento: 'entretenimento',
+    /*
+      CATEGORIAS DO CATÁLOGO BRASILEIRO (30/11/2026).
+
+      O importador novo (`scripts/import-live-br.mjs`) classifica em
+      "Religiosos" e "Educação e cultura" — dois grupos que existem de verdade
+      na TV brasileira (17 e 8 canais na medição) e que antes caíam em
+      "Variedades" por falta de mapeamento. Sem estas duas linhas, 25 canais
+      apareciam no meio de um balde de 68 variedades.
+    */
+    Religiosos: 'religiosos',
+    'Educação e cultura': 'educacao',
   }
   return map[label] || 'variedades'
 }
@@ -278,6 +289,8 @@ export const LIVE_CATEGORIES = [
   { code: 'documentarios', label: 'Documentários' },
   { code: 'musica', label: 'Música' },
   { code: 'infantis', label: 'Infantil' },
+  { code: 'religiosos', label: 'Religiosos' },
+  { code: 'educacao', label: 'Educação e cultura' },
   { code: 'variedades', label: 'Variedades' },
 ]
 

@@ -18,20 +18,41 @@ const baseArg = args.indexOf('--base')
 const BASE = baseArg >= 0 ? args[baseArg + 1] : 'http://127.0.0.1:3999'
 const SECRET = process.env.LIVE_TV_TICKET_SECRET || 'testsecret123'
 
-/** Canais que quebravam antes da correção (segmento em host diferente). */
+/**
+ * Canais testados.
+ *
+ * ══════════════════════════════════════════════════════════════════════════
+ * POR QUE A LISTA MUDOU (30/11/2026)
+ * ══════════════════════════════════════════════════════════════════════════
+ *
+ * Antes: `30a-golf-kingdom`, `abn-afghanistan`, `abc-wtvq-dt`, `akc-tv` —
+ * canais ESTRANGEIROS que vinham das fontes `us.m3u`/`ar.m3u` do importador
+ * antigo. Eles saíram do catálogo de propósito: o pedido proíbe canais
+ * estrangeiros para inflar a contagem, e 339 dos 469 canais eram de fora.
+ *
+ * Manter esses ids aqui faria o teste falhar com 404 para sempre — não porque
+ * o proxy quebrou, mas porque o canal não existe mais. Um teste que falha por
+ * um motivo que não é o que ele mede é pior que nenhum teste: ele treina quem
+ * lê a ignorar o vermelho.
+ *
+ * A lista agora é de canais BRASILEIROS reais, cobrindo os dois casos que
+ * importam: segmento no MESMO host do manifesto e segmento em host DIFERENTE
+ * (o caso que a allowlist dinâmica resolveu).
+ */
 const TARGETS = [
+  // Segmento em host diferente do manifesto (o caso da allowlist dinâmica).
   'sbt-news',
   'red-bull-tv-br',
-  '30a-golf-kingdom',
-  'abn-afghanistan',
-  'abc-wtvq-dt',
-  'akc-tv',
   'times-brasil',
-  // Controle: canais que já funcionavam (mesmo host).
   'sbt-interior',
+  // Segmento no mesmo host.
   'record',
   'cnn-brasil',
   'nickelodeon',
+  'band',
+  'band-sports',
+  'aratu-on',
+  'amazon-sat',
 ]
 
 function ticket(channelId) {

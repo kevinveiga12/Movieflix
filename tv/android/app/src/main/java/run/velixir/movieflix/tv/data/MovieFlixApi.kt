@@ -373,7 +373,7 @@ class MovieFlixApi(
      * abria. O ticket é pedido com a sessão em `liveTicket()`.
      */
     fun liveStreamUrl(channelId: String, ticket: String): String =
-        "$baseUrl/api/live-tv/stream?c=${enc(channelId)}&t=${enc(ticket)}"
+        "$baseUrl/api/live-tv/stream/index.m3u8?c=${enc(channelId)}&t=${enc(ticket)}"
 
     /**
      * Ticket de reprodução de um canal (curto, preso ao canal).

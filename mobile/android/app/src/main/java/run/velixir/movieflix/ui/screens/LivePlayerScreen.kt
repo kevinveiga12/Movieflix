@@ -179,7 +179,26 @@ fun LivePlayerScreen(
                 .setMinPlaybackSpeed(0.97f)
                 .setMaxPlaybackSpeed(1.03f)
                 .build()
-            setMediaItem(MediaItem.Builder().setUri(currentUrl).setLiveConfiguration(live).build())
+            setMediaItem(
+                MediaItem.Builder()
+                    .setUri(currentUrl)
+                    /*
+                      MIME EXPLÍCITO — a correção da causa raiz.
+
+                      `MediaItem.fromUri`/`setUri` sem MIME faz o ExoPlayer
+                      inferir o tipo pela EXTENSÃO da URL. A rota do proxy não
+                      tinha extensão, então ele montava um
+                      `ProgressiveMediaSource` (MP4) e tentava ler o manifesto
+                      HLS como vídeo — falhava sempre, com "reconectando".
+
+                      A URL agora termina em `/index.m3u8` E o MIME é declarado:
+                      qualquer uma das duas bastaria, as duas juntas sobrevivem
+                      a uma mudança futura em qualquer lado.
+                    */
+                    .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                    .setLiveConfiguration(live)
+                    .build(),
+            )
             playWhenReady = true
             prepare()
         }

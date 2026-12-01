@@ -91,7 +91,7 @@ export async function fetchLiveChannels(): Promise<{
 export function liveStreamUrl(channelId: string, ticket: string): string {
   const c = encodeURIComponent(channelId)
   const t = encodeURIComponent(ticket)
-  return `/api/live-tv/stream?c=${c}&t=${t}`
+  return `/api/live-tv/stream/index.m3u8?c=${c}&t=${t}`
 }
 
 /**

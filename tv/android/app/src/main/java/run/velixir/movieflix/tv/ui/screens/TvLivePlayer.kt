@@ -3,6 +3,7 @@ package run.velixir.movieflix.tv.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -42,8 +45,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -56,29 +60,92 @@ import run.velixir.movieflix.tv.ui.theme.MfSans
 /* ==========================================================================
    PLAYER DA TV AO VIVO — Android TV.
 
-   ════════════════════════════════════════════════════════════════════════════
-   POR QUE ESTE ARQUIVO EXISTE (e não reaproveita TvPlayerScreen.kt)
-   ════════════════════════════════════════════════════════════════════════════
+   ══════════════════════════════════════════════════════════════════════════
+   A CAUSA DO "CONECTANDO → RECONECTANDO 1/2/3 → NÃO FOI POSSÍVEL CONECTAR"
+   ══════════════════════════════════════════════════════════════════════════
 
-   O player de filmes/séries tem: retomada de progresso, cadeia de fontes
-   alternativas, teto de qualidade por plano, botões de episódio, avanço
-   automático, gravação de histórico. Nada disso faz sentido ao vivo — e o
-   pedido proíbe explicitamente tocar nele.
+   O player montava o item assim:
 
-   Reaproveitar aquele composable significaria passar 8 parâmetros "desligados"
-   e arriscar que uma mudança futura no player de filmes quebrasse a TV ao vivo
-   (ou o contrário). Um player de ~150 linhas, separado, é mais seguro.
+       setMediaItem(MediaItem.fromUri(streamUrl))
 
-   O que ele faz:
-     • ExoPlayer próprio, com `MediaItem` apontando para o NOSSO proxy;
-     • tela cheia sempre (é TV ao vivo: não há "modo normal");
-     • indicador de carregamento;
-     • reconexão controlada: 3 tentativas com espera crescente;
-     • Voltar fecha o player (BackHandler ANTES do resto do app);
-     • OK pausa/retoma; o overlay de informações some sozinho em 4 s.
+   e `streamUrl` era `.../api/live-tv/stream?c=record&t=...` — SEM extensão.
+
+   O ExoPlayer decide o tipo de mídia por `Util.inferContentType(uri)`, que
+   olha a EXTENSÃO do último segmento do caminho. Sem `.m3u8` ele devolve
+   CONTENT_TYPE_OTHER, e o `DefaultMediaSourceFactory` monta um
+   **ProgressiveMediaSource** — o mesmo que usa para um MP4.
+
+   Resultado: o ExoPlayer baixava o manifesto HLS (texto) e tentava
+   interpretá-lo como MP4. O `Mp4Extractor` não achava a caixa `ftyp`, lançava
+   `ParserException`, o listener contava uma tentativa, recarregava o MESMO
+   item, falhava de novo — três vezes — e desistia. Era exatamente a sequência
+   que o usuário descreveu, e ela acontecia com TODOS os canais, inclusive os
+   que o servidor servia perfeitamente.
+
+   O proxy nunca esteve quebrado: manifesto, variante e segmento respondem 200
+   com bytes reais (verificado com o servidor local). Quem errava era o
+   cliente, ao não dizer que aquilo era HLS.
+
+   A CORREÇÃO, em duas camadas independentes:
+     1. a URL passa a terminar em `/index.m3u8` (a rota já aceita `/stream/:ext`);
+     2. o `MediaItem` declara `setMimeType(MimeTypes.APPLICATION_M3U8)`.
+
+   Qualquer uma das duas bastaria. As duas juntas sobrevivem a uma mudança
+   futura em qualquer lado — se alguém encurtar a URL de novo, o MIME segura;
+   se o MIME for removido, a extensão segura.
+
+   ══════════════════════════════════════════════════════════════════════════
+   RECUPERAÇÃO DE FALHAS
+   ══════════════════════════════════════════════════════════════════════════
+
+   Antes: 3 tentativas automáticas e, no fim, um texto morto na tela. O usuário
+   não tinha como tentar de novo sem sair e voltar.
+
+   Agora: no máximo 3 tentativas automáticas com espera crescente (1,2 s →
+   2,4 s → 3,6 s), e depois um botão "Tentar novamente" focável pelo D-pad.
+   A mensagem diz QUAL foi o problema (rede, manifesto, decodificação), não um
+   genérico "não foi possível conectar". Nunca há laço infinito: o contador só
+   reinicia por ação do usuário.
 
    NÃO aplica teto de qualidade: TV ao vivo é outro recurso, com outra regra.
    ========================================================================== */
+
+/** Quantas tentativas automáticas antes de entregar o botão ao usuário. */
+private const val MAX_AUTO_RETRIES = 3
+
+/**
+ * Traduz o erro do ExoPlayer numa frase que o usuário entende.
+ *
+ * O código numérico sozinho não ajuda ninguém na sala; o que importa é se o
+ * problema é a rede, o manifesto do canal ou o formato do vídeo.
+ */
+private fun describeError(e: PlaybackException?): String {
+    if (e == null) return "Não foi possível conectar a este canal."
+    return when (e.errorCode) {
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+        PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+        PlaybackException.ERROR_CODE_IO_UNSPECIFIED ->
+            "Falha de rede ao buscar o canal. Verifique a conexão da TV."
+
+        PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+        PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE,
+        PlaybackException.ERROR_CODE_IO_NO_PERMISSION ->
+            "O servidor do canal recusou a transmissão."
+
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
+            "O canal enviou uma transmissão em formato inválido."
+
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
+            "Este aparelho não consegue decodificar o vídeo deste canal."
+
+        else -> "Não foi possível conectar a este canal."
+    }
+}
 
 @Composable
 fun TvLivePlayer(
@@ -92,8 +159,10 @@ fun TvLivePlayer(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var showInfo by remember { mutableStateOf(true) }
-    var retries by remember { mutableStateOf(0) }
+    var retries by remember { mutableIntStateOf(0) }
     var paused by remember { mutableStateOf(false) }
+    // Muda a cada "Tentar novamente": reinicia o player sem recriar o composable.
+    var attempt by remember { mutableIntStateOf(0) }
 
     /*
       FOCO PARA O D-PAD.
@@ -103,6 +172,7 @@ fun TvLivePlayer(
       assim que o player monta e o mantemos enquanto ele estiver aberto.
     */
     val focus = remember { FocusRequester() }
+    val retryFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
     }
@@ -111,9 +181,23 @@ fun TvLivePlayer(
     // sobre qualquer tratador global.
     BackHandler(enabled = true) { onClose() }
 
-    val player = remember(streamUrl) {
+    /*
+      O ITEM DE MÍDIA — a correção da causa raiz.
+
+      `setMimeType(APPLICATION_M3U8)` é o que faz o `DefaultMediaSourceFactory`
+      escolher `HlsMediaSource` em vez de `ProgressiveMediaSource`. Sem isto, o
+      ExoPlayer tenta ler o manifesto como MP4 e falha sempre.
+    */
+    val mediaItem = remember(streamUrl) {
+        MediaItem.Builder()
+            .setUri(streamUrl)
+            .setMimeType(MimeTypes.APPLICATION_M3U8)
+            .build()
+    }
+
+    val player = remember(streamUrl, attempt) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(streamUrl))
+            setMediaItem(mediaItem)
             playWhenReady = true
             prepare()
         }
@@ -141,11 +225,12 @@ fun TvLivePlayer(
 
             override fun onPlayerError(e: PlaybackException) {
                 loading = false
-                if (retries < 3) {
+                if (retries < MAX_AUTO_RETRIES) {
                     retries += 1
-                    error = "Reconectando… ($retries/3)"
+                    error = "Reconectando… ($retries/$MAX_AUTO_RETRIES)"
                 } else {
-                    error = "Não foi possível conectar a este canal."
+                    // Tentativas esgotadas: mensagem específica + botão manual.
+                    error = describeError(e)
                 }
             }
         }
@@ -156,11 +241,17 @@ fun TvLivePlayer(
         }
     }
 
-    // Reconexão: espera crescente e recarrega o mesmo item.
+    /*
+      RECONEXÃO AUTOMÁTICA — com teto.
+
+      Espera crescente (1,2 s → 2,4 s → 3,6 s) para não martelar um servidor que
+      já está com problema. Ao chegar em MAX_AUTO_RETRIES, para: quem decide
+      tentar de novo é o usuário, pelo botão.
+    */
     LaunchedEffect(error, retries) {
-        if (error != null && retries in 1..3) {
-            delay(1500L * retries)
-            player.setMediaItem(MediaItem.fromUri(streamUrl))
+        if (error != null && retries in 1..MAX_AUTO_RETRIES) {
+            delay(1200L * retries)
+            player.setMediaItem(mediaItem)
             player.prepare()
             player.playWhenReady = true
         }
@@ -172,6 +263,12 @@ fun TvLivePlayer(
             delay(4000)
             showInfo = false
         }
+    }
+
+    // Erro definitivo: o foco vai para o botão, senão o D-pad não o alcança.
+    val exhausted = error != null && retries >= MAX_AUTO_RETRIES
+    LaunchedEffect(exhausted) {
+        if (exhausted) runCatching { retryFocus.requestFocus() }
     }
 
     Box(
@@ -189,11 +286,12 @@ fun TvLivePlayer(
               componente interno; devolvemos `true` para consumi-la e impedir
               que o D-pad mova o foco para fora do player.
 
-              OK/Enter continua com o PlayerView (play/pause) e Voltar com o
-              BackHandler acima — nenhum conflito com estes dois.
+              Com o erro esgotado, as setas ficam livres para o botão — por isso
+              o `if (!exhausted)`.
             */
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (exhausted) return@onPreviewKeyEvent false
                 when (ev.key) {
                     Key.DirectionUp -> {
                         if (onPrev != null) {
@@ -254,7 +352,20 @@ fun TvLivePlayer(
                         fontFamily = MfSans,
                         fontSize = 15.sp,
                     )
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(18.dp))
+                    if (exhausted) {
+                        RetryButton(
+                            focusRequester = retryFocus,
+                            onClick = {
+                                // Reinicia o ciclo: novo player, contador zerado.
+                                retries = 0
+                                error = null
+                                loading = true
+                                attempt += 1
+                            },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
                     Text(
                         "Voltar para a lista",
                         color = MfColors.TextDim,
@@ -313,5 +424,40 @@ fun TvLivePlayer(
                 }
             }
         }
+    }
+}
+
+/**
+ * Botão "Tentar novamente".
+ *
+ * `focusable()` explícito + `focusRequester`: sem os dois, o D-pad não chega
+ * nele (o mesmo problema que já apareceu no diálogo de atualização). O anel
+ * vermelho é o mesmo vocabulário de foco do resto do app.
+ */
+@Composable
+private fun RetryButton(focusRequester: FocusRequester, onClick: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (focused) MfColors.Red else MfColors.BgCard)
+            .border(
+                2.dp,
+                if (focused) MfColors.RedBright else MfColors.Border,
+                RoundedCornerShape(999.dp),
+            )
+            .focusRequester(focusRequester)
+            .onFocusChanged { focused = it.isFocused }
+            .focusable()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 26.dp, vertical = 12.dp),
+    ) {
+        Text(
+            "Tentar novamente",
+            color = MfColors.Text,
+            fontFamily = MfSans,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }

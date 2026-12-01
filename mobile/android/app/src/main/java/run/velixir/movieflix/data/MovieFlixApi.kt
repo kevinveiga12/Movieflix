@@ -137,7 +137,7 @@ class MovieFlixApi(
     fun liveStreamUrl(channelId: String, ticket: String): String {
         val c = java.net.URLEncoder.encode(channelId, "UTF-8")
         val t = java.net.URLEncoder.encode(ticket, "UTF-8")
-        return "$baseUrl/api/live-tv/stream?c=$c&t=$t"
+        return "$baseUrl/api/live-tv/stream/index.m3u8?c=$c&t=$t"
     }
 
     /**
