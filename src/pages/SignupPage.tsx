@@ -35,7 +35,7 @@ export function SignupPage() {
     if (needsConfirmation) setDone(true)
     else {
       /**
-       * Conta criada. O mês grátis NÃO é mais automático: quem libera é o
+       * Conta criada. O período grátis NÃO é mais automático: quem libera é o
        * administrador, por um código de 6 dígitos. Então o cliente vai direto
        * para a tela de planos, onde também encontra o caminho do WhatsApp.
        */

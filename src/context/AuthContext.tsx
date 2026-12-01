@@ -189,7 +189,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return { error: friendly(data.error ?? `Falha no cadastro (HTTP ${res.status}).`), needsConfirmation: false }
           }
           // Guarda o resultado do benefício para a tela de cadastro informar
-          // com honestidade se os 30 dias foram concedidos ou não.
+          // com honestidade se os 7 dias foram concedidos ou não.
           try {
             sessionStorage.setItem('mf_signup_trial', JSON.stringify(data.trial ?? null))
           } catch {

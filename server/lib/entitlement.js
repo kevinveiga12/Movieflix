@@ -9,10 +9,10 @@ import { getFreeTrialDays } from './free-trial-config.js'
  * REGRA DE NEGÓCIO ATUAL (definida pelo proprietário em 2026-11-18):
  *   1. Assistir exige conta autenticada.
  *   2. O MÊS GRÁTIS NÃO É AUTOMÁTICO. Criar conta não concede nada.
- *      Quem libera 30 dias é o ADMINISTRADOR, gerando um código de 6 dígitos
+ *      Quem libera 7 dias é o ADMINISTRADOR, gerando um código de 6 dígitos
  *      para o cliente (ver server/lib/trial-codes.js). O cliente digita o
  *      código na aba de contas.
- *   3. Depois do mês grátis, só com plano pago.
+ *   3. Depois do período grátis, só com plano pago.
  *   4. Administrador é isento de tudo.
  *
  * Onde a decisão é tomada (sempre no servidor):
@@ -64,8 +64,8 @@ export async function resolveUser(token) {
  * Decide se o usuário pode reproduzir um título.
  *
  * REGRA DE NEGÓCIO (definida pelo proprietário em 2026-11-18):
- *   Criar conta NÃO concede mês grátis. O benefício é liberado pelo
- *   administrador por código de 6 dígitos; depois de 30 dias, só com plano.
+ *   Criar conta NÃO concede período grátis. O benefício é liberado pelo
+ *   administrador por código de 6 dígitos; depois de 7 dias, só com plano.
  *   Contas antigas (sem marca) mantêm o cálculo por `created_at` até o fim.
  *
  * Onde a decisão é tomada:
@@ -165,7 +165,7 @@ export function accessState(user) {
      * Conta sem benefício. Dois motivos possíveis, e a diferença importa para
      * a mensagem que o cliente lê:
      *
-     *   - `no_trial`   → regra atual: ninguém ganha mês grátis no cadastro. O
+     *   - `no_trial`   → regra atual: ninguém ganha período grátis no cadastro. O
      *                    benefício é liberado pelo administrador por código.
      *   - `trial_used` → regra anterior: o aparelho já havia consumido.
      *
@@ -223,9 +223,9 @@ export async function authorizePlayback({ token }) {
       status: 402,
       message:
         state.reason === 'trial_expired'
-          ? 'Seu mês grátis terminou. Contrate um plano para continuar assistindo.'
+          ? 'Seu período grátis terminou. Contrate um plano para continuar assistindo.'
           : state.reason === 'no_trial'
-            ? 'Sua conta está ativa. Para assistir, escolha um plano ou peça seu mês grátis pelo WhatsApp.'
+            ? 'Sua conta está ativa. Para assistir, escolha um plano ou peça seu teste grátis de 7 dias pelo WhatsApp.'
             : state.reason === 'trial_used'
               ? 'O período grátis deste aparelho já foi utilizado. Escolha um plano para assistir.'
               : state.reason === 'account_disabled'

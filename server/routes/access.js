@@ -328,7 +328,7 @@ router.post('/playback/authorize', strict, async (req, res, next) => {
 /**
  * GET /api/subscription — situação real de acesso da conta.
  *
- * Devolve o mês grátis (com a data em que termina) ou o plano pago vigente.
+ * Devolve o período grátis (com a data em que termina) ou o plano pago vigente.
  * A decisão vem de `accessState`, que lê `created_at` do Auth e `app_metadata`
  * — nunca `user_metadata`.
  */
@@ -403,7 +403,7 @@ router.post('/trial/redeem', redeemLimiter, async (req, res, next) => {
         granted: true,
         days: result.days,
         endsAt: result.endsAt,
-        message: `Pronto! Seu mês grátis está liberado até ${new Date(result.endsAt).toLocaleDateString('pt-BR')}.`,
+        message: `Pronto! Seus 7 dias grátis estão liberados até ${new Date(result.endsAt).toLocaleDateString('pt-BR')}.`,
       })
     }
 
@@ -417,7 +417,7 @@ router.post('/trial/redeem', redeemLimiter, async (req, res, next) => {
       already_active: 'Sua conta já tem um período grátis ou plano ativo.',
       user_not_found: 'Não encontramos sua conta. Saia e entre novamente.',
       service_role_ausente: 'Não foi possível validar o código agora. Tente em instantes.',
-      write_failed: 'Não foi possível liberar o mês grátis agora. Tente em instantes.',
+      write_failed: 'Não foi possível liberar o período grátis agora. Tente em instantes.',
     }
 
     const status =

@@ -4,7 +4,7 @@ import { adminEmails } from './profile.js'
 import { getFreeTrialDays } from './free-trial-config.js'
 
 /**
- * Registro do benefício de 30 dias grátis — por E-MAIL e por DISPOSITIVO.
+ * Registro do benefício de 7 dias grátis — por E-MAIL e por DISPOSITIVO.
  *
  * PROBLEMA QUE ISTO RESOLVE (relatado pelo proprietário em 2026-11-18)
  *   A regra anterior concedia 30 dias a qualquer conta nova, calculados de
@@ -205,7 +205,7 @@ async function recordClaims({ keys, userId, email }) {
  * Concede (ou nega) o benefício para uma conta que está sendo criada.
  *
  * Devolve { granted, endsAt, reason }.
- *  - `granted: true`  → 30 dias a partir de agora.
+ *  - `granted: true`  → 7 dias a partir de agora.
  *  - `granted: false` → conta existe, sem benefício (`device_used`).
  */
 export async function grantTrialForNewUser({ req, res, email }) {

@@ -506,7 +506,7 @@ router.get('/users', async (req, res, next) => {
  * `plan_code`/`period` são OPCIONAIS. Quando informados, concedem o plano na
  * mesma chamada (mesma regra de /users/:id/plan: soma ao fim do plano vigente).
  * Sem eles, a conta nasce sem plano — exatamente como um cadastro normal, que
- * hoje não ganha mês grátis automático.
+ * hoje não ganha período grátis automático.
  */
 router.post('/users', async (req, res, next) => {
   try {
@@ -545,7 +545,7 @@ router.post('/users', async (req, res, next) => {
 
     const userId = result.user?.id
 
-    // Marca a conta como "sem mês grátis automático" — a MESMA marca que o
+    // Marca a conta como "sem período grátis automático" — a MESMA marca que o
     // cadastro público grava. Sem ela, `accessState` cairia no cálculo legado
     // por `created_at` e daria 30 dias de graça por engano.
     try {
@@ -931,9 +931,9 @@ router.post('/users/:id/plan', async (req, res, next) => {
 })
 
 /* ────────────────────────────────────────────────────────────────────────────
- * CÓDIGO DE 1 MÊS GRÁTIS
+ * CÓDIGO DE 7 DIAS GRÁTIS
  *
- * O mês grátis deixou de ser automático. O administrador gera um código de 6
+ * O período grátis deixou de ser automático. O administrador gera um código de 6
  * dígitos para um cliente específico, passa o código para ele (WhatsApp) e o
  * cliente digita na aba de contas. A validação e a liberação acontecem no
  * servidor (POST /api/trial/redeem).

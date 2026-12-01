@@ -51,7 +51,7 @@ import crypto from 'node:crypto'
  * SEM PLANO / MÊS GRÁTIS
  * ══════════════════════════════════════════════════════════════════════════════
  *
- * Quem está no mês grátis (ou sem plano reconhecido) recebe o limite do Básico
+ * Quem está no período grátis (ou sem plano reconhecido) recebe o limite do Básico
  * (720p) — é o piso da tabela, e é o que o pedido chama de "plano simples".
  * Administrador é isento e recebe o teto (4K).
  */
@@ -80,7 +80,7 @@ export const PLAN_QUALITY_NAME = {
 /** Teto absoluto: nada acima de 4K é oferecido, em plano nenhum. */
 export const ABSOLUTE_MAX_HEIGHT = 2160
 
-/** Limite de quem não tem plano pago (mês grátis / sem plano). */
+/** Limite de quem não tem plano pago (período grátis / sem plano). */
 export const NO_PLAN_MAX_HEIGHT = PLAN_MAX_HEIGHT.basico
 
 /**

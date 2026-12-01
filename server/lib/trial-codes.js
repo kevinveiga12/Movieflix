@@ -7,14 +7,14 @@ import { getFreeTrialDays } from './free-trial-config.js'
  *
  * MUDANÇA DE REGRA (definida pelo proprietário em 2026-11-18)
  *   Antes: toda conta nova ganhava 30 dias automaticamente.
- *   Agora: NINGUÉM ganha nada no cadastro. Quem libera o mês grátis é o
+ *   Agora: NINGUÉM ganha nada no cadastro. Quem libera o período grátis é o
  *   administrador, gerando um código para um cliente específico e passando
  *   esse código para ele (WhatsApp). O cliente digita o código na aba de
- *   contas e recebe os 30 dias na hora.
+ *   contas e recebe os 7 dias na hora.
  *
  * POR QUE ISSO RESOLVE O PROBLEMA REAL
  *   O proprietário relatou contas em série (julho3@, julho4@, julho5@…) para
- *   repetir o mês grátis. Com liberação manual, criar conta nova não gera
+ *   repetir o período grátis. Com liberação manual, criar conta nova não gera
  *   benefício nenhum — o benefício passa a depender de uma decisão humana.
  *
  * ONDE OS CÓDIGOS FICAM
@@ -148,7 +148,7 @@ export async function generateTrialCode({ userId, email, createdBy, admin: injec
 }
 
 /**
- * Valida o código e libera os 30 dias.
+ * Valida o código e libera os 7 dias.
  *
  * Devolve { ok: true, endsAt } ou { ok: false, reason }.
  * Motivos: invalid | used | expired | too_many_attempts | already_active |

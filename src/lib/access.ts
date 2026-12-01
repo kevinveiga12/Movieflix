@@ -303,7 +303,7 @@ export function isDirectMedia(url: string): boolean {
 }
 
 /**
- * Libera 1 mês grátis com o código que o administrador enviou.
+ * Libera 7 dias grátis com o código que o administrador enviou.
  *
  * A validação é 100% no servidor (`POST /api/trial/redeem`): o navegador só
  * envia o que o cliente digitou. O código é comparado com o hash guardado em
@@ -342,5 +342,5 @@ export async function redeemTrialCode(code: string): Promise<{
  */
 export function trialRequestMessage(email: string | null | undefined, name?: string | null): string {
   const quem = name ? `${name} (${email ?? 'e-mail não informado'})` : (email ?? 'e-mail não informado')
-  return `Olá! Quero o mês grátis do MovieFlix. Minha conta: ${quem}. Pode me enviar o código? Obrigado!`
+  return `Olá! Quero o teste grátis de 7 dias do MovieFlix. Minha conta: ${quem}. Pode me enviar o código? Obrigado!`
 }

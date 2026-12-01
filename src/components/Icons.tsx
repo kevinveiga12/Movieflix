@@ -210,7 +210,7 @@ export function XIcon({ size = 20, className }: IconProps) {
   )
 }
 
-/** Chave — usada na ação "Gerar código de 1 mês grátis". */
+/** Chave — usada na ação "Gerar código de 7 dias grátis". */
 export function KeyIcon({ size = 20, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>

@@ -1462,7 +1462,7 @@ function UsersTab({
    * assinatura/plano dos outros usuários.
    *
    * O plano é opcional: sem ele, a conta nasce como qualquer cadastro novo
-   * (sem mês grátis automático). Com ele, o plano é concedido na mesma chamada.
+   * (sem período grátis automático). Com ele, o plano é concedido na mesma chamada.
    */
   const [showCreate, setShowCreate] = useState(false)
   const [newName, setNewName] = useState('')
@@ -1532,7 +1532,7 @@ function UsersTab({
   >({})
   const [plan, setPlan] = useState<Record<string, string>>({})
   const [period, setPeriod] = useState<Record<string, string>>({})
-  // Código de 1 mês grátis: código recém-gerado e histórico, por usuário.
+  // Código de 7 dias grátis: código recém-gerado e histórico, por usuário.
   const [trialCode, setTrialCode] = useState<Record<string, { code: string; expiresAt: string }>>({})
   const [trialCodes, setTrialCodes] = useState<
     Record<
@@ -1976,13 +1976,13 @@ function UsersTab({
                       onError={onError}
                     />
 
-                    {/* ── Código de 1 mês grátis ─────────────────────────────── */}
+                    {/* ── Código de 7 dias grátis ─────────────────────────────── */}
                     <button
                       className="btn btn--outline btn--sm"
                       onClick={() => void genCode(u.id)}
                       disabled={busy === u.id}
                     >
-                      <KeyIcon size={15} /> Gerar código de 1 mês grátis
+                      <KeyIcon size={15} /> Gerar código de 7 dias grátis
                     </button>
 
                     {trialCode[u.id] && (
