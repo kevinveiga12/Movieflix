@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!--
+      Leitura da galeria.
+      Android 13+ (API 33) usa READ_MEDIA_VIDEO; versões anteriores usam
+      READ_EXTERNAL_STORAGE com maxSdkVersion=32. Declarar as duas com o
+      maxSdkVersion correto evita o pedido de permissão errado em cada versão.
+    -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="false"
+        android:theme="@style/Theme.InstagramPublisher">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.InstagramPublisher">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!--
+              ── RETORNO DO OAUTH ──────────────────────────────────────────────
+              O Instagram devolve o usuário para `run.velixir.igpublisher://oauth`
+              com o `code` na query. Este filtro faz o Android reabrir o app em
+              vez de mandar para o navegador. O esquema precisa ser cadastrado
+              como "URI de redirecionamento do OAuth válido" no painel do app
+              Meta — sem isso o login é recusado antes de chegar aqui.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="run.velixir.igpublisher" android:host="oauth" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

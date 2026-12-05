@@ -348,4 +348,80 @@ router.get('/tv/download', requireAdmin, (req, res, next) => {
   })
 })
 
+/**
+ * ── PUBLICADOR EM LOTE DO INSTAGRAM ──────────────────────────────────────────
+ *
+ * App Android PRIVADO: publica vários Reels de uma vez na conta da própria
+ * usuária. Não é distribuído ao público — só a administradora baixa, e o
+ * arquivo nunca é servido como estático.
+ *
+ * ── POR QUE O DOWNLOAD É AUTENTICADO NO SERVIDOR ─────────────────────────────
+ *
+ * Esconder o botão na tela não é controle de acesso: qualquer um que descubra
+ * a URL baixaria o APK. Por isso o arquivo fica em `storage/apps/` (fora de
+ * `public/`, portanto fora do estático) e a única rota que o entrega passa por
+ * `requireAdmin`, que valida o Bearer token no Supabase e confere
+ * `profiles.is_admin` no BANCO. Sem token → 401. Token de usuário comum → 403.
+ * O corpo do APK nunca é lido do disco nesses casos.
+ *
+ * ── POR QUE O ARQUIVO PODE NÃO ESTAR AQUI ────────────────────────────────────
+ *
+ * O APK é compilado no GitHub Actions (o sandbox não tem Android SDK) e o pool
+ * de armazenamento da Velixir está cheio. Então o arquivo pode não estar no
+ * tarball. Nesse caso a rota responde 404 com uma mensagem clara — NUNCA
+ * redireciona para um CDN público, porque isso anularia o controle de acesso.
+ */
+const INSTAGRAM_APK = path.join(PRIVATE_APPS_DIR, 'instagram-publisher.apk')
+
+/** Versão lida do manifesto, se existir; senão o valor conhecido. */
+function instagramVersion() {
+  try {
+    const m = JSON.parse(
+      fs.readFileSync(path.join(PRIVATE_APPS_DIR, 'instagram-publisher-version.json'), 'utf8'),
+    )
+    return { version: m.version ?? '1.0.0', versionCode: Number(m.versionCode ?? 1) }
+  } catch {
+    return { version: '1.0.0', versionCode: 1 }
+  }
+}
+
+/** GET /api/admin/apps/instagram — metadados (somente admin). */
+router.get('/instagram', requireAdmin, (_req, res) => {
+  const info = fileInfo(INSTAGRAM_APK)
+  const v = instagramVersion()
+  res.set('Cache-Control', 'no-store')
+  res.json({
+    name: 'Publicador em Lote — Instagram',
+    version: v.version,
+    versionCode: v.versionCode,
+    available: info.exists,
+    sizeBytes: info.sizeBytes,
+    updatedAt: info.updatedAt,
+    downloadUrl: '/api/admin/apps/instagram/download',
+  })
+})
+
+/**
+ * GET /api/admin/apps/instagram/download — entrega o APK.
+ *
+ * `requireAdmin` roda ANTES de qualquer leitura do arquivo. `res.download`
+ * cuida de Content-Disposition e Range.
+ */
+router.get('/instagram/download', requireAdmin, (req, res, next) => {
+  if (!fs.existsSync(INSTAGRAM_APK)) {
+    return res.status(404).json({
+      error:
+        'APK do publicador ainda não publicado no servidor (storage/apps/instagram-publisher.apk). ' +
+        'Gere o APK pelo workflow "Build Instagram Publisher" e ele será publicado aqui.',
+    })
+  }
+  console.log(
+    `[MovieFlix] APK do publicador Instagram baixado por ${req.user?.email ?? req.user?.id ?? 'admin'}`,
+  )
+  res.type('application/vnd.android.package-archive')
+  res.download(INSTAGRAM_APK, `instagram-publisher-${instagramVersion().version}.apk`, (err) => {
+    if (err && !res.headersSent) next(err)
+  })
+})
+
 export { router as appsRouter, publicRouter as publicAppsRouter }

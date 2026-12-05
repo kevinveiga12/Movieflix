@@ -1,0 +1,140 @@
+name: Build Instagram Publisher
+
+# Compila o APK do Publicador em Lote do Instagram e o publica em
+# storage/apps/instagram-publisher.apk, de onde o painel administrativo o
+# entrega (rota autenticada /api/admin/apps/instagram/download).
+#
+# O sandbox de desenvolvimento nao tem Android SDK, entao este workflow e o
+# ambiente de build oficial — o mesmo padrao dos outros APKs do projeto.
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      meta_app_id:
+        description: 'App ID do Meta (deixe vazio para compilar sem login configurado)'
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths:
+      - 'instagram-publisher/**'
+      - '.github/workflows/build-instagram-publisher.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK pre-instalado
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0" "platform-tools" 2>&1 | tail -5
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # ── Teste da fila (JVM, sem emulador) ─────────────────────────────────
+      # A regra que o pedido exige — publicar em ordem, seguir apos falha,
+      # repetir so os que falharam e NUNCA repostar um publicado — vive em
+      # PublishQueue.kt, que e Kotlin puro. Aqui ela e compilada e exercitada
+      # antes de gerar APK: se a regra quebrar, o build falha.
+      - name: Testes da fila de publicacao (JVM)
+        run: |
+          curl -sL -o /tmp/kotlin.zip \
+            https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip
+          unzip -q -o /tmp/kotlin.zip -d /opt/kotlinc
+          KOTLINC=/opt/kotlinc/kotlinc/bin/kotlinc bash scripts/test-instagram-queue.sh
+
+      - name: Preparar chave de assinatura
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > movieflix-release.keystore
+          else
+            cp tv/android/movieflix-release.keystore movieflix-release.keystore
+          fi
+
+      - name: Build APK
+        working-directory: instagram-publisher/android
+        env:
+          MF_KEYSTORE: ${{ github.workspace }}/movieflix-release.keystore
+          MF_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'movieflix2026' }}
+          MF_KEY_ALIAS: movieflix
+          MF_KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'movieflix2026' }}
+        run: |
+          ARGS=""
+          if [ -n "${{ github.event.inputs.meta_app_id }}" ]; then
+            ARGS="-PmetaAppId=${{ github.event.inputs.meta_app_id }}"
+          fi
+          gradle assembleRelease --no-daemon --stacktrace $ARGS
+
+      - name: Coletar APK
+        run: |
+          mkdir -p out
+          find instagram-publisher/android/app/build/outputs/apk -name '*.apk' \
+            -exec cp {} out/instagram-publisher.apk \;
+          ls -lh out/
+
+      - name: Publicar APK no repositorio
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          mkdir -p storage/apps
+          cp out/instagram-publisher.apk storage/apps/instagram-publisher.apk
+
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          BADGING="$("$BT"/aapt dump badging storage/apps/instagram-publisher.apk | head -1)"
+          VNAME="$(printf '%s' "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
+          VCODE="$(printf '%s' "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")"
+          SHA="$(sha256sum storage/apps/instagram-publisher.apk | cut -d' ' -f1)"
+          echo "Instagram Publisher: version=$VNAME code=$VCODE sha=$SHA"
+
+          python3 - "$VNAME" "$VCODE" "$SHA" <<'PY'
+          import json, sys, datetime
+          version, code, sha = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          path = 'storage/apps/instagram-publisher-version.json'
+          data = {
+              'version': version,
+              'versionCode': code,
+              'sha256': sha,
+              'publishedAt': datetime.datetime.now(datetime.timezone.utc)
+                             .strftime('%Y-%m-%dT%H:%M:%SZ'),
+          }
+          json.dump(data, open(path, 'w'), ensure_ascii=False, indent=2)
+          print('manifesto:', path)
+          PY
+
+          git config user.name "MovieFlix Build"
+          git config user.email "build@movieflix.local"
+          git add storage/apps/instagram-publisher.apk storage/apps/instagram-publisher-version.json
+          if git diff --cached --quiet; then
+            echo "APK sem mudanca — nada a commitar"
+          else
+            git commit -m "chore(apk): publica o Publicador Instagram $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: instagram-publisher-apk
+          path: out/instagram-publisher.apk
+          if-no-files-found: error
