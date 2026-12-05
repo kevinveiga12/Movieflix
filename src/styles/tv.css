@@ -1,0 +1,34 @@
+
+/* ============================================================================
+   NAVEGAÇÃO POR CONTROLE REMOTO (TV / TV Box)
+   ----------------------------------------------------------------------------
+   O destaque de foco só existe quando o <html> tem a classe .tv-nav, que o
+   hook useTvNavigation adiciona apenas em TV. Em celular e PC nada muda.
+   A cor é a mesma do tema (vermelho MovieFlix) — nenhuma mudança de design.
+   ============================================================================ */
+
+.tv-nav .tv-focus,
+.tv-nav a:focus,
+.tv-nav button:focus,
+.tv-nav input:focus,
+.tv-nav select:focus,
+.tv-nav textarea:focus,
+.tv-nav [tabindex]:focus,
+.tv-nav [data-tv-focusable]:focus {
+  outline: none !important;
+  border-radius: 0.6rem;
+  box-shadow: 0 0 0 3px rgba(230, 0, 0, 0.75), 0 0 22px rgba(230, 0, 0, 0.4);
+  z-index: 30;
+  position: relative;
+  scroll-margin: 90px;
+}
+
+/* O card focado não deve ser cortado pela borda da fileira. */
+.tv-nav .row-scroll {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.tv-nav .card:focus-visible {
+  outline: none;
+}

@@ -53,7 +53,7 @@ export function CarouselRow({ title, linkTo, children }: Props) {
             <ChevronLeft size={22} />
           </button>
         )}
-        <div className="row-scroll" ref={ref}>
+        <div className="row-scroll" ref={ref} data-tv-row>
           {children}
         </div>
         {canRight && (

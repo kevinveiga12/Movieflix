@@ -165,7 +165,7 @@ export function CatalogPage({ kind }: Props) {
       </div>
 
       {!ready ? (
-        <div className="grid">
+        <div className="grid" data-tv-row>
           {Array.from({ length: 12 }).map((_, i) => (
             <div key={i} className="skeleton skeleton-card" />
           ))}
@@ -190,7 +190,7 @@ export function CatalogPage({ kind }: Props) {
         </div>
       ) : (
         <>
-          <div className="grid">
+          <div className="grid" data-tv-row>
             {filtered.slice(0, visible).map((t) => (
               <PosterCard key={`${t.type}-${t.tmdb_id}`} title={t} progress={progressOf(t.tmdb_id)} />
             ))}

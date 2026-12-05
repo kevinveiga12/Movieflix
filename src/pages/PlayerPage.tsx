@@ -1096,20 +1096,14 @@ export function PlayerPage() {
                 é o pedido explícito: "indicação de que o plano permite até
                 aquela resolução".
               */}
-              {!isEmbed && quality ? (
-                <div className="player-quality" aria-live="polite">
-                  <span className="player-quality-badge">
-                    {activeHeight > 0 ? `${activeHeight}p` : quality.label}
-                  </span>
-                  {quality.capped ? (
-                    <span className="player-quality-plan">
-                      Plano {quality.plan_name} · até {quality.label}
-                    </span>
-                  ) : (
-                    <span className="player-quality-plan">Qualidade máxima</span>
-                  )}
-                </div>
-              ) : null}
+              {/*
+                SELO DE QUALIDADE REMOVIDO (pedido do proprietário).
+                A tela do filme deve ficar limpa: nada de "720p — Qualidade
+                máxima" sobre o vídeo. A qualidade continua sendo aplicada
+                pelo servidor/plano e pelo seletor do player; só o texto
+                informativo saiu. `activeHeight`/`quality` seguem em uso
+                internamente para o seletor e para o teto do plano.
+              */}
             </div>
 
             <div className="player-top-actions">

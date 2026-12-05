@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import { initSupabase } from './lib/supabase'
 import './styles/global.css'
+import './styles/tv.css'
 
 /**
  * O Supabase é inicializado ANTES de renderizar.

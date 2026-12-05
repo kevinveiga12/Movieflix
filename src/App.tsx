@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom'
 import { detectAppEnv, rememberAppEnv, isAppEnv } from './lib/appEnv'
+import { useTvNavigation } from './lib/tvNavigation'
+import { useScrollRestoration } from './lib/useScrollRestoration'
 import { Navbar } from './components/Navbar'
 import { Footer } from './components/Footer'
 import { AuthProvider, useAuth } from './context/AuthContext'
@@ -26,10 +28,8 @@ const PlayerPage = lazy(() => import('./pages/PlayerPage').then((m) => ({ defaul
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })))
 
 function ScrollToTop() {
-  const { pathname } = useLocation()
-  useEffect(() => {
-    window.scrollTo(0, 0)
-  }, [pathname])
+  // Preserva a posição ao voltar (POP) e começa no topo em navegação nova.
+  useScrollRestoration()
   return null
 }
 
@@ -84,6 +84,9 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  // Navegação por controle remoto (setas + OK + Voltar) em TV / TV Box.
+  useTvNavigation()
+
   return (
     <AuthProvider>
       <ScrollToTop />

@@ -397,28 +397,127 @@ export function normalize(s: string): string {
     .replace(/[\u0300-\u036f]/g, '')
 }
 
+/**
+ * Distância de Levenshtein limitada — tolera pequenos erros de digitação.
+ * Sai cedo quando passa do limite, então é barata para termos curtos.
+ */
+function distanciaLimitada(a: string, b: string, limite: number): number {
+  if (a === b) return 0
+  if (Math.abs(a.length - b.length) > limite) return limite + 1
+  let anterior = new Array<number>(b.length + 1)
+  let atual = new Array<number>(b.length + 1)
+  for (let j = 0; j <= b.length; j++) anterior[j] = j
+  for (let i = 1; i <= a.length; i++) {
+    atual[0] = i
+    let melhorLinha = atual[0]
+    for (let j = 1; j <= b.length; j++) {
+      const custo = a[i - 1] === b[j - 1] ? 0 : 1
+      atual[j] = Math.min(anterior[j] + 1, atual[j - 1] + 1, anterior[j - 1] + custo)
+      if (atual[j] < melhorLinha) melhorLinha = atual[j]
+    }
+    if (melhorLinha > limite) return limite + 1
+    const tmp = anterior
+    anterior = atual
+    atual = tmp
+  }
+  return anterior[b.length]
+}
+
+/** O termo casa com o texto? Exato, por prefixo de palavra ou com 1–2 erros. */
+function termoCasa(termo: string, texto: string): boolean {
+  if (!termo) return true
+  if (texto.includes(termo)) return true
+  if (termo.length < 4) return false
+  const limite = termo.length >= 7 ? 2 : 1
+  for (const palavra of texto.split(/\s+/)) {
+    if (palavra.length < 3) continue
+    if (distanciaLimitada(termo, palavra, limite) <= limite) return true
+  }
+  return false
+}
+
+/**
+ * Busca no catálogo inteiro, com relevância.
+ *
+ * Cobre título, sinopse, gênero/categoria, ano e idioma. Ignora acentos e
+ * maiúsculas (via `normalize`) e tolera pequenos erros de digitação. Todos os
+ * termos digitados precisam casar (busca "E", não "OU").
+ */
 export function searchTitles(query: string, type?: MediaType): Title[] {
   const q = normalize(query.trim())
   if (!q) return []
   const pool = type === 'movie' ? getMovies() : type === 'tv' ? getSeries() : getAll()
   const terms = q.split(/\s+/).filter(Boolean)
   const scored: Array<{ t: Title; score: number }> = []
+
   for (const t of pool) {
     const title = normalize(t.title)
     const desc = normalize(t.description ?? '')
+    const genero = normalize(t.category ?? '')
+    const ano = String(t.year ?? '')
     let score = 0
     let allMatch = true
+
     for (const term of terms) {
-      if (title.startsWith(term)) score += 100
-      else if (title.includes(term)) score += 50
-      else if (desc.includes(term)) score += 10
-      else allMatch = false
+      let melhor = 0
+      if (title === term) melhor = 140
+      else if (title.startsWith(term)) melhor = 100
+      else if (title.includes(term)) melhor = 60
+      else if (termoCasa(term, title)) melhor = 45
+      if (melhor === 0 && genero && termoCasa(term, genero)) melhor = 30
+      if (melhor === 0 && ano && ano === term) melhor = 30
+      if (melhor === 0 && desc && termoCasa(term, desc)) melhor = 12
+
+      if (melhor === 0) {
+        allMatch = false
+        break
+      }
+      score += melhor
     }
+
     if (!allMatch) continue
     score += (t.popularity ?? 0) / 1000
     scored.push({ t, score })
   }
+
   return scored.sort((a, b) => b.score - a.score).map((s) => s.t)
+}
+
+/* ───────────────────── histórico de pesquisa ───────────────────── */
+
+const CHAVE_HISTORICO = 'mf_busca_historico'
+const MAX_HISTORICO = 8
+
+export function lerHistoricoBusca(): string[] {
+  try {
+    const bruto = localStorage.getItem(CHAVE_HISTORICO)
+    const lista = bruto ? JSON.parse(bruto) : []
+    return Array.isArray(lista) ? lista.filter((x) => typeof x === 'string').slice(0, MAX_HISTORICO) : []
+  } catch {
+    return []
+  }
+}
+
+export function salvarNoHistoricoBusca(termo: string): string[] {
+  const limpo = termo.trim()
+  if (!limpo) return lerHistoricoBusca()
+  const atual = lerHistoricoBusca().filter((t) => normalize(t) !== normalize(limpo))
+  const novo = [limpo, ...atual].slice(0, MAX_HISTORICO)
+  try {
+    localStorage.setItem(CHAVE_HISTORICO, JSON.stringify(novo))
+  } catch {
+    /* ignora */
+  }
+  return novo
+}
+
+export function limparHistoricoBusca(): string[] {
+  try {
+    localStorage.removeItem(CHAVE_HISTORICO)
+  } catch {
+    /* ignora */
+  }
+  return []
 }
 
 /**

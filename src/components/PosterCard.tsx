@@ -19,6 +19,8 @@ export const PosterCard = memo(function PosterCard({ title, progress, wide, show
   return (
     <Link
       to={href}
+      data-tv-card
+      data-tv-id={href}
       className={`card ${wide ? 'card--wide' : ''}`}
       aria-label={`${title.title}${title.year ? `, ${title.year}` : ''}`}
     >
