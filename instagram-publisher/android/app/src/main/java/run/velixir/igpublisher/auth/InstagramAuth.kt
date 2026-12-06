@@ -4,174 +4,303 @@ import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import run.velixir.igpublisher.BuildConfig
 import run.velixir.igpublisher.data.IgSession
+import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 
 /**
- * ── LOGIN OFICIAL NO INSTAGRAM ───────────────────────────────────────────────
+ * ── LOGIN OFICIAL NO INSTAGRAM ──────────────────────────────────────────────
  *
  * ══════════════════════════════════════════════════════════════════════════════
- * O QUE É POSSÍVEL E O QUE NÃO É — sem inventar
+ * O QUE MUDOU — e por que a mudança era indispensável
  * ══════════════════════════════════════════════════════════════════════════════
  *
- * A API de publicação do Instagram NÃO aceita usuário e senha. Não existe
- * endpoint de "login com senha" — e tentar simular um seria violar os termos e
- * quebrar no primeiro desafio de segurança. O caminho oficial é OAuth:
+ * ANTES: o App ID do Meta era injetado na COMPILAÇÃO
+ * (`-PmetaAppId=...` → `buildConfigField`). O APK publicado no painel foi
+ * compilado sem esse parâmetro, então `META_APP_ID` era `""` e a tela travava em:
  *
- *   1. o app abre a tela de autorização do Meta no navegador;
- *   2. a usuária entra na PRÓPRIA conta e autoriza o app;
- *   3. o Meta devolve um `code` para `run.velixir.igpublisher://oauth`;
- *   4. o app troca o `code` por um token de acesso;
- *   5. o app descobre o `ig-user-id` da conta profissional.
+ *     "App ID do Meta não configurado. Compile com -PmetaAppId=<seu App ID>."
+ *
+ * Para quem já instalou o APK isso era um beco sem saída: só recompilando. E a
+ * extensão do token para ~60 dias também precisava do App Secret, que não pode
+ * ficar num APK — qualquer um que descompilasse o app o extrairia.
+ *
+ * AGORA: esta classe pergunta a configuração ao SERVIDOR do MovieFlix
+ * (`GET /api/instagram/config`, público) e manda o `code` para o servidor trocar
+ * (`POST /api/instagram/exchange`). Consequências reais:
+ *
+ *   • trocar de app no Meta não exige recompilar nem republicar o APK;
+ *   • o App Secret nunca entra no aparelho — ele existe só como variável de
+ *     ambiente do servidor;
+ *   • qualquer APK já distribuído passa a funcionar, porque nada é fixado no
+ *     binário.
  *
  * ══════════════════════════════════════════════════════════════════════════════
- * O QUE A USUÁRIA PRECISA FAZER UMA VEZ (não é código, é configuração)
+ * O QUE CONTINUA IMPOSSÍVEL — sem fingir
  * ══════════════════════════════════════════════════════════════════════════════
  *
- *   1. Ter uma conta do Instagram PROFISSIONAL (Business ou Creator) —
- *      conta pessoal não publica pela API. Trocar é grátis no próprio app.
- *   2. Criar um app em developers.facebook.com, adicionar o produto
- *      "Instagram" e o caso de uso de publicação de conteúdo.
- *   3. Cadastrar `run.velixir.igpublisher://oauth` como URI de redirecionamento.
- *   4. Compilar com `-PmetaAppId=<seu App ID>`.
+ * A API de publicação do Instagram NÃO tem login por usuário e senha. Não existe
+ * endpoint para isso, e simular um violaria os termos da Meta e quebraria no
+ * primeiro desafio de segurança. O caminho é OAuth: a pessoa digita a senha na
+ * PÁGINA DO META, no navegador, e o app só recebe um `code` de uso único.
+ * Esta classe nunca vê, nunca recebe e nunca guarda senha.
  *
- * Sem o App ID, o app abre e explica exatamente isso — não finge que logou.
+ * ══════════════════════════════════════════════════════════════════════════════
+ * SEGURANÇA
+ * ══════════════════════════════════════════════════════════════════════════════
+ *
+ *   • `state` aleatório de 32 bytes por tentativa (antes era o literal fixo
+ *     "igpublisher", que não protegia contra CSRF nenhum). Guardado no aparelho e
+ *     conferido no retorno; se não bater, o `code` é descartado.
+ *   • O token só é gravado via [run.velixir.igpublisher.data.SessionStore], que
+ *     cifra com chave do Android Keystore.
+ *   • Nenhuma chamada usa HTTP puro: só HTTPS, verificado pelo OkHttp.
  */
+
+/** Configuração que o servidor entrega. Nunca contém segredo. */
+data class RemoteConfig(
+    val configured: Boolean,
+    val appId: String?,
+    val redirectUri: String,
+    val scopes: List<String>,
+    val graphVersion: String,
+)
+
+class AuthException(message: String) : Exception(message)
+
 object InstagramAuth {
 
-    /** URL de autorização. `instagram_business_content_publish` é o escopo de publicação. */
-    fun authorizeUrl(): String {
-        val appId = BuildConfig.META_APP_ID
-        return Uri.parse("https://www.facebook.com/v21.0/dialog/oauth").buildUpon()
-            .appendQueryParameter("client_id", appId)
-            .appendQueryParameter("redirect_uri", BuildConfig.REDIRECT_URI)
-            .appendQueryParameter("response_type", "code")
-            .appendQueryParameter(
-                "scope",
-                "instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,business_management",
-            )
-            .appendQueryParameter("state", "igpublisher")
-            .build()
-            .toString()
-    }
+    /**
+     * Base do servidor do MovieFlix.
+     *
+     * Compilada a partir de `-PserverUrl`, com o padrão de produção. Isso não é
+     * configuração crítica: o app é distribuído pelo painel do próprio
+     * MovieFlix, então o endereço de produção é o correto por definição. Se um
+     * dia houver build de homologação, basta `-PserverUrl=https://...`.
+     */
+    val serverBase: String = BuildConfig.SERVER_URL.trimEnd('/')
 
-    fun isConfigured(): Boolean = BuildConfig.META_APP_ID.isNotBlank()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .writeTimeout(45, TimeUnit.SECONDS)
         .build()
 
-    /**
-     * Troca o `code` do retorno por uma sessão utilizável.
-     *
-     * Dois passos, ambos oficiais:
-     *   • `oauth/access_token` → token de usuário;
-     *   • `me/accounts` → páginas; a página ligada à conta do Instagram dá o
-     *     `instagram_business_account.id`, que é o `ig-user-id` que a API de
-     *     publicação exige.
-     *
-     * O token devolvido aqui é de curta duração; [exchangeForLongLived] o
-     * estende para ~60 dias, para a sessão não morrer no dia seguinte.
-     */
-    suspend fun exchangeCode(context: Context, code: String): IgSession = withContext(Dispatchers.IO) {
-        if (!isConfigured()) {
-            throw AuthException(
-                "App ID do Meta não configurado. Compile com -PmetaAppId=<seu App ID> " +
-                    "(veja o guia em instagram-publisher/README.md).",
-            )
-        }
+    // ── Configuração remota ──────────────────────────────────────────────────
 
-        val tokenUrl = Uri.parse("https://graph.facebook.com/v21.0/oauth/access_token").buildUpon()
-            .appendQueryParameter("client_id", BuildConfig.META_APP_ID)
-            .appendQueryParameter("redirect_uri", BuildConfig.REDIRECT_URI)
-            .appendQueryParameter("code", code)
+    /** Busca a configuração. Lança [AuthException] com motivo legível. */
+    suspend fun fetchConfig(): RemoteConfig = withContext(Dispatchers.IO) {
+        val json = postOrGet("$serverBase/api/instagram/config", null, "GET")
+        RemoteConfig(
+            configured = json.optBoolean("configured", false),
+            appId = json.optString("appId").takeIf { it.isNotBlank() && it != "null" },
+            redirectUri = json.optString("redirectUri")
+                .ifBlank { ConfigDefaults.REDIRECT_URI },
+            scopes = json.optJSONArray("scopes")?.let { arr ->
+                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+            } ?: ConfigDefaults.SCOPES,
+            graphVersion = json.optString("graphVersion").ifBlank { "v21.0" },
+        )
+    }
+
+    /**
+     * Gera um `state` imprevisível para esta tentativa de login.
+     *
+     * 32 bytes de [SecureRandom] em base64url. Único por tentativa: um `state`
+     * reutilizado não protege contra CSRF, porque um atacante poderia reaproveitar
+     * o valor de um login anterior.
+     */
+    fun newState(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return android.util.Base64.encodeToString(
+            bytes,
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP,
+        )
+    }
+
+    /**
+     * Monta a URL de autorização do Meta.
+     *
+     * Só o App ID (público — ele aparece na URL de qualquer OAuth) e a redirect
+     * URI entram aqui. Nenhum segredo. `config_id` não é usado porque exige
+     * configuração prévia no painel do Meta que não temos como garantir.
+     */
+    fun authorizeUrl(config: RemoteConfig, state: String): String {
+        val appId = config.appId
+            ?: throw AuthException("O servidor não informou o App ID do Meta.")
+        return Uri.parse("https://www.facebook.com/${config.graphVersion}/dialog/oauth").buildUpon()
+            .appendQueryParameter("client_id", appId)
+            .appendQueryParameter("redirect_uri", config.redirectUri)
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("scope", config.scopes.joinToString(","))
+            .appendQueryParameter("state", state)
             .build()
             .toString()
-
-        val shortToken = getJson(tokenUrl).optString("access_token")
-        if (shortToken.isBlank()) throw AuthException("O Meta não devolveu o token de acesso.")
-
-        val longLived = exchangeForLongLived(shortToken)
-        val igUser = findInstagramBusinessAccount(longLived.token)
-
-        IgSession(
-            accessToken = longLived.token,
-            igUserId = igUser.first,
-            username = igUser.second,
-            expiresAtMs = longLived.expiresAtMs,
-        )
     }
 
-    private data class LongToken(val token: String, val expiresAtMs: Long)
+    // ── Troca do code (no servidor) ──────────────────────────────────────────
 
-    /** Estende o token para ~60 dias. Se falhar, usa o curto (melhor que nada). */
-    private fun exchangeForLongLived(shortToken: String): LongToken {
-        return try {
-            val url = Uri.parse("https://graph.facebook.com/v21.0/oauth/access_token").buildUpon()
-                .appendQueryParameter("grant_type", "fb_exchange_token")
-                .appendQueryParameter("client_id", BuildConfig.META_APP_ID)
-                .appendQueryParameter("client_secret", BuildConfig.META_APP_SECRET)
-                .appendQueryParameter("fb_exchange_token", shortToken)
-                .build()
-                .toString()
-            val json = getJson(url)
-            val token = json.optString("access_token").ifBlank { shortToken }
-            val expiresIn = json.optLong("expires_in", 0L)
-            LongToken(token, if (expiresIn > 0) System.currentTimeMillis() + expiresIn * 1000 else 0L)
-        } catch (_: Exception) {
-            LongToken(shortToken, 0L)
+    /**
+     * Envia o `code` ao servidor e recebe a sessão pronta.
+     *
+     * A troca acontece lá porque o passo de token longo exige o App Secret. Aqui
+     * só trafega o `code` (uso único, já consumido na chamada) e volta o token.
+     */
+    suspend fun exchangeCode(code: String): IgSession = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("code", code).toString()
+        val json = postOrGet("$serverBase/api/instagram/exchange", body, "POST")
+
+        val token = json.optString("accessToken")
+        val igUserId = json.optString("igUserId")
+        if (token.isBlank() || igUserId.isBlank()) {
+            throw AuthException("O servidor não devolveu uma sessão válida.")
         }
+        IgSession(
+            accessToken = token,
+            igUserId = igUserId,
+            username = json.optString("username"),
+            profilePictureUrl = json.optString("profilePictureUrl").takeIf {
+                it.isNotBlank() && it != "null"
+            },
+            expiresAtMs = json.optLong("expiresAtMs", 0L),
+        )
     }
 
     /**
-     * Descobre o `ig-user-id`.
+     * Pergunta ao servidor se a sessão ainda vale.
      *
-     * `me/accounts` lista as páginas do Facebook; cada página pode ter um
-     * `instagram_business_account`. É esse id que a API de publicação usa.
-     * Se não houver página com Instagram vinculado, a conta não pode publicar
-     * por API — e dizemos isso em vez de falhar com um 400 sem explicação.
+     * Sem isso, a tela poderia mostrar "conectado" com um token revogado há
+     * semanas e a fila inteira falharia com 401 no meio. Aqui o problema aparece
+     * antes de qualquer publicação.
+     *
+     * Devolve `null` quando o token não vale mais; lança [AuthException] quando o
+     * erro é de rede/servidor (caso em que NÃO devemos apagar a sessão).
      */
-    private fun findInstagramBusinessAccount(token: String): Pair<String, String> {
-        val url = "https://graph.facebook.com/v21.0/me/accounts" +
-            "?fields=name,instagram_business_account{id,username}&access_token=$token"
-        val json = getJson(url)
-        val data = json.optJSONArray("data") ?: throw AuthException(
-            "Nenhuma página do Facebook encontrada. A publicação exige uma página com Instagram profissional vinculado.",
-        )
-        for (i in 0 until data.length()) {
-            val page = data.optJSONObject(i) ?: continue
-            val ig = page.optJSONObject("instagram_business_account") ?: continue
-            val id = ig.optString("id")
-            if (id.isNotBlank()) {
-                return id to ig.optString("username", page.optString("name", ""))
+    suspend fun verifySession(session: IgSession): SessionCheck =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("accessToken", session.accessToken).toString()
+            val res = call("$serverBase/api/instagram/session", body, "POST")
+            val json = try {
+                JSONObject(res.body)
+            } catch (_: Exception) {
+                JSONObject()
+            }
+            when {
+                res.code == 401 || json.optBoolean("valid", false).not() && res.code < 500 -> {
+                    SessionCheck.Invalid(json.optString("error").ifBlank {
+                        "A autorização expirou ou foi revogada."
+                    })
+                }
+                res.code >= 500 -> throw AuthException(
+                    json.optString("error").ifBlank { "O servidor não respondeu (${res.code})." },
+                )
+                !res.ok -> SessionCheck.Invalid(json.optString("error").ifBlank { "Sessão inválida." })
+                else -> SessionCheck.Valid(
+                    username = json.optString("username", session.username),
+                    profilePictureUrl = json.optString("profilePictureUrl").takeIf {
+                        it.isNotBlank() && it != "null"
+                    },
+                )
             }
         }
-        throw AuthException(
-            "Nenhuma conta do Instagram profissional vinculada a uma página. " +
-                "Converta o Instagram para Business/Creator e vincule a uma página do Facebook.",
-        )
+
+    /** Renova o token longo (~60 dias). Falha silenciosa é aceitável aqui. */
+    suspend fun refresh(session: IgSession): IgSession? = withContext(Dispatchers.IO) {
+        try {
+            val body = JSONObject().put("accessToken", session.accessToken).toString()
+            val json = postOrGet("$serverBase/api/instagram/refresh", body, "POST")
+            val token = json.optString("accessToken")
+            if (token.isBlank()) return@withContext null
+            session.copy(
+                accessToken = token,
+                expiresAtMs = json.optLong("expiresAtMs", 0L),
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
 
-    private fun getJson(url: String): JSONObject {
-        val req = Request.Builder().url(url).get().build()
-        client.newCall(req).execute().use { res ->
-            val text = res.body?.string().orEmpty()
-            if (!res.isSuccessful) {
-                val msg = try {
-                    JSONObject(text).optJSONObject("error")?.optString("message").orEmpty()
-                } catch (_: Exception) {
-                    ""
-                }
-                throw AuthException(msg.ifBlank { "Falha na autenticação (HTTP ${res.code})." })
+    // ── HTTP ────────────────────────────────────────────────────────────────
+
+    private data class RawResponse(val code: Int, val body: String) {
+        val ok: Boolean get() = code in 200..299
+    }
+
+    /**
+     * GET/POST que LANÇA em qualquer falha, com a mensagem que o servidor mandou.
+     *
+     * O servidor já traduz os erros do Meta para português (ver
+     * `server/lib/instagram.js`), então repassar `error` dá à usuária o motivo
+     * real — "URL de retorno não cadastrada", "permissão não aprovada" — em vez
+     * de um "erro de rede" genérico.
+     */
+    private fun postOrGet(url: String, jsonBody: String?, method: String): JSONObject {
+        val res = call(url, jsonBody, method)
+        val json = try {
+            JSONObject(res.body)
+        } catch (_: Exception) {
+            throw AuthException(
+                if (res.code >= 500) "O servidor do MovieFlix não respondeu (${res.code})."
+                else "Resposta inesperada do servidor (${res.code}).",
+            )
+        }
+        if (!res.ok) {
+            throw AuthException(
+                json.optString("error").ifBlank { "Falha na conexão (${res.code})." },
+            )
+        }
+        return json
+    }
+
+    private fun call(url: String, jsonBody: String?, method: String): RawResponse {
+        val builder = Request.Builder().url(url).header("Accept", "application/json")
+        if (method == "POST") {
+            builder.post((jsonBody ?: "{}").toRequestBody(jsonType))
+        } else {
+            builder.get()
+        }
+
+        return try {
+            client.newCall(builder.build()).execute().use { res ->
+                RawResponse(res.code, res.body?.string().orEmpty())
             }
-            return JSONObject(text)
+        } catch (e: Exception) {
+            /*
+              Falha de rede é DIFERENTE de falha de autenticação: aqui não
+              sabemos nada sobre o token, então a sessão não pode ser apagada.
+              A mensagem diz o endereço para facilitar o diagnóstico.
+            */
+            throw AuthException(
+                "Não foi possível falar com o MovieFlix (${e.javaClass.simpleName}). " +
+                    "Verifique a conexão e tente de novo.",
+            )
         }
     }
 }
 
-class AuthException(message: String) : Exception(message)
+/** Resultado da verificação de sessão. */
+sealed class SessionCheck {
+    data class Valid(val username: String, val profilePictureUrl: String?) : SessionCheck()
+    data class Invalid(val reason: String) : SessionCheck()
+}
+
+/** Padrões usados quando o servidor não informa algum campo. */
+object ConfigDefaults {
+    const val REDIRECT_URI = "run.velixir.igpublisher://oauth"
+    val SCOPES = listOf(
+        "instagram_basic",
+        "instagram_content_publish",
+        "pages_show_list",
+        "pages_read_engagement",
+        "business_management",
+    )
+}

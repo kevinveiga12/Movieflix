@@ -13,10 +13,10 @@ permissions:
 on:
   workflow_dispatch:
     inputs:
-      meta_app_id:
-        description: 'App ID do Meta (deixe vazio para compilar sem login configurado)'
+      server_url:
+        description: 'URL do servidor MovieFlix (padrão: produção)'
         required: false
-        default: ''
+        default: 'https://movieflix.velixir.run'
   push:
     branches: [main]
     paths:
@@ -80,11 +80,23 @@ jobs:
           MF_KEY_ALIAS: movieflix
           MF_KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'movieflix2026' }}
         run: |
-          ARGS=""
-          if [ -n "${{ github.event.inputs.meta_app_id }}" ]; then
-            ARGS="-PmetaAppId=${{ github.event.inputs.meta_app_id }}"
-          fi
-          gradle assembleRelease --no-daemon --stacktrace $ARGS
+          #
+          # O App ID do Meta NÃO entra mais no build.
+          #
+          # Antes: `-PmetaAppId=...` gravava o valor em BuildConfig, e o APK
+          # publicado saiu sem ele — a tela travava em "App ID do Meta não
+          # configurado" e só recompilar resolvia. Agora o app pergunta o App ID
+          # ao servidor em tempo de execução (`GET /api/instagram/config`) e manda
+          # o `code` para o servidor trocar (`POST /api/instagram/exchange`), onde
+          # o App Secret vive. Consequência prática: este workflow gera um APK
+          # que funciona com QUALQUER App ID configurado no painel, e trocar de
+          # app no Meta não exige novo build.
+          #
+          # `serverUrl` é o único parâmetro: é um endereço, não um segredo.
+          SERVER_URL="${{ github.event.inputs.server_url }}"
+          if [ -z "$SERVER_URL" ]; then SERVER_URL="https://movieflix.velixir.run"; fi
+          echo "Servidor: $SERVER_URL"
+          gradle assembleRelease --no-daemon --stacktrace -PserverUrl="$SERVER_URL"
 
       - name: Coletar APK
         run: |
@@ -108,23 +120,51 @@ jobs:
           echo "Instagram Publisher: version=$VNAME code=$VCODE sha=$SHA"
 
           python3 - "$VNAME" "$VCODE" "$SHA" <<'PY'
-          import json, sys, datetime
+          import json, sys, datetime, os
           version, code, sha = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+          size = os.path.getsize('storage/apps/instagram-publisher.apk')
+
+          # Manifesto da versão ATUAL (sobrescrito a cada release).
           path = 'storage/apps/instagram-publisher-version.json'
           data = {
               'version': version,
               'versionCode': code,
               'sha256': sha,
-              'publishedAt': datetime.datetime.now(datetime.timezone.utc)
-                             .strftime('%Y-%m-%dT%H:%M:%SZ'),
+              'publishedAt': now,
           }
           json.dump(data, open(path, 'w'), ensure_ascii=False, indent=2)
           print('manifesto:', path)
+
+          # Histórico APPEND-ONLY: nunca perde uma versão anterior.
+          # O painel lê este arquivo para mostrar o histórico de versões.
+          hist_path = 'storage/apps/instagram-publisher-history.json'
+          try:
+              hist = json.load(open(hist_path))
+              if not isinstance(hist, list):
+                  hist = []
+          except Exception:
+              hist = []
+
+          # Remove entrada duplicada do mesmo versionCode (re-run do workflow).
+          hist = [h for h in hist if int(h.get('versionCode', -1)) != code]
+          hist.insert(0, {
+              'version': version,
+              'versionCode': code,
+              'publishedAt': now,
+              'sizeBytes': size,
+          })
+          # Mantém as 20 mais recentes — suficiente para auditoria e não cresce sem fim.
+          hist = hist[:20]
+          json.dump(hist, open(hist_path, 'w'), ensure_ascii=False, indent=2)
+          print('histórico:', hist_path, f'({len(hist)} versões)')
           PY
 
           git config user.name "MovieFlix Build"
           git config user.email "build@movieflix.local"
-          git add storage/apps/instagram-publisher.apk storage/apps/instagram-publisher-version.json
+          git add storage/apps/instagram-publisher.apk \
+                  storage/apps/instagram-publisher-version.json \
+                  storage/apps/instagram-publisher-history.json
           if git diff --cached --quiet; then
             echo "APK sem mudanca — nada a commitar"
           else

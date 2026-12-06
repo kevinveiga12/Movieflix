@@ -700,12 +700,38 @@ interface InstagramAppInfo {
   sizeBytes: number
   updatedAt: string | null
   downloadUrl: string
+  /** Histórico de versões publicadas (mais recente primeiro). */
+  history?: Array<{ version: string; versionCode: number; publishedAt: string | null; sizeBytes: number }>
+}
+
+/**
+ * Situação da configuração do Meta no SERVIDOR.
+ *
+ * `hasAppSecret` é só um booleano — o valor do segredo nunca sai do processo.
+ * Ele existe para o painel poder dizer "falta configurar a variável
+ * META_APP_SECRET" em vez de deixar o administrador descobrir com um erro de
+ * OAuth incompreensível na hora do login.
+ */
+interface InstagramConfigInfo {
+  configured: boolean
+  appId: string | null
+  hasAppSecret: boolean
+  redirectUri: string
+  secretEnvVar: string
+  appIdEnvVar: string
 }
 
 function InstagramPublisherCard({ token }: { token?: string }) {
   const [info, setInfo] = useState<InstagramAppInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  // ── Configuração do Meta ──────────────────────────────────────────────────
+  const [cfg, setCfg] = useState<InstagramConfigInfo | null>(null)
+  const [appIdInput, setAppIdInput] = useState('')
+  const [savingCfg, setSavingCfg] = useState(false)
+  const [cfgMsg, setCfgMsg] = useState<string | null>(null)
+  const [cfgErr, setCfgErr] = useState<string | null>(null)
 
   useEffect(() => {
     if (!token) return
@@ -720,6 +746,57 @@ function InstagramPublisherCard({ token }: { token?: string }) {
       })
       .catch((e) => setError((e as Error).message))
   }, [token])
+
+  useEffect(() => {
+    if (!token) return
+    fetch('/api/admin/instagram/config', {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(d.error ?? `Erro ${r.status}`)
+        setCfg(d as InstagramConfigInfo)
+        setAppIdInput(d.appId ?? '')
+      })
+      .catch((e) => setCfgErr((e as Error).message))
+  }, [token])
+
+  /**
+   * Grava o App ID no servidor.
+   *
+   * É esta ação que resolve o erro "App ID do Meta não configurado" — e ela
+   * funciona para o APK JÁ INSTALADO, porque o app pergunta o App ID ao servidor
+   * em tempo de execução. Não é preciso recompilar nem redistribuir nada.
+   */
+  async function saveConfig() {
+    if (!token) return
+    setSavingCfg(true)
+    setCfgMsg(null)
+    setCfgErr(null)
+    try {
+      const res = await fetch('/api/admin/instagram/config', {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ appId: appIdInput.trim() }),
+      })
+      const d = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(d.error ?? `Erro ${res.status}`)
+      setCfg((prev) =>
+        prev
+          ? { ...prev, configured: true, appId: d.appId, redirectUri: d.redirectUri }
+          : prev,
+      )
+      setCfgMsg('App ID salvo. O app já instalado passa a usar este valor na próxima abertura.')
+    } catch (e) {
+      setCfgErr((e as Error).message)
+    } finally {
+      setSavingCfg(false)
+    }
+  }
 
   async function download() {
     if (!token) return
@@ -790,6 +867,128 @@ function InstagramPublisherCard({ token }: { token?: string }) {
           <DownloadIcon size={17} /> {busy ? 'Preparando…' : 'Baixar APK do publicador'}
         </button>
       </div>
+
+      {/* ── CONFIGURAÇÃO DO META ─────────────────────────────────────────────
+          Esta seção é a correção da causa raiz. Antes, o App ID era embutido na
+          compilação e o APK publicado saiu sem ele — a tela travava em "App ID
+          do Meta não configurado" e a única saída era recompilar. Agora o App ID
+          é configuração de servidor: salvar aqui faz o app JÁ INSTALADO
+          funcionar, sem novo APK. */}
+      <div
+        style={{
+          marginTop: 18,
+          paddingTop: 16,
+          borderTop: '1px solid rgba(255,255,255,0.08)',
+        }}
+      >
+        <div className="row-between" style={{ marginBottom: 8 }}>
+          <div className="panel-title" style={{ fontSize: '0.95rem' }}>
+            Conexão com o Instagram (Meta)
+          </div>
+          <span className={`badge ${cfg?.configured ? 'badge--outline' : 'badge--red'}`}>
+            {cfg ? (cfg.configured ? 'Configurado' : 'Não configurado') : '—'}
+          </span>
+        </div>
+
+        <p className="muted" style={{ marginTop: 0, marginBottom: 10, fontSize: '0.8rem' }}>
+          O App ID fica no servidor e é lido pelo app em tempo de execução. Trocar de app no
+          Meta não exige gerar um APK novo.
+        </p>
+
+        {cfgErr && (
+          <div className="alert alert--error" style={{ marginBottom: 10 }}>
+            {cfgErr}
+          </div>
+        )}
+        {cfgMsg && (
+          <div className="alert" style={{ marginBottom: 10 }}>
+            {cfgMsg}
+          </div>
+        )}
+
+        <label className="muted" style={{ fontSize: '0.78rem', display: 'block', marginBottom: 4 }}>
+          App ID do Meta
+        </label>
+        <div className="inline" style={{ gap: 8 }}>
+          <input
+            className="input"
+            value={appIdInput}
+            onChange={(e) => setAppIdInput(e.target.value)}
+            placeholder="Ex.: 1234567890123456"
+            inputMode="numeric"
+            style={{ flex: 1, minWidth: 200 }}
+          />
+          <button
+            className="btn btn--primary"
+            onClick={() => void saveConfig()}
+            disabled={savingCfg || !appIdInput.trim()}
+          >
+            {savingCfg ? 'Salvando…' : 'Salvar App ID'}
+          </button>
+        </div>
+
+        <div style={{ marginTop: 12, fontSize: '0.78rem' }} className="muted">
+          <div>
+            <strong>URL de retorno:</strong> <code>{cfg?.redirectUri ?? 'run.velixir.igpublisher://oauth'}</code>
+          </div>
+          <div style={{ marginTop: 4 }}>
+            <strong>App Secret:</strong>{' '}
+            {cfg?.hasAppSecret ? (
+              <span style={{ color: '#7BE0A8' }}>configurado no servidor</span>
+            ) : (
+              <span style={{ color: '#FF9A9A' }}>
+                ausente — defina a variável <code>{cfg?.secretEnvVar ?? 'META_APP_SECRET'}</code> no
+                servidor
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/*
+          O secret NÃO tem campo de entrada aqui de propósito: guardá-lo pelo
+          painel significaria gravá-lo em disco e devolvê-lo em algum momento.
+          Ele só entra por variável de ambiente do servidor.
+        */}
+        <p className="muted" style={{ marginTop: 10, marginBottom: 0, fontSize: '0.75rem' }}>
+          O App Secret nunca é gravado pelo painel nem enviado ao navegador — ele existe apenas
+          como variável de ambiente do servidor. Sem ele, o login não conclui.
+        </p>
+      </div>
+
+      {/* ── HISTÓRICO DE VERSÕES ─────────────────────────────────────────────
+          Preserva as versões anteriores em vez de sobrescrever o registro. O
+          pedido exige histórico, e ele também serve de auditoria: dá para ver
+          qual build estava no ar em cada data. */}
+      {info?.history && info.history.length > 0 && (
+        <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+          <div className="panel-title" style={{ fontSize: '0.95rem', marginBottom: 8 }}>
+            Histórico de versões
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {info.history.map((h, i) => (
+              <div
+                key={`${h.version}-${h.versionCode}-${i}`}
+                className="row-between"
+                style={{ fontSize: '0.8rem' }}
+              >
+                <span>
+                  <strong>v{h.version}</strong>{' '}
+                  <span className="muted">(code {h.versionCode})</span>
+                  {i === 0 && (
+                    <span className="badge badge--outline" style={{ marginLeft: 8 }}>
+                      atual
+                    </span>
+                  )}
+                </span>
+                <span className="muted">
+                  {h.publishedAt ? new Date(h.publishedAt).toLocaleString('pt-BR') : '—'}
+                  {h.sizeBytes ? ` · ${(h.sizeBytes / 1048576).toFixed(1).replace('.', ',')} MB` : ''}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <p className="muted" style={{ marginTop: 12, marginBottom: 0, fontSize: '0.78rem' }}>
         Download restrito: o arquivo não tem endereço estático e cada download passa pela

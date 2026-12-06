@@ -51,7 +51,22 @@ que a API obtém o `ig-user-id`.
    Em modo de desenvolvimento, adicione sua conta como **testadora** — assim
    funciona sem revisão do Meta.
 
-> **Sem o App ID o app abre e explica o que falta.** Ele não finge que logou.
+> **O App ID NÃO vai mais no build.** Ele é configurado no painel do MovieFlix
+> (Admin → Aplicativos → Conexão com o Instagram) e o app o busca em tempo de
+execução. Trocar de app no Meta não exige gerar um APK novo.
+
+### 3. App Secret no servidor
+
+O App Secret **nunca** entra no APK. Ele existe apenas como variável de
+ambiente do servidor:
+
+```
+META_APP_SECRET=<App Secret do Meta>
+```
+
+É o servidor que troca o `code` do OAuth por um token — por isso o segredo não
+precisa sair de lá. Sem essa variável, o login não conclui (e o app diz
+exatamente isso, em vez de falhar com um erro genérico).
 
 ---
 
@@ -62,10 +77,13 @@ que a API obtém o `ig-user-id`.
 O workflow **"Build Instagram Publisher"** já está no repositório.
 
 1. Vá em **Actions → Build Instagram Publisher → Run workflow**.
-2. No campo `meta_app_id`, cole o **App ID** do Meta.
-3. Rode. Ao terminar, o APK fica em **Artifacts → instagram-publisher-apk**.
-4. O workflow também publica o arquivo em `storage/apps/instagram-publisher.apk`
-   e faz commit — então ele aparece automaticamente no painel administrativo.
+2. Rode. Ao terminar, o APK fica em **Artifacts → instagram-publisher-apk**.
+3. O workflow também publica o arquivo em `storage/apps/instagram-publisher.apk`,
+   atualiza o manifesto e o histórico de versões, e faz commit — então ele
+   aparece automaticamente no painel administrativo.
+
+> Não há mais campo `meta_app_id` no workflow. O único parâmetro opcional é
+> `server_url` (padrão: produção).
 
 ### Opção B — na sua máquina
 
@@ -74,8 +92,8 @@ Precisa de **JDK 17** e **Android SDK** (API 35).
 ```bash
 cd instagram-publisher/android
 
-# App ID do Meta (obrigatório para o login funcionar)
-./gradlew assembleRelease -PmetaAppId=SEU_APP_ID
+# O App ID não é mais necessário aqui — ele vem do servidor.
+./gradlew assembleRelease
 
 # O APK sai em:
 # app/build/outputs/apk/release/app-release.apk
@@ -89,7 +107,7 @@ export MF_KEYSTORE=/caminho/para/sua-chave.keystore
 export MF_KEYSTORE_PASSWORD=sua_senha
 export MF_KEY_ALIAS=movieflix
 export MF_KEY_PASSWORD=sua_senha
-./gradlew assembleRelease -PmetaAppId=SEU_APP_ID
+./gradlew assembleRelease
 ```
 
 Ou use `assembleDebug` para testar — o debug é assinado automaticamente.
@@ -145,3 +163,21 @@ por `scripts/test-instagram-queue.kt` (13 asserções, roda na JVM).
 | Limite diário de posts | Imposto pelo Instagram; o app reporta o erro 429. |
 
 O app **não contorna** DRM, paywall, limite de publicação nem autenticação.
+
+---
+
+## Arquitetura do login (v1.1.0+)
+
+```
+APK ──► GET  /api/instagram/config    → App ID, redirect URI, escopos
+APK ──► Meta OAuth (navegador)        → usuário autoriza, volta com `code`
+APK ──► POST /api/instagram/exchange  → servidor troca code por token
+APK ──► POST /api/instagram/session   → confirma se a sessão ainda vale
+APK ──► POST /api/instagram/refresh   → estende o token por ~60 dias
+```
+
+O App Secret só existe no servidor. O `state` do OAuth é aleatório por
+tentativa (32 bytes) e é conferido no retorno — um `code` com `state` errado é
+descartado sem ser trocado.
+
+Detalhes completos em [`docs/INSTAGRAM-LOGIN-CORRECAO.md`](../docs/INSTAGRAM-LOGIN-CORRECAO.md).

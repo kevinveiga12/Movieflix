@@ -7,6 +7,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import run.velixir.igpublisher.auth.AuthException
+import run.velixir.igpublisher.auth.InstagramAuth
+import run.velixir.igpublisher.auth.RemoteConfig
+import run.velixir.igpublisher.auth.SessionCheck
 import run.velixir.igpublisher.data.IgSession
 import run.velixir.igpublisher.data.QueueItem
 import run.velixir.igpublisher.data.SessionStore
@@ -57,12 +61,131 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _loadingGallery = MutableStateFlow(false)
     val loadingGallery: StateFlow<Boolean> = _loadingGallery.asStateFlow()
 
+    /**
+     * Configuração do Meta vinda do SERVIDOR.
+     *
+     * `null` = ainda não buscada. A tela usa isso para mostrar "verificando…" em
+     * vez de acusar "não configurado" antes de perguntar. Era exatamente esse o
+     * defeito antigo: o app decidia que faltava configuração sem nunca ter
+     * consultado ninguém.
+     */
+    private val _config = MutableStateFlow<RemoteConfig?>(null)
+    val config: StateFlow<RemoteConfig?> = _config.asStateFlow()
+
+    /** Erro ao buscar a configuração (servidor fora do ar, sem rede). */
+    private val _configError = MutableStateFlow<String?>(null)
+    val configError: StateFlow<String?> = _configError.asStateFlow()
+
+    /** `true` enquanto a sessão salva está sendo revalidada no servidor. */
+    private val _checkingSession = MutableStateFlow(false)
+    val checkingSession: StateFlow<Boolean> = _checkingSession.asStateFlow()
+
+    init {
+        /*
+          Busca a configuração e revalida a sessão ao abrir.
+
+          A revalidação é o que impede a tela de mostrar "conectado" com um
+          token revogado há semanas — o erro apareceria só na hora de publicar,
+          no meio da fila. Aqui ele aparece antes, com a opção de reconectar.
+        */
+        refreshConfig()
+        revalidateSession()
+    }
+
+    /**
+     * Busca a configuração do Meta no servidor.
+     *
+     * Chamada no `init` e pelo botão "Tentar de novo" quando o servidor estava
+     * fora do ar. Nunca lança: o erro vai para [_configError] e a tela mostra.
+     */
+    fun refreshConfig() {
+        viewModelScope.launch {
+            _configError.value = null
+            try {
+                _config.value = InstagramAuth.fetchConfig()
+            } catch (e: Exception) {
+                _configError.value = e.message ?: "Não foi possível carregar a configuração."
+            }
+        }
+    }
+
+    /**
+     * Confirma no servidor se a sessão salva ainda vale.
+     *
+     * Três desfechos, tratados de forma diferente de propósito:
+     *
+     *   • válida   → atualiza nome/foto (a conta pode ter mudado de foto);
+     *   • inválida → apaga a sessão e explica por quê;
+     *   • erro de rede/servidor → MANTÉM a sessão. Apagar por falha de rede
+     *     obrigaria a pessoa a logar de novo por causa de um Wi-Fi ruim.
+     */
+    fun revalidateSession() {
+        val current = _session.value ?: return
+        if (_checkingSession.value) return
+        _checkingSession.value = true
+        viewModelScope.launch {
+            try {
+                when (val check = InstagramAuth.verifySession(current)) {
+                    is SessionCheck.Valid -> {
+                        val updated = current.copy(
+                            username = check.username.ifBlank { current.username },
+                            profilePictureUrl = check.profilePictureUrl ?: current.profilePictureUrl,
+                        )
+                        store.save(updated)
+                        _session.value = updated
+                    }
+                    is SessionCheck.Invalid -> {
+                        store.clear()
+                        _session.value = null
+                        _message.value = check.reason
+                    }
+                }
+            } catch (e: AuthException) {
+                /*
+                  Falha de rede: a sessão continua. A mensagem é informativa, não
+                  um erro que exige ação — por isso não limpamos nada.
+                */
+                _message.value = e.message
+            } finally {
+                _checkingSession.value = false
+            }
+        }
+    }
+
+    /**
+     * Renova o token longo em segundo plano.
+     *
+     * Chamado depois de um login bem-sucedido e quando a sessão está perto de
+     * vencer. Falha silenciosa: se não der, a sessão atual continua valendo até
+     * o vencimento real.
+     */
+    fun refreshTokenIfNeeded() {
+        val current = _session.value ?: return
+        val soonMs = 7L * 24 * 60 * 60 * 1000
+        val expiring = current.expiresAtMs > 0 &&
+            current.expiresAtMs - System.currentTimeMillis() < soonMs
+        if (!expiring) return
+        viewModelScope.launch {
+            val renewed = InstagramAuth.refresh(current)
+            if (renewed != null) {
+                store.save(renewed)
+                _session.value = renewed
+            }
+        }
+    }
+
     // ── Sessão ──────────────────────────────────────────────────────────────
 
     fun onLoggedIn(session: IgSession) {
         store.save(session)
         _session.value = session
         _message.value = "Conectado como @${session.username.ifBlank { session.igUserId }}"
+        /*
+          Logo após conectar, tentamos estender o token para ~60 dias. O
+          servidor faz a troca (é lá que o App Secret vive); se falhar, a sessão
+          de curta duração continua funcionando.
+        */
+        refreshTokenIfNeeded()
     }
 
     fun logout() {

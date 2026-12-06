@@ -46,8 +46,9 @@ class SessionStore(context: Context) {
         val token = p.getString(KEY_TOKEN, null) ?: return null
         val igUserId = p.getString(KEY_IG_USER, null) ?: return null
         val username = p.getString(KEY_USERNAME, null) ?: ""
+        val picture = p.getString(KEY_PICTURE, null)
         val expires = p.getLong(KEY_EXPIRES, 0L)
-        val session = IgSession(token, igUserId, username, expires)
+        val session = IgSession(token, igUserId, username, picture, expires)
         // Token vencido não serve para publicar: descarta em vez de deixar o
         // usuário descobrir com um 401 no meio de uma fila.
         if (session.isExpired()) {
@@ -63,6 +64,12 @@ class SessionStore(context: Context) {
             .putString(KEY_TOKEN, session.accessToken)
             .putString(KEY_IG_USER, session.igUserId)
             .putString(KEY_USERNAME, session.username)
+            /*
+              A foto é opcional: sem ela a tela desenha a inicial do usuário.
+              Guardar separado do resto evita que uma sessão salva por uma
+              versão anterior (sem este campo) quebre ao ser lida.
+            */
+            .putString(KEY_PICTURE, session.profilePictureUrl)
             .putLong(KEY_EXPIRES, session.expiresAtMs)
             .apply()
     }
@@ -75,6 +82,7 @@ class SessionStore(context: Context) {
         const val KEY_TOKEN = "access_token"
         const val KEY_IG_USER = "ig_user_id"
         const val KEY_USERNAME = "username"
+        const val KEY_PICTURE = "profile_picture"
         const val KEY_EXPIRES = "expires_at"
     }
 }

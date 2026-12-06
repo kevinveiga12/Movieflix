@@ -22,6 +22,7 @@ import { streamRouter } from './routes/stream.js'
 import megaembedRouter from './routes/megaembed.js'
 // TV AO VIVO — módulo independente, acesso privado do proprietário por padrão.
 import { liveTvRouter } from './routes/live-tv.js'
+import { instagramRouter, instagramAdminRouter } from './routes/instagram.js'
 import { paymentsRouter, paymentsAdminRouter } from './routes/mercadopago-pay.js'
 import { validateAccessToken } from './lib/mercadopago.js'
 import { reconcilePending } from './lib/subscription-activation.js'
@@ -204,6 +205,12 @@ app.use('/api/admin/apps', appsRouter)
 // Pagamentos do painel. Vem ANTES de /api/admin pelo mesmo motivo do apps:
 // o router já aplica requireAdmin, e passar duas vezes seria redundante.
 app.use('/api/admin/payments', paymentsAdminRouter)
+// Configuração do Instagram (App ID) — mesma razão do apps/payments: o router
+// já aplica requireAdmin e vem antes de /api/admin.
+app.use('/api/admin/instagram', instagramAdminRouter)
+// OAuth do Instagram (público). Não exige sessão: quem chama é o app Android
+// antes de ter conta no MovieFlix, e a autenticação vem do `code` do Meta.
+app.use('/api/instagram', instagramRouter)
 app.use('/api/admin', adminRouter)
 // Período gratuito configurável + troca de plano com histórico. Mesmo prefixo
 // e mesmo requireAdmin — para o frontend é como se sempre tivesse existido.

@@ -1,0 +1,199 @@
+# Instagram Publisher — correção do login e publicação do APK
+
+**Data:** 2026-12-05
+**Versão do app:** 1.1.0 (versionCode 2)
+**Commit:** ver `git log -1` no `main`
+
+---
+
+## 1. Causa raiz do erro "App ID do Meta não configurado"
+
+A mensagem que aparecia era:
+
+> App ID do Meta não configurado. Compile com `-PmetaAppId=<seu App ID>`.
+> O guia está em `instagram-publisher/README.md`.
+
+Ela **não era um bug de configuração do usuário** — era um defeito de arquitetura.
+
+O App ID do Meta era injetado em **tempo de compilação**:
+
+```kotlin
+// build.gradle.kts (ANTES)
+val metaAppId = (project.findProperty("metaAppId") as String?) ?: ""
+buildConfigField("String", "META_APP_ID", "\"$metaAppId\"")
+```
+
+O APK publicado em `storage/apps/instagram-publisher.apk` foi compilado **sem**
+esse parâmetro. Resultado: `BuildConfig.META_APP_ID == ""`, `isConfigured()`
+devolvia `false` e a tela travava antes de qualquer tentativa de login.
+
+**Por que isso era um beco sem saída:** a única saída era recompilar o APK. Quem
+já tinha instalado o app não tinha como resolver. E havia um segundo problema
+escondido: a extensão do token para ~60 dias exige o **App Secret**, que não pode
+ficar num APK — qualquer pessoa que descompilasse o app o extrairia.
+
+---
+
+## 2. A correção
+
+O App ID e a troca do `code` saíram do binário e foram para o **servidor**.
+
+### Antes
+
+```
+APK (App ID embutido) ──► Meta OAuth ──► APK troca code (precisa do secret)
+```
+
+### Depois
+
+```
+APK ──► GET /api/instagram/config ──► recebe App ID em runtime
+APK ──► Meta OAuth (navegador) ──► recebe code
+APK ──► POST /api/instagram/exchange ──► servidor troca code (secret fica lá)
+```
+
+**Consequências reais:**
+
+| Antes | Depois |
+|---|---|
+| Trocar de app no Meta exigia recompilar | Basta salvar o App ID no painel |
+| APK publicado não funcionava | Qualquer APK 1.1.0+ funciona com o App ID configurado |
+| App Secret precisaria ir no APK | Secret só existe como `META_APP_SECRET` no servidor |
+| `state=igpublisher` (literal fixo, sem CSRF) | `state` de 32 bytes aleatórios por tentativa |
+
+---
+
+## 3. Arquivos alterados
+
+### Servidor (novos)
+
+| Arquivo | Papel |
+|---|---|
+| `server/lib/instagram.js` | Configuração, OAuth, troca de token, verificação de sessão, tradução de erros do Meta |
+| `server/routes/instagram.js` | Rotas públicas (`/api/instagram/*`) e administrativas (`/api/admin/instagram/*`) |
+
+### Servidor (modificados)
+
+| Arquivo | Mudança |
+|---|---|
+| `server/index.js` | Monta os dois routers |
+| `server/routes/apps.js` | Devolve `history` no card do publicador |
+
+### App Android
+
+| Arquivo | Mudança |
+|---|---|
+| `auth/InstagramAuth.kt` | Reescrito: config remota, troca no servidor, `state` aleatório, verificação de sessão, refresh |
+| `MainActivity.kt` | Validação do `state`, config remota, tratamento de erro de rede |
+| `AppViewModel.kt` | `config`, `configError`, `checkingSession`, `revalidateSession()`, `refreshTokenIfNeeded()` |
+| `data/Models.kt` | `IgSession.profilePictureUrl` |
+| `data/SessionStore.kt` | Persiste a foto de perfil |
+| `ui/PublisherScreen.kt` | Foto, @usuário, indicador de conexão, "Trocar", versão no rodapé, estados de config |
+| `app/build.gradle.kts` | `versionCode 2`, `versionName 1.1.0`, `SERVER_URL`, Coil, sem `META_APP_SECRET` |
+
+### Painel e build
+
+| Arquivo | Mudança |
+|---|---|
+| `src/pages/AdminPage.tsx` | Campo de App ID, status do secret, histórico de versões |
+| `.github/workflows/build-instagram-publisher.yml` | Sem `meta_app_id`; grava histórico append-only |
+| `.gitignore` | Remove marcadores de conflito; ignora `instagram-config.json` |
+
+### Testes
+
+| Arquivo | Asserções |
+|---|---|
+| `scripts/test-instagram-oauth.mjs` | **27** |
+| `scripts/test-instagram-download-access.mjs` | **14** |
+| `scripts/test-instagram-queue.sh` (Kotlin/JVM) | **13** |
+
+---
+
+## 4. O que foi realmente testado
+
+| Teste | Resultado |
+|---|---|
+| `test-instagram-oauth.mjs` | **27 passou, 0 falhou** |
+| `test-instagram-download-access.mjs` | **14 passou, 0 falhou** |
+| `test-instagram-queue.sh` (Kotlin puro, JVM) | **13 passou, 0 falhou** |
+| `tsc --noEmit` | limpo |
+| `npm run build` | sucesso |
+| `test-live-tv.mjs` (regressão) | 30 passou |
+| `test-live-tv-catalog.mjs` (regressão) | 20 passou |
+
+O teste de OAuth sobe o **servidor real** (`server/index.js`) numa porta livre e
+faz requisições HTTP reais. Ele prova, entre outras coisas:
+
+- `GET /api/instagram/config` responde e **não vaza** o App Secret;
+- sem App ID, `configured === false` (o app sabe que falta, em vez de fingir);
+- `POST /exchange` sem App ID → **503** com mensagem acionável, e a mensagem
+  **não** manda recompilar;
+- com App ID mas sem secret → **503** nomeando `META_APP_SECRET`;
+- **gravar o App ID em disco muda o que `/api/instagram/config` devolve** — a
+  prova de que a configuração é de runtime;
+- as rotas admin respondem **401** sem token;
+- `session` com token inventado **nunca** devolve `valid: true`.
+
+---
+
+## 5. O que NÃO pôde ser testado
+
+| Item | Motivo |
+|---|---|
+| **OAuth completo com o Meta** | Exige App ID e App Secret reais de um app Meta aprovado. Não existem neste ambiente. |
+| **Publicação real de um Reel** | Exige conta Business/Creator real e token válido. |
+| **Compilação do APK** | O sandbox não tem Android SDK. O build roda no GitHub Actions. |
+| **Instalação em celular físico** | Sem aparelho. |
+| **Foto de perfil carregando** | Depende de uma conta real com `profile_picture_url`. |
+
+O código Kotlin do app **não foi compilado** aqui (sem Android SDK). O que foi
+compilado e executado foi a lógica pura (`Models.kt` + `PublishQueue.kt`), que
+passou nas 13 asserções. A compilação completa acontece no workflow.
+
+---
+
+## 6. Configuração necessária no Meta Developers
+
+Para o login funcionar de verdade, o administrador precisa:
+
+1. **Criar/escolher um app** em <https://developers.facebook.com/apps> do tipo
+   **Business**.
+2. Adicionar o produto **Instagram** e o caso de uso *"Publicar conteúdo"*.
+3. Em **Configurações → Básico**, copiar o **App ID** (só números).
+4. Em **Login do Facebook → Configurações**, adicionar como
+   **URI de redirecionamento do OAuth válido**:
+   ```
+   run.velixir.igpublisher://oauth
+   ```
+5. Solicitar as permissões:
+   - `instagram_basic`
+   - `instagram_content_publish`
+   - `pages_show_list`
+   - `pages_read_engagement`
+   - `business_management`
+6. Em modo de desenvolvimento, adicionar a conta como **testadora** — assim
+   funciona sem revisão do Meta.
+7. **No painel do MovieFlix** (Admin → Aplicativos → Conexão com o Instagram):
+   colar o App ID e salvar.
+8. **No servidor**, definir a variável de ambiente:
+   ```
+   META_APP_SECRET=<App Secret do Meta>
+   ```
+   O secret **não** tem campo no painel de propósito: guardá-lo pelo painel
+   significaria gravá-lo em disco e devolvê-lo em algum momento.
+
+A conta do Instagram precisa ser **Business ou Creator** e estar **vinculada a
+uma página do Facebook** (é dessa página que a API obtém o `ig-user-id`).
+
+---
+
+## 7. Limitações que continuam existindo
+
+| Item | Situação |
+|---|---|
+| Login com usuário e senha | **Não existe** na API do Instagram. Só OAuth. |
+| Conta pessoal | **Não publica** pela API. Precisa ser Business/Creator. |
+| Reels acima de ~90 s | A API pode recusar; o app mostra o motivo real. |
+| Limite diário de posts | Imposto pelo Instagram; o app reporta o erro 429. |
+
+O app **não contorna** DRM, paywall, limite de publicação nem autenticação.

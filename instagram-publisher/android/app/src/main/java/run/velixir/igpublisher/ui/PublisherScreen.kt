@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -22,13 +23,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import run.velixir.igpublisher.AppViewModel
+import run.velixir.igpublisher.BuildConfig
 import run.velixir.igpublisher.data.ItemStatus
 import run.velixir.igpublisher.data.QueueItem
 import run.velixir.igpublisher.data.summary
@@ -51,6 +56,9 @@ fun PublisherScreen(vm: AppViewModel, onLogin: () -> Unit) {
     val queue by vm.queue.collectAsStateWithLifecycle()
     val running by vm.running.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val config by vm.config.collectAsStateWithLifecycle()
+    val configError by vm.configError.collectAsStateWithLifecycle()
+    val checking by vm.checkingSession.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -89,11 +97,19 @@ fun PublisherScreen(vm: AppViewModel, onLogin: () -> Unit) {
         }
 
         if (session == null) {
-            LoginPanel(onLogin)
+            LoginPanel(
+                onLogin = onLogin,
+                configured = config?.configured,
+                configError = configError,
+                onRetryConfig = { vm.refreshConfig() },
+            )
         } else {
             SessionHeader(
                 username = session!!.username.ifBlank { session!!.igUserId },
+                profilePictureUrl = session!!.profilePictureUrl,
+                checking = checking,
                 onLogout = { vm.logout() },
+                onReconnect = onLogin,
             )
             Spacer(Modifier.height(12.dp))
             if (queue.isEmpty()) {
@@ -102,11 +118,44 @@ fun PublisherScreen(vm: AppViewModel, onLogin: () -> Unit) {
                 QueuePanel(vm, queue, running)
             }
         }
+
+        /*
+          Rodapé com a versão instalada.
+
+          Existe porque o suporte precisa saber QUAL build a pessoa está usando —
+          e porque a correção do login só vale a partir da 1.1.0. Sem isso, um
+          relato de "não conecta" pode ser de um APK antigo e ninguém percebe.
+        */
+        Spacer(Modifier.weight(1f))
+        Text(
+            "MovieFlix · Publicador v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+            color = Color(0xFF5A5A68),
+            fontSize = 11.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
     }
 }
 
+/**
+ * Painel de login.
+ *
+ * `configured` é TRÊS-ESTADOS de propósito:
+ *
+ *   • `null`  → ainda consultando o servidor (mostra "verificando…");
+ *   • `true`  → botão ativo;
+ *   • `false` → explica o que falta, sem erro técnico na cara do usuário.
+ *
+ * O defeito antigo era justamente tratar `null` como `false`: o app acusava
+ * "não configurado" antes de ter perguntado a alguém.
+ */
 @Composable
-private fun LoginPanel(onLogin: () -> Unit) {
+private fun LoginPanel(
+    onLogin: () -> Unit,
+    configured: Boolean?,
+    configError: String?,
+    onRetryConfig: () -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF15151C))) {
             Column(Modifier.padding(16.dp)) {
@@ -119,27 +168,150 @@ private fun LoginPanel(onLogin: () -> Unit) {
                     fontSize = 13.sp,
                 )
                 Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = onLogin,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE1306C)),
-                ) {
-                    Text("Entrar com Instagram")
+
+                when {
+                    configError != null -> {
+                        /*
+                          Falha ao consultar o servidor. Não é "não configurado" —
+                          é "não consegui perguntar". A diferença importa: uma pede
+                          configuração do administrador, a outra pede internet.
+                        */
+                        Text(
+                            configError,
+                            color = Color(0xFFFF9A9A),
+                            fontSize = 12.sp,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = onRetryConfig, modifier = Modifier.fillMaxWidth()) {
+                            Text("Tentar de novo")
+                        }
+                    }
+                    configured == null -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color(0xFFE1306C),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("Verificando a configuração…", color = Color(0xFF9A9AA8), fontSize = 12.sp)
+                        }
+                    }
+                    configured == false -> {
+                        /*
+                          Configuração ausente no SERVIDOR. A mensagem é para o
+                          administrador, não para a usuária — e não manda mais
+                          "recompilar", porque recompilar não resolve: o App ID
+                          agora é configuração de servidor.
+                        */
+                        Text(
+                            "O MovieFlix ainda não tem o App ID do Meta configurado. " +
+                                "Um administrador precisa preenchê-lo em Admin → Aplicativos.",
+                            color = Color(0xFFFFB4C8),
+                            fontSize = 12.sp,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = onRetryConfig, modifier = Modifier.fillMaxWidth()) {
+                            Text("Verificar de novo")
+                        }
+                    }
+                    else -> {
+                        Button(
+                            onClick = onLogin,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE1306C)),
+                        ) {
+                            Text("Conectar Instagram")
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+/**
+ * Cabeçalho da conta conectada.
+ *
+ * Mostra foto (quando o Meta devolve), @usuário, indicador de conexão ativa e as
+ * duas ações que o pedido exige: desconectar e conectar outra conta.
+ *
+ * "Conectar outra conta" é o mesmo fluxo de login: o OAuth do Meta sempre pede
+ * autorização e, se a pessoa escolher outra conta no navegador, a sessão nova
+ * substitui a antiga. Não existe "trocar conta" separado na API.
+ */
 @Composable
-private fun SessionHeader(username: String, onLogout: () -> Unit) {
+private fun SessionHeader(
+    username: String,
+    profilePictureUrl: String?,
+    checking: Boolean,
+    onLogout: () -> Unit,
+    onReconnect: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("@$username", color = Color(0xFF7BE0A8), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        TextButton(onClick = onLogout) { Text("Sair", color = Color(0xFF9A9AA8)) }
+        /*
+          Foto de perfil. `AsyncImage` (Coil) baixa e cacheia; se a URL for nula
+          ou falhar, o `placeholder`/`error` desenha a inicial do usuário — nunca
+          um quadrado vazio.
+        */
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF2A2A36)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!profilePictureUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = profilePictureUrl,
+                    contentDescription = "Foto de perfil de @$username",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    username.take(1).uppercase(),
+                    color = Color(0xFFE1306C),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                )
+            }
+        }
+
+        Spacer(Modifier.width(10.dp))
+
+        Column(Modifier.weight(1f)) {
+            Text(
+                "@$username",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (checking) Color(0xFFE0B84A) else Color(0xFF7BE0A8)),
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    if (checking) "Verificando conexão…" else "Conectado",
+                    color = if (checking) Color(0xFFE0B84A) else Color(0xFF7BE0A8),
+                    fontSize = 11.sp,
+                )
+            }
+        }
+
+        TextButton(onClick = onReconnect) {
+            Text("Trocar", color = Color(0xFF9A9AA8), fontSize = 12.sp)
+        }
+        TextButton(onClick = onLogout) {
+            Text("Sair", color = Color(0xFF9A9AA8), fontSize = 12.sp)
+        }
     }
 }
 

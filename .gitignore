@@ -25,7 +25,6 @@ tv/android/build/
 tv/android/local.properties
 .velixir.json
 
-<<<<<<< HEAD
 # Casca Android (mobile/shell) — build local, nunca versionar
 mobile/shell/android/.gradle/
 mobile/shell/android/app/build/
@@ -33,10 +32,17 @@ mobile/shell/android/build/
 mobile/shell/android/local.properties
 mobile/shell/ios/build/
 mobile/shell/ios/DerivedData/
-=======
+
 # Build antigo de TV (artefatos gerados, nunca versionar)
 movieflix-tv/
->>>>>>> e8dba3c (feat: navegação de séries na TV, olho na senha, scroll infinito e variedade por sessão)
+
+# Configuração do Instagram gravada pelo painel.
+#
+# Contém o App ID (público, mas específico da conta) e o redirect URI. NÃO
+# contém o App Secret — esse só existe como variável de ambiente do servidor.
+# Fica fora do versionamento porque é configuração de instalação, não código:
+# cada ambiente (produção, homologação) tem o seu.
+storage/apps/instagram-config.json
 core
 audit/
 server/data/payments.json

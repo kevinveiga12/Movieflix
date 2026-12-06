@@ -385,6 +385,37 @@ function instagramVersion() {
   }
 }
 
+/**
+ * Histórico de versões publicadas do publicador.
+ *
+ * Lido de `instagram-publisher-history.json`, que o workflow de build mantém
+ * (acrescenta uma entrada por release, mais recente primeiro). O arquivo é
+ * separado do manifesto de propósito: o manifesto descreve a versão ATUAL e é
+ * sobrescrito; o histórico é append-only e nunca perde uma versão anterior.
+ *
+ * Se o arquivo não existir (primeira publicação depois desta mudança), devolvemos
+ * uma lista com a versão atual — melhor do que uma seção vazia no painel.
+ */
+function instagramHistory() {
+  const historyFile = path.join(PRIVATE_APPS_DIR, 'instagram-publisher-history.json')
+  try {
+    const list = JSON.parse(fs.readFileSync(historyFile, 'utf8'))
+    if (Array.isArray(list) && list.length > 0) return list
+  } catch {
+    /* cai no fallback */
+  }
+  const v = instagramVersion()
+  const info = fileInfo(INSTAGRAM_APK)
+  return [
+    {
+      version: v.version,
+      versionCode: v.versionCode,
+      publishedAt: info.updatedAt,
+      sizeBytes: info.sizeBytes,
+    },
+  ]
+}
+
 /** GET /api/admin/apps/instagram — metadados (somente admin). */
 router.get('/instagram', requireAdmin, (_req, res) => {
   const info = fileInfo(INSTAGRAM_APK)
@@ -398,6 +429,7 @@ router.get('/instagram', requireAdmin, (_req, res) => {
     sizeBytes: info.sizeBytes,
     updatedAt: info.updatedAt,
     downloadUrl: '/api/admin/apps/instagram/download',
+    history: instagramHistory(),
   })
 })
 

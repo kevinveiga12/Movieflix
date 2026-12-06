@@ -12,40 +12,41 @@ android {
         applicationId = "run.velixir.igpublisher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         /*
-         * ── CREDENCIAIS DO APP META ──────────────────────────────────────────
+         * ── ENDEREÇO DO SERVIDOR ────────────────────────────────────────────
          *
-         * O App ID do Meta NÃO é segredo (ele aparece na URL de OAuth), mas o
-         * valor real é da conta da usuária — então ele entra por propriedade de
-         * build, não fica fixo no código:
+         * O app NÃO carrega mais o App ID do Meta embutido. Ele pergunta a
+         * configuração ao servidor do MovieFlix em tempo de execução
+         * (`GET /api/instagram/config`), o que permite trocar de app no Meta sem
+         * recompilar, e manda o `code` do OAuth para o servidor trocar
+         * (`POST /api/instagram/exchange`) — assim o App Secret nunca entra no
+         * APK.
          *
-         *   ./gradlew assembleRelease -PmetaAppId=1234567890
-         *
-         * Sem ele o app compila e abre, mas a tela de login avisa que falta
-         * configurar. Não inventamos um App ID: um valor falso faria o OAuth
-         * falhar com uma mensagem confusa em vez de dizer o que falta.
+         * Isto é um ENDEREÇO, não um segredo: precisa ser fixo, porque o app o
+         * consulta antes de ter qualquer outra informação.
          */
-        val metaAppId = (project.findProperty("metaAppId") as String?) ?: ""
-        buildConfigField("String", "META_APP_ID", "\"$metaAppId\"")
+        val serverUrl = (project.findProperty("serverUrl") as String?)
+            ?: "https://movieflix.velixir.run"
+        buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
 
         /*
-         * App Secret do Meta — OPCIONAL e, por padrão, VAZIO.
+         * `META_APP_ID` e `META_APP_SECRET` CONTINUAM existindo como campos, mas
+         * vazios por padrão e SEM uso no fluxo de login.
          *
-         * O App Secret é um segredo de servidor. Embuti-lo num APK é uma má
-         * prática: qualquer um que descompile o app o extrai. Ele só é usado
-         * aqui para ESTENDER o token de curta para longa duração, e o Meta
-         * aceita esse passo sem o secret quando o app é público.
+         * Motivo de manter: um APK gerado com `-PmetaAppId=...` por engano não
+         * deve passar a usar um valor fixo em paralelo com a configuração do
+         * servidor — haveria dois valores possíveis e a divergência seria
+         * silenciosa. A fonte da verdade é o servidor, sempre.
          *
-         * Se a usuária quiser a sessão de ~60 dias e o Meta exigir o secret,
-         * ela pode compilar com -PmetaAppSecret=... sabendo do risco. Sem ele,
-         * o app usa o token de curta duração e a sessão dura menos — funciona,
-         * só pede login com mais frequência. Não fingimos o contrário.
+         * O App Secret não tem mais campo de build: ele só existe como variável
+         * de ambiente do servidor (`META_APP_SECRET`). Embuti-lo num APK era um
+         * risco real — qualquer pessoa que descompilasse o app o extrairia — e
+         * não é mais necessário, porque a troca de token acontece no servidor.
          */
-        val metaAppSecret = (project.findProperty("metaAppSecret") as String?) ?: ""
-        buildConfigField("String", "META_APP_SECRET", "\"$metaAppSecret\"")
+        buildConfigField("String", "META_APP_ID", "\"\"")
 
         /*
          * Redirect URI do OAuth. O esquema é o applicationId + "://oauth" — é o
@@ -115,6 +116,15 @@ dependencies {
 
     // OkHttp: upload resumível em streaming (não carrega o vídeo inteiro na RAM)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    /*
+     * Coil: carrega a foto de perfil da conta do Instagram no cabeçalho.
+     *
+     * Sem ele, a alternativa seria baixar o bitmap na mão com OkHttp e decodificar
+     * — mais código para o mesmo resultado, e sem cache em disco. O Coil já faz
+     * cache, cancelamento ao sair da tela e placeholder.
+     */
+    implementation("io.coil-kt:coil-compose:2.7.0")
 
     // Sessão cifrada com chave do Android Keystore (o token é credencial)
     implementation("androidx.security:security-crypto:1.1.0-alpha06")

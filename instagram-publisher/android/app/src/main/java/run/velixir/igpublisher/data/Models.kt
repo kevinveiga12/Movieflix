@@ -100,6 +100,14 @@ data class IgSession(
     val igUserId: String,
     /** Nome de usuário, só para exibir na tela. */
     val username: String,
+    /**
+     * Foto de perfil da conta, quando o Meta devolve.
+     *
+     * É só um endereço HTTPS — não é credencial. Fica na sessão porque a tela
+     * precisa mostrá-la no cabeçalho; se vier nula, a tela desenha a inicial do
+     * usuário em vez de um espaço vazio.
+     */
+    val profilePictureUrl: String? = null,
     /** Quando o token expira (epoch ms). 0 = desconhecido. */
     val expiresAtMs: Long = 0L,
 ) {

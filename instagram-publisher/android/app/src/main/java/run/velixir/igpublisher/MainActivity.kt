@@ -17,21 +17,48 @@ import run.velixir.igpublisher.auth.InstagramAuth
 import run.velixir.igpublisher.ui.PublisherScreen
 
 /**
- * ── ACTIVITY ÚNICA ───────────────────────────────────────────────────────────
+ * ── ACTIVITY ÚNICA ──────────────────────────────────────────────────────────
  *
- * Duas responsabilidades além de desenhar a tela:
+ * Três responsabilidades além de desenhar a tela:
  *
- *   1. abrir a tela de autorização do Meta no navegador;
- *   2. capturar o retorno do OAuth (`run.velixir.igpublisher://oauth?code=...`)
- *      e trocar o `code` por uma sessão.
+ *   1. buscar a configuração do Meta no SERVIDOR (não no binário);
+ *   2. abrir a tela de autorização do Meta no navegador, com `state` aleatório;
+ *   3. capturar o retorno do OAuth e mandar o `code` ao servidor para troca.
  *
- * O retorno chega por `onNewIntent` porque a Activity já está viva quando o
- * navegador devolve o controle — o Android não recria o app, ele entrega o
- * Intent à instância existente.
+ * ══════════════════════════════════════════════════════════════════════════════
+ * POR QUE O `state` IMPORTA
+ * ══════════════════════════════════════════════════════════════════════════════
+ *
+ * A versão anterior mandava `state=igpublisher` — um literal fixo. Isso não
+ * protege contra CSRF: qualquer site poderia montar a mesma URL de autorização e
+ * induzir a pessoa a autorizar um app diferente, e o retorno seria aceito porque
+ * o valor "batia" (era sempre o mesmo).
+ *
+ * Agora cada tentativa gera 32 bytes aleatórios, guardados em memória até o
+ * retorno. Se o `state` que volta não for idêntico ao que saiu, o `code` é
+ * descartado sem ser trocado. Um `code` não trocado é inútil.
+ *
+ * ══════════════════════════════════════════════════════════════════════════════
+ * POR QUE O RETORNO CHEGA EM `onNewIntent`
+ * ══════════════════════════════════════════════════════════════════════════════
+ *
+ * Quando o navegador devolve o controle, a Activity já está viva — o Android não
+ * recria o app, entrega o Intent à instância existente. `onCreate` cobre o caso
+ * oposto: o sistema matou o processo enquanto o navegador estava aberto, e o app
+ * é recriado já com o Intent de retorno.
  */
 class MainActivity : ComponentActivity() {
 
     private val vm: AppViewModel by viewModels()
+
+    /**
+     * `state` da tentativa de login em andamento.
+     *
+     * Fica em memória (não em disco) de propósito: se o processo morrer, o
+     * `state` se perde e o retorno é recusado — o que é o comportamento correto,
+     * porque não há como provar que aquele retorno pertence a esta tentativa.
+     */
+    private var pendingState: String? = null
 
     private val browserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -70,16 +97,58 @@ class MainActivity : ComponentActivity() {
         handleOAuthIntent(intent)
     }
 
+    /**
+     * Abre a autorização do Meta.
+     *
+     * A configuração vem do servidor. Se ainda não chegou (rede lenta), busca
+     * agora em vez de recusar — o botão não deve falhar por uma corrida de
+     * inicialização.
+     */
     private fun startOAuth() {
-        if (!InstagramAuth.isConfigured()) {
+        val config = vm.config.value
+        if (config == null) {
+            lifecycleScope.launch {
+                try {
+                    val fetched = InstagramAuth.fetchConfig()
+                    if (!fetched.configured) {
+                        vm.onLoggedInError(
+                            "O MovieFlix ainda não tem o App ID do Meta configurado. " +
+                                "Um administrador precisa preenchê-lo em Admin → Aplicativos.",
+                        )
+                        return@launch
+                    }
+                    launchBrowser(fetched)
+                } catch (e: Exception) {
+                    vm.onLoggedInError(
+                        e.message ?: "Não foi possível carregar a configuração do Instagram.",
+                    )
+                }
+            }
+            return
+        }
+
+        if (!config.configured) {
             vm.onLoggedInError(
-                "App ID do Meta não configurado. Compile com -PmetaAppId=<seu App ID>. " +
-                    "O guia está em instagram-publisher/README.md.",
+                "O MovieFlix ainda não tem o App ID do Meta configurado. " +
+                    "Um administrador precisa preenchê-lo em Admin → Aplicativos.",
             )
             return
         }
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(InstagramAuth.authorizeUrl()))
-        browserLauncher.launch(intent)
+        launchBrowser(config)
+    }
+
+    private fun launchBrowser(config: run.velixir.igpublisher.auth.RemoteConfig) {
+        val state = InstagramAuth.newState()
+        pendingState = state
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(InstagramAuth.authorizeUrl(config, state)))
+            browserLauncher.launch(intent)
+        } catch (e: Exception) {
+            pendingState = null
+            vm.onLoggedInError(
+                "Não foi possível abrir o navegador para o login: ${e.message}",
+            )
+        }
     }
 
     private fun handleOAuthIntent(intent: Intent?) {
@@ -87,15 +156,35 @@ class MainActivity : ComponentActivity() {
         if (data.scheme != "run.velixir.igpublisher" || data.host != "oauth") return
 
         val code = data.getQueryParameter("code")
+        val returnedState = data.getQueryParameter("state")
         val error = data.getQueryParameter("error_description") ?: data.getQueryParameter("error")
+
         if (code.isNullOrBlank()) {
+            pendingState = null
             vm.onLoggedInError(error ?: "O Instagram não devolveu o código de autorização.")
             return
         }
 
+        /*
+          ── VALIDAÇÃO DO `state` ──────────────────────────────────────────────
+          Se o valor não bater, o retorno não pertence a esta tentativa. O `code`
+          é descartado sem ser enviado ao servidor — um `code` não trocado não
+          dá acesso a nada.
+        */
+        val expected = pendingState
+        if (expected == null || returnedState != expected) {
+            pendingState = null
+            vm.onLoggedInError(
+                "A resposta do Instagram não corresponde a esta tentativa de login. " +
+                    "Por segurança, o acesso foi recusado. Toque em \"Conectar Instagram\" de novo.",
+            )
+            return
+        }
+        pendingState = null
+
         lifecycleScope.launch {
             try {
-                val session = InstagramAuth.exchangeCode(this@MainActivity, code)
+                val session = InstagramAuth.exchangeCode(code)
                 vm.onLoggedIn(session)
             } catch (e: Exception) {
                 vm.onLoggedInError(e.message ?: "Falha ao concluir o login.")
