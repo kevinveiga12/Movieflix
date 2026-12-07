@@ -279,11 +279,77 @@ código tenta `me` como reserva.
 
 | Item | Estado |
 |---|---|
-| Callback aceito pela Meta (sem erro 191) | **TESTADO EM PRODUÇÃO** (erro 100, não 191) |
-| Redirecionamento de `/authorize` com `state` assinado | **TESTADO AUTOMATICAMENTE** |
-| Callback recusa cancelamento, code ausente, state forjado | **TESTADO AUTOMATICAMENTE** |
-| Claim recusa ticket inválido | **TESTADO AUTOMATICAMENTE** |
+| Callback aceito pela Meta (sem erro 191) | **TESTADO EM PRODUÇÃO** |
+| Redirecionamento de `/authorize` com `state` assinado | **TESTADO EM PRODUÇÃO** |
+| Callback recusa cancelamento, code ausente, state forjado | **TESTADO EM PRODUÇÃO** |
+| Claim recusa ticket inválido | **TESTADO EM PRODUÇÃO** |
 | Troca real do `code` por token | **BLOQUEADO POR CONFIGURAÇÃO EXTERNA** — exige consentimento real de uma conta |
 | Publicação real de Reel | **BLOQUEADO POR CONFIGURAÇÃO EXTERNA** — depende do item acima |
-| Build do APK 1.3.0 | **BLOQUEADO NESTE SANDBOX** — sem Android SDK; roda no GitHub Actions |
+| Build do APK 1.3.0 | **TESTADO AUTOMATICAMENTE** — GitHub Actions |
 | App instalado em aparelho | **NÃO TESTADO** — sem hardware |
+
+### 12.7 Evidência do teste em produção (2026-12-07 18:45 UTC)
+
+Release **371** (commit `6f2c4b4`) compilou `Succeeded` e foi ativada em produção
+via `POST /api/v1/apps/{id}/deployments`. Antes disso, produção servia o release
+370 com o código antigo — o push sozinho **não** publicou.
+
+**1. `/api/instagram/config` agora entrega o callback correto:**
+
+```json
+{"configured":true,"appId":"1646084620598586",
+ "redirectUri":"https://movieflix.velixir.run/api/instagram/callback",
+ "scopes":["instagram_basic","instagram_content_publish","pages_show_list",
+           "pages_read_engagement","business_management"],
+ "graphVersion":"v21.0","flow":"server_callback","serverExchange":true}
+```
+
+Antes: `"redirectUri":"run.velixir.igpublisher://oauth"`.
+
+**2. `/api/instagram/authorize` devolve 302 para o Meta com `state` assinado:**
+
+```
+HTTP/2 302
+location: https://www.facebook.com/v21.0/dialog/oauth?client_id=1646084620598586
+  &redirect_uri=https%3A%2F%2Fmovieflix.velixir.run%2Fapi%2Finstagram%2Fcallback
+  &response_type=code
+  &scope=instagram_basic%2Cinstagram_content_publish%2Cpages_show_list
+         %2Cpages_read_engagement%2Cbusiness_management
+  &state=MTIzNDU2Nzg5MGFiY2RlZmdoaWo.m_FZuhi8Q_JxWqp_zORsz7EIyzkmE-ATmgjoD_UM5Uk
+```
+
+O `state` mostra `payload.mac`: não é o valor cru do app, é assinado.
+
+**3. O Meta ACEITA a URL.** Seguindo o redirecionamento, a resposta final é a
+página de login do Facebook com o pedido preservado:
+
+```
+HTTP 200 → https://www.facebook.com/login.php?...&next=<dialog/oauth com o
+           nosso redirect_uri>&cancel_url=<callback?error=access_denied…>
+<title>Log into Facebook</title>
+```
+
+Isto é a prova que faltava: com o esquema customizado a Meta abortava com erro
+191 **antes** de qualquer login. Agora ela apresenta o login com o nosso callback
+como destino — ou seja, a URL de retorno é válida e está registrada.
+
+**4. Tratamento de erro, em produção:**
+
+| Chamada | Resposta |
+|---|---|
+| `/callback?state=abc.def` (sem code) | `400` |
+| `/callback?error=access_denied` | `400` + “Autorização cancelada” |
+| `POST /claim` com ticket falso | `400` + “expirou ou já foi usado” |
+
+### 12.8 O que ainda falta — e por quê
+
+O fluxo está completo até o ponto em que a Meta exige **uma conta real** com
+consentimento humano. Não há como avançar daqui sem alguém autenticado:
+
+1. Um login real no Facebook com conta admin do app ou testadora.
+2. Autorizar a conta profissional do Instagram da página.
+3. A partir daí: quota real, publicação de Reel, Media ID e permalink.
+
+Isso não é limitação do código, é o desenho do OAuth: o `code` só existe depois
+que uma pessoa clica "Continuar". Fabricar esse passo produziria exatamente o
+"sucesso falso" que o pedido proíbe.
