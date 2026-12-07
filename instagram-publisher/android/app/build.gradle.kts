@@ -12,8 +12,8 @@ android {
         applicationId = "run.velixir.igpublisher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         /*
          * ── ENDEREÇO DO SERVIDOR ────────────────────────────────────────────
@@ -49,10 +49,12 @@ android {
         buildConfigField("String", "META_APP_ID", "\"\"")
 
         /*
-         * Redirect URI do OAuth. O esquema é o applicationId + "://oauth" — é o
-         * que se cadastra em "URI de redirecionamento do OAuth válido" no painel
-         * do app Meta. Não é um endereço de servidor: o app captura o retorno
-         * pelo Intent filter declarado no AndroidManifest.
+         * Esquema de RETORNO ao aparelho.
+         *
+         * ATENÇÃO: isto NÃO é o redirect URI do OAuth. O redirect URI é o
+         * callback HTTPS do servidor (`/api/instagram/callback`), porque a Meta
+         * recusa esquema customizado no diálogo web (erro 191). Este esquema só
+         * serve para o servidor devolver o usuário ao app com o ticket.
          */
         buildConfigField("String", "REDIRECT_URI", "\"run.velixir.igpublisher://oauth\"")
     }

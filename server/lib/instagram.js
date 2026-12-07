@@ -72,8 +72,67 @@ const CONFIG_DIR = path.join(ROOT, 'storage', 'apps')
  */
 const CONFIG_FILE = path.join(CONFIG_DIR, 'instagram-config.json')
 
-/** Redirect URI que o app usa e que precisa estar cadastrada no Meta. */
-export const DEFAULT_REDIRECT_URI = 'run.velixir.igpublisher://oauth'
+/**
+ * ── REDIRECT URI ───────────────────────────────────────────────────────────
+ *
+ * ══════════════════════════════════════════════════════════════════════════════
+ * POR QUE O ESQUEMA CUSTOMIZADO FOI ABANDONADO — prova, não opinião
+ * ══════════════════════════════════════════════════════════════════════════════
+ *
+ * A versão anterior registrava `run.velixir.igpublisher://oauth` como redirect
+ * URI e pedia o `code` naquele endereço. Testado contra a Graph API real, o Meta
+ * recusa ANTES de olhar o código:
+ *
+ *   redirect_uri=run.velixir.igpublisher://oauth
+ *     → {"error":{"message":"Can't load URL: The domain of this URL isn't
+ *        included in the app's domains...","code":191}}
+ *
+ *   redirect_uri=https://movieflix.velixir.run/api/instagram/callback
+ *     → {"error":{"message":"Invalid verification code format.","code":100}}
+ *
+ * O segundo erro é a resposta CORRETA para um código inventado: significa que o
+ * Meta aceitou a URL de retorno e só recusou o código. O primeiro é recusa da
+ * própria URL. A causa é estrutural: o esquema `app://` só existe no fluxo do
+ * SDK nativo do Facebook (LoginManager), não no diálogo web `dialog/oauth`, que
+ * exige um domínio que pertença ao app.
+ *
+ * ══════════════════════════════════════════════════════════════════════════════
+ * O FLUXO QUE FUNCIONA — e por que ele ainda devolve o usuário ao app
+ * ══════════════════════════════════════════════════════════════════════════════
+ *
+ *   1. app  → GET  /api/instagram/authorize?state=<appState>     (abre no navegador)
+ *   2. srv  → 302  dialog/oauth  redirect_uri = HTTPS callback
+ *   3. Meta → GET  /api/instagram/callback?code=…&state=<srvState>
+ *   4. srv  → troca o code, resolve a conta, cria um TICKET de uso único
+ *   5. srv  → HTML que abre run.velixir.igpublisher://oauth?ticket=…&state=…
+ *   6. app  → POST /api/instagram/claim { ticket, state }  → sessão
+ *
+ * O token NUNCA aparece numa URL: o deep link leva só o ticket, que vale uma vez
+ * e por dois minutos. O passo 6 é uma chamada HTTPS autenticada pelo próprio
+ * ticket. Assim o OAuth é web (exigência da Meta) e o retorno é nativo (exigência
+ * da UX) sem colocar credencial em log de navegador ou histórico.
+ */
+export const DEFAULT_REDIRECT_PATH = '/api/instagram/callback'
+
+/**
+ * Base pública do servidor.
+ *
+ * `PUBLIC_BASE_URL` é a fonte da verdade em produção; sem ela, deduzimos do
+ * host da requisição no momento de montar a URL. O valor fixo existe para que o
+ * painel admin possa exibir a URI correta mesmo fora de uma requisição.
+ */
+export function publicBaseUrl() {
+  const fromEnv = (process.env.PUBLIC_BASE_URL ?? '').trim()
+  if (fromEnv) return fromEnv.replace(/\/+$/, '')
+  const prod = (process.env.PRODUCTION_URL ?? '').trim()
+  if (prod) return prod.replace(/\/+$/, '')
+  return 'https://movieflix.velixir.run'
+}
+
+/** Callback HTTPS — exatamente o endereço cadastrado no painel da Meta. */
+export function callbackUri() {
+  return `${publicBaseUrl()}${DEFAULT_REDIRECT_PATH}`
+}
 
 /** Escopos exigidos para publicar Reels. */
 export const REQUIRED_SCOPES = [
@@ -84,8 +143,13 @@ export const REQUIRED_SCOPES = [
   'business_management',
 ]
 
-/** Versão da Graph API usada em todas as chamadas. */
-const GRAPH_VERSION = 'v21.0'
+/**
+ * Versão da Graph API.
+ *
+ * Configurável porque o Meta desativa versões ~2 anos após o lançamento, e uma
+ * versão morta derrubaria o login inteiro sem relação com o nosso código.
+ */
+const GRAPH_VERSION = (process.env.META_GRAPH_VERSION ?? '').trim() || 'v21.0'
 const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`
 
 /** Lê o arquivo de configuração, tolerando ausência/JSON inválido. */
@@ -116,10 +180,19 @@ export function instagramConfig() {
   const appSecret =
     (process.env.META_APP_SECRET ?? '').trim() ||
     (process.env.INSTAGRAM_APP_SECRET ?? '').trim()
-  const redirectUri =
-    (process.env.META_REDIRECT_URI ?? '').trim() ||
-    (typeof file.redirectUri === 'string' && file.redirectUri.trim()) ||
-    DEFAULT_REDIRECT_URI
+  /*
+    O redirect URI é SEMPRE o callback HTTPS.
+
+    `META_REDIRECT_URI` continua sendo lida por compatibilidade, mas só é aceita
+    se for https — um `app://` gravado por uma versão antiga do painel seria
+    justamente o valor que a Meta recusa com erro 191. Preferimos ignorar a
+    configuração velha e usar a que comprovadamente funciona do que obedecer e
+    quebrar o login.
+  */
+  const envRedirect = (process.env.META_REDIRECT_URI ?? '').trim()
+  const fileRedirect =
+    typeof file.redirectUri === 'string' ? file.redirectUri.trim() : ''
+  const redirectUri = [envRedirect, fileRedirect].find((v) => /^https:\/\//i.test(v)) || callbackUri()
 
   return { appId, appSecret, redirectUri }
 }
@@ -141,6 +214,18 @@ export function publicConfig() {
     scopes: REQUIRED_SCOPES,
     graphVersion: GRAPH_VERSION,
     /*
+      `flow` diz ao app QUAL contrato usar:
+
+        "server_callback" — o app abre `/api/instagram/authorize`, a Meta devolve
+          no callback HTTPS e o app recebe um ticket de uso único no deep link,
+          trocando-o por sessão em `POST /api/instagram/claim`. É o único fluxo
+          que a Meta aceita no diálogo web.
+
+        "server_exchange" — contrato antigo (o deep link trazia o `code`).
+          Continua sendo o valor de `serverExchange` para um APK 1.1.x instalado.
+    */
+    flow: 'server_callback',
+    /*
       `serverExchange` diz ao app que ele deve mandar o `code` para cá em vez de
       tentar trocá-lo sozinho. É sempre true nesta arquitetura — o campo existe
       para que um APK antigo (que ainda faz a troca local) possa detectar a
@@ -153,12 +238,19 @@ export function publicConfig() {
 /** Persiste o App ID (somente ele) no arquivo de configuração. */
 export function saveAppId(appId, redirectUri) {
   const current = readConfigFile()
+  /*
+    Não persistimos `redirectUri`: ele é derivado de `PUBLIC_BASE_URL` + um
+    caminho fixo. Gravá-lo em disco criava a possibilidade de o arquivo apontar
+    para uma URL que não é mais a de produção (mudança de domínio, ambiente de
+    homologação) e o login passaria a falhar com erro 191 sem ninguém entender
+    por quê.
+  */
   const next = {
     ...current,
     appId: String(appId ?? '').trim(),
-    redirectUri: String(redirectUri ?? current.redirectUri ?? DEFAULT_REDIRECT_URI).trim(),
     updatedAt: new Date().toISOString(),
   }
+  delete next.redirectUri
   fs.mkdirSync(CONFIG_DIR, { recursive: true })
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(next, null, 2))
   return next
@@ -499,4 +591,161 @@ export async function refreshToken(accessToken) {
  */
 export function newOAuthState() {
   return crypto.randomBytes(24).toString('base64url')
+}
+
+/**
+ * ── `state` ASSINADO ──────────────────────────────────────────────────────
+ *
+ * O `state` que vai ao Meta precisa de duas propriedades ao mesmo tempo:
+ *
+ *   1. ser imprevisível (proteção CSRF);
+ *   2. voltar vinculado à tentativa que o APP iniciou.
+ *
+ * Guardar o valor em memória cumpriria as duas, mas quebraria a cada deploy no
+ * meio de um login — e a Meta pode demorar no consentimento. Por isso o `state`
+ * é AUTENTICADO, não armazenado: carrega o `appState` que o app gerou e um HMAC
+ * com o App Secret. Sem o secret ninguém forja um `state` válido, e o servidor
+ * não precisa lembrar de nada entre o passo 2 e o passo 4.
+ *
+ * Um `state` forjado com `appState` arbitrário não serve para nada: o app compara
+ * o `appState` que volta com o que ele mesmo gerou e guardou em memória.
+ */
+function signState(appState) {
+  const { appSecret } = instagramConfig()
+  if (!appSecret) throw new IgError('O servidor está sem o App Secret do Meta.', 503)
+  const payload = Buffer.from(String(appState), 'utf8').toString('base64url')
+  const mac = crypto
+    .createHmac('sha256', appSecret)
+    .update(payload)
+    .digest('base64url')
+  return `${payload}.${mac}`
+}
+
+/** Devolve o `appState` original, ou lança se a assinatura não confere. */
+function unsignState(state) {
+  const { appSecret } = instagramConfig()
+  const raw = String(state ?? '')
+  const dot = raw.lastIndexOf('.')
+  if (dot <= 0 || !appSecret) {
+    throw new IgError('Resposta de autorização inválida (state ausente).', 400)
+  }
+  const payload = raw.slice(0, dot)
+  const given = raw.slice(dot + 1)
+  const expected = crypto
+    .createHmac('sha256', appSecret)
+    .update(payload)
+    .digest('base64url')
+
+  /*
+    `timingSafeEqual` exige buffers do mesmo tamanho; comparar tamanho antes não
+    vaza informação útil (o tamanho de um HMAC SHA-256 em base64url é fixo).
+  */
+  const a = Buffer.from(given)
+  const b = Buffer.from(expected)
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    throw new IgError(
+      'A resposta de autorização não corresponde a esta tentativa. Por segurança, comece de novo.',
+      400,
+    )
+  }
+  return Buffer.from(payload, 'base64url').toString('utf8')
+}
+
+/**
+ * ── TICKET DE ENTREGA AO APP ──────────────────────────────────────────────
+ *
+ * Entre o callback HTTPS (passo 3) e o app buscar a sessão (passo 6) o token já
+ * existe. Ele NÃO pode ir no deep link: deep link vai para o histórico do
+ * navegador, para o log do sistema e para qualquer app que escute o esquema.
+ *
+ * Então o callback guarda a sessão aqui, sob uma chave aleatória de uso único, e
+ * manda apenas a chave. O app troca a chave pela sessão numa chamada HTTPS.
+ *
+ * TTL curto e uso único porque isto é uma credencial de transporte: dois minutos
+ * cobrem a troca de app no Android; depois disso o código de autorização já
+ * estaria expirado de qualquer forma.
+ */
+const TICKET_TTL_MS = 2 * 60 * 1000
+const MAX_TICKETS = 200
+const tickets = new Map()
+
+/** Descarta tickets vencidos. Chamado a cada emissão para o mapa não crescer. */
+function pruneTickets(now = Date.now()) {
+  for (const [key, value] of tickets) {
+    if (value.expiresAt <= now) tickets.delete(key)
+  }
+  // Teto duro, para um laço de autorizações não consumir memória sem limite.
+  while (tickets.size > MAX_TICKETS) {
+    const oldest = tickets.keys().next().value
+    tickets.delete(oldest)
+  }
+}
+
+/** Guarda a sessão e devolve o ticket de uso único. */
+export function issueTicket(session, appState) {
+  pruneTickets()
+  const ticket = crypto.randomBytes(32).toString('base64url')
+  tickets.set(ticket, {
+    session,
+    appState: String(appState ?? ''),
+    expiresAt: Date.now() + TICKET_TTL_MS,
+  })
+  return ticket
+}
+
+/**
+ * Resgata a sessão de um ticket. Uso ÚNICO: o ticket é removido na primeira
+ * chamada, mesmo que o `appState` não confira — assim uma tentativa de resgate
+ * com o state errado também queima o ticket, em vez de deixá-lo para um atacante
+ * que adivinhou a metade que faltava.
+ */
+export function claimTicket(ticket, appState) {
+  const key = String(ticket ?? '')
+  const entry = tickets.get(key)
+  if (!entry) {
+    throw new IgError(
+      'Este retorno de autorização expirou ou já foi usado. Toque em "Conectar Instagram" de novo.',
+      400,
+    )
+  }
+  tickets.delete(key)
+  if (entry.expiresAt <= Date.now()) {
+    throw new IgError('Este retorno de autorização expirou. Conecte o Instagram de novo.', 400)
+  }
+  if (entry.appState !== String(appState ?? '')) {
+    throw new IgError(
+      'A resposta do Instagram não corresponde a esta tentativa de login. Por segurança, o acesso foi recusado.',
+      400,
+    )
+  }
+  return entry.session
+}
+
+/**
+ * Monta a URL de autorização do Meta.
+ *
+ * Usa o diálogo web `dialog/oauth` com o callback HTTPS — o caminho que a Meta
+ * aceita (ver o bloco REDIRECT URI no topo deste arquivo). `appState` é opaco
+ * aqui: o servidor apenas o assina para devolvê-lo intacto no callback.
+ */
+export function authorizeUrl(appState, redirectUri) {
+  const { appId } = instagramConfig()
+  if (!appId) {
+    throw new IgError(
+      'O MovieFlix ainda não tem o App ID do Meta configurado. Um administrador precisa preenchê-lo em Admin → Aplicativos.',
+      503,
+    )
+  }
+  const url = new URL(`https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`)
+  url.searchParams.set('client_id', appId)
+  url.searchParams.set('redirect_uri', redirectUri || callbackUri())
+  url.searchParams.set('response_type', 'code')
+  url.searchParams.set('scope', REQUIRED_SCOPES.join(','))
+  url.searchParams.set('state', signState(appState || newOAuthState()))
+  return url.toString()
+}
+
+/** Devolve o `appState` de um `state` assinado, validando o HMAC. */
+export function readState(state) {
+  return unsignState(state)
 }

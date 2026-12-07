@@ -217,6 +217,41 @@ child.stderr.on('data', (d) => (serverLog += d.toString()))
 
 const base = `http://127.0.0.1:${PORT}`
 
+/*
+  ── SEGUNDA INSTÂNCIA: com App Secret ──────────────────────────────────────
+
+  O fluxo por callback assina o `state` com HMAC usando o App Secret. Sem um
+  secret o servidor responde 503 em `/authorize` — que é o comportamento
+  CORRETO e está coberto acima ("com App ID mas SEM secret → 503").
+
+  Para exercitar o caminho feliz do redirecionamento precisamos de um servidor
+  que TENHA um secret. Ele é um valor de teste, inventado aqui, usado só para
+  assinar e verificar o `state` localmente: não é credencial do Meta e não vai a
+  lugar nenhum. A troca real do `code` continua não sendo testada (exige o
+  secret verdadeiro e um código emitido pelo Meta).
+*/
+const PORT2 = PORT + 100
+const TEST_SECRET = 'segredo-de-teste-apenas-para-hmac-local'
+const child2 = spawn('node', ['server/index.js'], {
+  cwd: ROOT,
+  env: {
+    ...process.env,
+    PORT: String(PORT2),
+    NODE_ENV: 'production',
+    META_APP_ID: '1111222233334444',
+    META_APP_SECRET: TEST_SECRET,
+    PUBLIC_BASE_URL: 'https://movieflix.velixir.run',
+    SUPABASE_URL: '',
+    SUPABASE_SERVICE_ROLE_KEY: '',
+    SUPABASE_ANON_KEY: '',
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+})
+child2.stdout.on('data', (d) => (serverLog += d.toString()))
+child2.stderr.on('data', (d) => (serverLog += d.toString()))
+
+const base2 = `http://127.0.0.1:${PORT2}`
+
 /** Espera o servidor responder /api/health (ou desiste em 25 s). */
 async function waitForServer() {
   const deadline = Date.now() + 25_000
@@ -232,14 +267,20 @@ async function waitForServer() {
   return false
 }
 
-async function req(pathname, { method = 'GET', token, body } = {}) {
+async function req(pathname, { method = 'GET', token, body, redirect, baseUrl } = {}) {
   const headers = {}
   if (token) headers.Authorization = `Bearer ${token}`
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const res = await fetch(base + pathname, {
+  const res = await fetch((baseUrl ?? base) + pathname, {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    /*
+      `redirect: 'manual'` é necessário para inspecionar o 302 de /authorize.
+      Sem isso o fetch segue o redirecionamento até o facebook.com e o teste
+      acabaria dependendo da rede externa.
+    */
+    redirect: redirect ?? 'follow',
   })
   const text = await res.text()
   let json = null
@@ -248,10 +289,34 @@ async function req(pathname, { method = 'GET', token, body } = {}) {
   } catch {
     /* resposta não-JSON */
   }
-  return { status: res.status, json, text }
+  return { status: res.status, json, text, headers: res.headers }
 }
 
 const up = await waitForServer()
+
+/** Espera a segunda instância (com secret) responder. */
+async function waitForServer2() {
+  const deadline = Date.now() + 25_000
+  while (Date.now() < deadline) {
+    try {
+      const r = await fetch(`${base2}/api/health`, { signal: AbortSignal.timeout(2000) })
+      if (r.status < 500) return true
+    } catch {
+      /* ainda subindo */
+    }
+    await new Promise((res) => setTimeout(res, 400))
+  }
+  return false
+}
+
+const up2 = await waitForServer2()
+if (!up2) {
+  console.log('  FALHA a segunda instância (com secret) não subiu em 25 s')
+  console.log(serverLog.slice(-1500))
+  child.kill('SIGKILL')
+  child2.kill('SIGKILL')
+  process.exit(1)
+}
 
 if (!up) {
   console.log('  FALHA o servidor não subiu em 25 s')
@@ -277,7 +342,14 @@ await checkAsync('config tem a forma que o app espera', async () => {
   assert.ok(Array.isArray(j.scopes), 'scopes deve ser array')
   assert.equal(typeof j.graphVersion, 'string', 'graphVersion deve ser string')
   assert.equal(j.serverExchange, true, 'serverExchange deve ser true')
-  assert.equal(j.redirectUri, 'run.velixir.igpublisher://oauth')
+  /*
+    O redirect URI precisa ser o callback HTTPS. O esquema customizado foi
+    abandonado porque a Meta o recusa com erro 191 no diálogo web — ver o bloco
+    "REDIRECT URI" em server/lib/instagram.js.
+  */
+  assert.match(j.redirectUri, /^https:\/\//, 'redirectUri deve ser https')
+  assert.match(j.redirectUri, /\/api\/instagram\/callback$/, 'deve terminar no callback')
+  assert.equal(j.flow, 'server_callback', 'o app precisa saber que o fluxo é por callback')
 })
 
 await checkAsync('config NÃO vaza o App Secret', async () => {
@@ -371,7 +443,7 @@ await checkAsync('gravar App ID muda o que o app recebe (config é de runtime)',
   fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true })
   fs.writeFileSync(
     CONFIG_FILE,
-    JSON.stringify({ appId: '9876543210987654', redirectUri: 'run.velixir.igpublisher://oauth' }, null, 2),
+    JSON.stringify({ appId: '9876543210987654' }, null, 2),
   )
   const r = await req('/api/instagram/config')
   assert.equal(r.json.configured, true, 'depois de gravar, configured deve ser true')
@@ -390,7 +462,7 @@ await checkAsync('com App ID mas SEM secret → 503 dizendo qual variável falta
 await checkAsync('trocar o App ID no servidor troca o valor entregue', async () => {
   fs.writeFileSync(
     CONFIG_FILE,
-    JSON.stringify({ appId: '1111222233334444', redirectUri: 'run.velixir.igpublisher://oauth' }, null, 2),
+    JSON.stringify({ appId: '1111222233334444' }, null, 2),
   )
   const r = await req('/api/instagram/config')
   assert.equal(r.json.appId, '1111222233334444')
@@ -421,14 +493,136 @@ check('a regex do servidor é a mesma do teste', () => {
   assert.match(routeSrc, /\^\\d\{10,20\}\$/, 'servidor deve usar a mesma faixa de 10–20 dígitos')
 })
 
+// ── Fluxo por callback HTTPS ────────────────────────────────────────────────
+/*
+  Estes testes cobrem o caminho que substituiu o deep link com `code`. O que se
+  prova aqui é o que dá para provar SEM credenciais reais do Meta:
+
+    • `/authorize` redireciona para o diálogo do Meta com o callback HTTPS;
+    • o `state` que sai é assinado (não é o valor cru do app);
+    • o callback recusa cancelamento, código ausente e state forjado;
+    • o claim recusa ticket inexistente.
+
+  O que NÃO se prova aqui: a troca real do `code` (exige App Secret válido e um
+  código emitido pelo Meta) e a publicação de um Reel. Isso está declarado como
+  não verificado no relatório.
+*/
+
+await checkAsync('GET /authorize sem state → 400', async () => {
+  const r = await req('/api/instagram/authorize')
+  assert.equal(r.status, 400, `esperado 400, obtido ${r.status}`)
+})
+
+await checkAsync('GET /authorize com state curto → 400', async () => {
+  const r = await req('/api/instagram/authorize?state=abc')
+  assert.equal(r.status, 400)
+})
+
+await checkAsync('GET /authorize redireciona para o diálogo do Meta', async () => {
+  const appState = 'appstate-de-teste-1234567890abcdef'
+  const r = await req(`/api/instagram/authorize?state=${encodeURIComponent(appState)}`, {
+    redirect: 'manual',
+    baseUrl: base2,
+  })
+  assert.equal(r.status, 302, `esperado 302, obtido ${r.status}`)
+  const location = r.headers.get('location') ?? ''
+  assert.match(location, /facebook\.com\/v[\d.]+\/dialog\/oauth/, 'deve ir ao diálogo do Meta')
+  assert.match(location, /response_type=code/, 'deve pedir code')
+  assert.match(location, /instagram_content_publish/, 'deve pedir a permissão de publicação')
+
+  const url = new URL(location)
+  const redirectUri = url.searchParams.get('redirect_uri') ?? ''
+  assert.match(redirectUri, /^https:\/\//, 'redirect_uri deve ser https')
+  assert.match(redirectUri, /\/api\/instagram\/callback$/, 'redirect_uri deve ser o callback')
+
+  /*
+    O `state` enviado ao Meta NÃO pode ser o valor cru do app: precisa carregar a
+    assinatura HMAC. Sem isso, qualquer site poderia forjar um callback.
+  */
+  const state = url.searchParams.get('state') ?? ''
+  assert.notEqual(state, appState, 'o state deve ser assinado, não o valor cru')
+  assert.match(state, /\./, 'o state assinado tem payload.mac')
+})
+
+await checkAsync('callback com cancelamento do usuário → 400 e não conecta', async () => {
+  const r = await req('/api/instagram/callback?error=access_denied&error_description=User+denied')
+  assert.equal(r.status, 400, `esperado 400, obtido ${r.status}`)
+  assert.match(r.text, /cancelada/i, 'deve dizer que a autorização foi cancelada')
+})
+
+await checkAsync('callback sem code → 400', async () => {
+  const r = await req('/api/instagram/callback?state=abc.def')
+  assert.equal(r.status, 400)
+})
+
+await checkAsync('callback com state forjado (CSRF) → 400', async () => {
+  /*
+    Um atacante que monte `?code=...&state=qualquercoisa` não pode ser aceito.
+    O state precisa ter assinatura válida feita com o App Secret.
+  */
+  const r = await req('/api/instagram/callback?code=AQDfakecode1234567890&state=forjado.semassinatura')
+  assert.equal(r.status, 400, `esperado 400, obtido ${r.status}`)
+  assert.match(r.text, /não corresponde|inválid/i, 'deve recusar o state')
+})
+
+await checkAsync('claim com ticket inexistente → 400', async () => {
+  const r = await req('/api/instagram/claim', {
+    method: 'POST',
+    body: { ticket: 'ticket-que-nao-existe', state: 'x' },
+  })
+  assert.equal(r.status, 400, `esperado 400, obtido ${r.status}`)
+  assert.match(r.json.error, /expirou|usado/i, 'deve explicar que o ticket não vale')
+})
+
+await checkAsync('claim sem ticket → 400', async () => {
+  const r = await req('/api/instagram/claim', { method: 'POST', body: {} })
+  assert.equal(r.status, 400)
+})
+
+check('o callback usa GET (é o método que a Meta chama)', () => {
+  assert.match(routeSrc, /router\.get\(\s*'\/callback'/, 'callback precisa ser GET')
+})
+
+check('o callback troca o code com o MESMO redirect_uri do authorize', () => {
+  /*
+    Se o redirect_uri do `authorize` divergir do usado na troca, o Meta recusa
+    com "redirect_uri mismatch". Ambos vêm de `instagramConfig()`, e o teste
+    garante que nenhum dos dois tem valor literal próprio.
+  */
+  assert.match(libSrc, /export async function exchangeCode/, 'exchangeCode deve existir')
+  const exchangeBody = libSrc.slice(libSrc.indexOf('export async function exchangeCode'))
+  assert.match(
+    exchangeBody.slice(0, 1200),
+    /redirect_uri:\s*redirectUri/,
+    'a troca deve usar o redirectUri da configuração',
+  )
+})
+
+check('nenhum token é escrito na página de retorno do callback', () => {
+  const pageStart = routeSrc.indexOf('function callbackPage')
+  const pageEnd = routeSrc.indexOf('const oauthLimiter')
+  const page = routeSrc.slice(pageStart, pageEnd)
+  assert.ok(page.length > 0, 'callbackPage deve existir')
+  assert.ok(!/accessToken/.test(page), 'a página não pode conter accessToken')
+  assert.match(page, /ticket=/, 'a página deve passar o ticket no deep link')
+})
+
 // ── Encerramento ────────────────────────────────────────────────────────────
 restoreConfig()
-child.kill('SIGTERM')
+for (const proc of [child, child2]) {
+  try {
+    proc.kill('SIGTERM')
+  } catch {
+    /* já morreu */
+  }
+}
 await new Promise((res) => setTimeout(res, 500))
-try {
-  child.kill('SIGKILL')
-} catch {
-  /* já morreu */
+for (const proc of [child, child2]) {
+  try {
+    proc.kill('SIGKILL')
+  } catch {
+    /* já morreu */
+  }
 }
 
 console.log(`\n${pass} passou, ${fail} falhou\n`)

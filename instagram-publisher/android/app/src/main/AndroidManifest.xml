@@ -49,11 +49,15 @@
 
             <!--
               ── RETORNO DO OAUTH ──────────────────────────────────────────────
-              O Instagram devolve o usuário para `run.velixir.igpublisher://oauth`
-              com o `code` na query. Este filtro faz o Android reabrir o app em
-              vez de mandar para o navegador. O esquema precisa ser cadastrado
-              como "URI de redirecionamento do OAuth válido" no painel do app
-              Meta — sem isso o login é recusado antes de chegar aqui.
+              O servidor devolve o usuário para `run.velixir.igpublisher://oauth`
+              com `?ticket=…&state=…`. Este filtro faz o Android reabrir o app em
+              vez de mandar para o navegador.
+
+              IMPORTANTE: este esquema NÃO é o redirect URI do OAuth. O redirect
+              URI é o callback HTTPS do servidor
+              (https://movieflix.velixir.run/api/instagram/callback), porque a
+              Meta recusa esquema customizado no diálogo web (erro 191). Aqui só
+              chega o retorno final, já com a sessão resolvida no servidor.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

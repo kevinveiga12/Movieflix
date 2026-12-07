@@ -128,23 +128,67 @@ object InstagramAuth {
     }
 
     /**
-     * Monta a URL de autorização do Meta.
+     * Monta a URL de autorização.
      *
-     * Só o App ID (público — ele aparece na URL de qualquer OAuth) e a redirect
-     * URI entram aqui. Nenhum segredo. `config_id` não é usado porque exige
-     * configuração prévia no painel do Meta que não temos como garantir.
+     * ══════════════════════════════════════════════════════════════════════════
+     * POR QUE O APP NÃO MONTA MAIS A URL DO META
+     * ══════════════════════════════════════════════════════════════════════════
+     *
+     * A versão anterior montava `facebook.com/…/dialog/oauth` aqui, com
+     * `redirect_uri = run.velixir.igpublisher://oauth`. A Meta recusa esse
+     * esquema no diálogo web com erro 191 ("The domain of this URL isn't
+     * included in the app's domains") — comprovado contra a Graph API real.
+     *
+     * Agora o app abre `/api/instagram/authorize?state=…` no navegador. O
+     * servidor assina o `state` (o App Secret não existe no aparelho) e
+     * redireciona para o Meta com o callback HTTPS. A Meta devolve no callback,
+     * o servidor troca o código e o app recebe um TICKET no deep link.
+     *
+     * O `state` continua sendo gerado AQUI e guardado em memória: é ele que
+     * prova, no retorno, que a resposta pertence a esta tentativa.
      */
     fun authorizeUrl(config: RemoteConfig, state: String): String {
-        val appId = config.appId
-            ?: throw AuthException("O servidor não informou o App ID do Meta.")
-        return Uri.parse("https://www.facebook.com/${config.graphVersion}/dialog/oauth").buildUpon()
-            .appendQueryParameter("client_id", appId)
-            .appendQueryParameter("redirect_uri", config.redirectUri)
-            .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("scope", config.scopes.joinToString(","))
+        if (!config.configured) {
+            throw AuthException(
+                "O MovieFlix ainda não tem o App ID do Meta configurado. " +
+                    "Um administrador precisa preenchê-lo em Admin → Aplicativos.",
+            )
+        }
+        return Uri.parse("$serverBase/api/instagram/authorize")
+            .buildUpon()
             .appendQueryParameter("state", state)
             .build()
             .toString()
+    }
+
+    /**
+     * Resgata a sessão a partir do ticket entregue no deep link.
+     *
+     * O deep link NÃO traz token — só um ticket de uso único, válido por dois
+     * minutos. Esta chamada é o que transforma o ticket em sessão, e ela exige
+     * o `state` que o app gerou: um ticket copiado de outro aparelho não serve.
+     */
+    suspend fun claimSession(ticket: String, state: String): IgSession = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("ticket", ticket)
+            .put("state", state)
+            .toString()
+        val json = postOrGet("$serverBase/api/instagram/claim", body, "POST")
+
+        val token = json.optString("accessToken")
+        val igUserId = json.optString("igUserId")
+        if (token.isBlank() || igUserId.isBlank()) {
+            throw AuthException("O servidor não devolveu uma sessão válida.")
+        }
+        IgSession(
+            accessToken = token,
+            igUserId = igUserId,
+            username = json.optString("username"),
+            profilePictureUrl = json.optString("profilePictureUrl").takeIf {
+                it.isNotBlank() && it != "null"
+            },
+            expiresAtMs = json.optLong("expiresAtMs", 0L),
+        )
     }
 
     // ── Troca do code (no servidor) ──────────────────────────────────────────

@@ -3,10 +3,16 @@ import rateLimit from 'express-rate-limit'
 import { requireAdmin } from '../lib/auth.js'
 import {
   IgError,
+  authorizeUrl,
+  callbackUri,
+  claimTicket,
   exchangeCode,
   instagramConfig,
+  issueTicket,
   newOAuthState,
+  publicBaseUrl,
   publicConfig,
+  readState,
   refreshToken,
   saveAppId,
   verifySession,
@@ -41,6 +47,90 @@ import {
 const router = Router()
 
 /**
+ * ── PÁGINA DE RETORNO DO CALLBACK ─────────────────────────────────────────
+ *
+ * O navegador do aparelho fica nesta página por um instante. Ela faz duas coisas:
+ *
+ *   1. tenta abrir o app pelo esquema nativo com `ticket` + `state`;
+ *   2. se o app não abrir (navegador que bloqueia deep link automático), mostra
+ *      um botão para o usuário tocar.
+ *
+ * Nada de token aqui. O `ticket` é de uso único e vale dois minutos; mesmo que
+ * alguém copie a URL, sem o `appState` (que só existe na memória do app) ele não
+ * entrega sessão.
+ *
+ * `escapeHtml` porque a mensagem de erro pode conter texto vindo do Meta.
+ */
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function callbackPage({ ok, message, ticket, appState }) {
+  const deepLink = ok
+    ? `run.velixir.igpublisher://oauth?ticket=${encodeURIComponent(ticket)}&state=${encodeURIComponent(appState)}`
+    : ''
+
+  const title = ok ? 'Conectado' : 'Não foi possível conectar'
+  const body = ok
+    ? 'Autorização concluída. Voltando para o Publicador de Reels…'
+    : escapeHtml(message)
+
+  return `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>${title} — MovieFlix</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center;
+    background: #0b0b0f; color: #f2f2f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 24px; box-sizing: border-box;
+  }
+  .card {
+    max-width: 420px; width: 100%; background: #15151c; border-radius: 18px;
+    padding: 32px 24px; text-align: center; border: 1px solid #26262f;
+  }
+  .dot {
+    width: 56px; height: 56px; border-radius: 50%; margin: 0 auto 20px;
+    display: grid; place-items: center; font-size: 28px;
+    background: ${ok ? 'linear-gradient(135deg,#E1306C,#F58529)' : '#3a1d24'};
+  }
+  h1 { font-size: 20px; margin: 0 0 12px; font-weight: 600; }
+  p { font-size: 15px; line-height: 1.55; color: #b9b9c6; margin: 0 0 24px; }
+  a.btn {
+    display: inline-block; padding: 14px 22px; border-radius: 12px;
+    background: linear-gradient(135deg,#E1306C,#F58529); color: #fff;
+    text-decoration: none; font-weight: 600; font-size: 15px;
+  }
+  .hint { font-size: 12px; color: #6f6f80; margin-top: 18px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="dot">${ok ? '✓' : '!'}</div>
+    <h1>${title}</h1>
+    <p>${body}</p>
+    ${ok ? `<a class="btn" href="${deepLink}">Abrir o Publicador</a>
+    <div class="hint">Se o app não abrir sozinho, toque no botão acima.</div>` : ''}
+  </div>
+  ${ok ? `<script>
+    // Tentativa automática. Se o navegador bloquear, o botão acima resolve.
+    setTimeout(function () { window.location.href = ${JSON.stringify(deepLink)}; }, 60);
+  </script>` : ''}
+</body>
+</html>`
+}
+
+/**
  * Limite de tentativas nas rotas de OAuth.
  *
  * `exchange` é a única rota pública que fala com o Meta em nome do MovieFlix.
@@ -61,6 +151,133 @@ const oauthLimiter = rateLimit({
 router.get('/config', (_req, res) => {
   res.set('Cache-Control', 'no-store')
   res.json(publicConfig())
+})
+
+/**
+ * ── GET /api/instagram/authorize ──────────────────────────────────────────
+ *
+ * Ponto de entrada do login. O app abre esta URL no navegador do aparelho com o
+ * `state` que ele mesmo gerou; o servidor assina esse `state` e redireciona para
+ * o diálogo do Meta com o callback HTTPS.
+ *
+ * Por que o app não monta a URL do Meta sozinho: o `state` precisa ser assinado
+ * com o App Secret, que não existe no aparelho. E o redirect URI precisa ser
+ * exatamente o que está cadastrado no painel — centralizar aqui elimina a chance
+ * de o APK e o servidor divergirem (foi essa divergência que produziu o erro 191).
+ *
+ * Query: `state` (obrigatório, gerado pelo app), `redirect` (opcional, só https).
+ */
+router.get('/authorize', oauthLimiter, (req, res) => {
+  const appState = typeof req.query.state === 'string' ? req.query.state.trim() : ''
+  if (!appState || appState.length < 16) {
+    return res.status(400).json({
+      error: 'Parâmetro state ausente ou curto demais. O app precisa gerar um state aleatório por tentativa.',
+    })
+  }
+  try {
+    const { redirectUri } = instagramConfig()
+    res.set('Cache-Control', 'no-store')
+    res.redirect(302, authorizeUrl(appState, redirectUri))
+  } catch (e) {
+    const status = e instanceof IgError ? e.status : 500
+    const message = e instanceof Error ? e.message : 'Falha ao iniciar a autorização.'
+    console.warn(`[instagram] authorize falhou (${status}): ${message}`)
+    res.status(status).json({ error: message })
+  }
+})
+
+/**
+ * ── GET /api/instagram/callback ───────────────────────────────────────────
+ *
+ * É AQUI que a Meta devolve o usuário. Este endereço está cadastrado no painel
+ * do app como URI de redirecionamento do OAuth válida.
+ *
+ * O que este handler FAZ (não é um 200 decorativo):
+ *
+ *   1. trata `error`/`error_description` (usuário cancelou, permissão negada);
+ *   2. valida o `state` pelo HMAC — sem isso um callback forjado entregaria uma
+ *      sessão de outra conta;
+ *   3. troca o `code` por token no servidor (o App Secret nunca sai daqui);
+ *   4. resolve a conta profissional do Instagram;
+ *   5. guarda a sessão sob um ticket de uso único;
+ *   6. devolve uma página que abre o app com `?ticket=…&state=…`.
+ *
+ * O token NUNCA aparece na URL, no HTML ou em log.
+ */
+router.get('/callback', oauthLimiter, async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+
+  const fail = (message, status = 400) => {
+    console.warn(`[instagram] callback recusado (${status}): ${message}`)
+    res.status(status).type('html').send(callbackPage({ ok: false, message }))
+  }
+
+  // 1 — o usuário pode ter cancelado, ou o Meta pode ter recusado o escopo.
+  const oauthError = req.query.error
+  if (oauthError) {
+    const description =
+      typeof req.query.error_description === 'string' ? req.query.error_description : ''
+    const friendly =
+      oauthError === 'access_denied'
+        ? 'A autorização foi cancelada. Nada foi conectado.'
+        : `O Instagram recusou a autorização: ${description || oauthError}`
+    return fail(friendly, 400)
+  }
+
+  const code = typeof req.query.code === 'string' ? req.query.code.trim() : ''
+  const state = typeof req.query.state === 'string' ? req.query.state.trim() : ''
+  if (!code) return fail('O Instagram não devolveu o código de autorização.', 400)
+  if (!state) return fail('Resposta sem state: não é possível confirmar que veio desta tentativa.', 400)
+
+  // 2 — valida a assinatura do state ANTES de gastar o código.
+  let appState
+  try {
+    appState = readState(state)
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : 'State inválido.', 400)
+  }
+
+  // 3 e 4 — troca do código e resolução da conta, tudo no servidor.
+  let session
+  try {
+    session = await exchangeCode(code)
+  } catch (e) {
+    const status = e instanceof IgError ? e.status : 502
+    const message = e instanceof Error ? e.message : 'Falha ao concluir a conexão.'
+    return fail(message, status)
+  }
+
+  // 5 — a sessão fica no servidor; o app recebe só a chave.
+  const ticket = issueTicket(session, appState)
+
+  // 6 — página de retorno. O deep link leva ticket + state, nunca o token.
+  res.status(200).type('html').send(callbackPage({ ok: true, ticket, appState }))
+})
+
+/**
+ * ── POST /api/instagram/claim ─────────────────────────────────────────────
+ *
+ * O app troca o ticket pela sessão. Body: `{ ticket, state }`.
+ *
+ * O `state` aqui é o `appState` que o app gerou — comparado com o que foi
+ * assinado no início. Um ticket vazado sem o `appState` correspondente não
+ * entrega sessão nenhuma, e o ticket é queimado na tentativa.
+ */
+router.post('/claim', oauthLimiter, (req, res) => {
+  const ticket = typeof req.body?.ticket === 'string' ? req.body.ticket.trim() : ''
+  const appState = typeof req.body?.state === 'string' ? req.body.state.trim() : ''
+  if (!ticket) return res.status(400).json({ error: 'Ticket ausente.' })
+
+  try {
+    const session = claimTicket(ticket, appState)
+    res.set('Cache-Control', 'no-store')
+    res.json(session)
+  } catch (e) {
+    const status = e instanceof IgError ? e.status : 400
+    const message = e instanceof Error ? e.message : 'Falha ao concluir a conexão.'
+    console.warn(`[instagram] claim falhou (${status}): ${message}`)
+    res.status(status).json({ error: message })
+  }
 })
 
 /**
@@ -177,12 +394,20 @@ instagramAdminRouter.get('/config', requireAdmin, (_req, res) => {
  *
  * O App ID é validado no formato (só dígitos, 10–20) porque um valor com espaço
  * ou aspas quebraria a URL de autorização com um erro do Meta que não aponta
- * para a causa. `redirectUri` precisa usar um esquema próprio (não http/https),
- * que é o que um app Android registra.
+ * para a causa.
+ *
+ * `redirectUri` NÃO é mais configurável. Ele é derivado de `PUBLIC_BASE_URL` +
+ * `/api/instagram/callback`, e é exatamente esse valor que precisa estar
+ * cadastrado no painel da Meta. Aceitar um valor livre aqui era o que permitia
+ * alguém gravar `run.velixir.igpublisher://oauth` e quebrar o login com erro 191
+ * — a Meta recusa esquema customizado no diálogo web. Se o corpo trouxer um
+ * `redirectUri` diferente do efetivo, respondemos 400 explicando qual usar, em
+ * vez de gravar algo que não funciona.
  */
 instagramAdminRouter.put('/config', requireAdmin, (req, res) => {
   const appId = String(req.body?.appId ?? '').trim()
-  const redirectUri = String(req.body?.redirectUri ?? '').trim()
+  const requestedRedirect = String(req.body?.redirectUri ?? '').trim()
+  const effectiveRedirect = callbackUri()
 
   if (!/^\d{10,20}$/.test(appId)) {
     return res.status(400).json({
@@ -191,25 +416,23 @@ instagramAdminRouter.put('/config', requireAdmin, (req, res) => {
         'developers.facebook.com → seu app → Configurações → Básico.',
     })
   }
-  if (redirectUri && !/^[a-z][a-z0-9+.-]*:\/\//i.test(redirectUri)) {
-    return res.status(400).json({
-      error: 'A URL de retorno precisa ser um esquema de app, como run.velixir.igpublisher://oauth.',
-    })
-  }
-  if (redirectUri && /^https?:/i.test(redirectUri)) {
+  if (requestedRedirect && requestedRedirect !== effectiveRedirect) {
     return res.status(400).json({
       error:
-        'A URL de retorno não pode ser http(s): o app Android captura o retorno por ' +
-        'esquema próprio (run.velixir.igpublisher://oauth).',
+        `A URL de retorno é fixa e derivada de PUBLIC_BASE_URL: ${effectiveRedirect}. ` +
+        'Cadastre exatamente esse endereço em Login do Facebook → Configurações → ' +
+        'URIs de redirecionamento do OAuth válidas, e o domínio em Configurações → ' +
+        'Básico → Domínios do aplicativo.',
+      redirectUri: effectiveRedirect,
     })
   }
 
-  const saved = saveAppId(appId, redirectUri || undefined)
+  const saved = saveAppId(appId)
   res.set('Cache-Control', 'no-store')
   res.json({
     ok: true,
     appId: saved.appId,
-    redirectUri: saved.redirectUri,
+    redirectUri: effectiveRedirect,
     updatedAt: saved.updatedAt,
   })
 })

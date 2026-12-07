@@ -197,3 +197,93 @@ uma página do Facebook** (é dessa página que a API obtém o `ig-user-id`).
 | Limite diário de posts | Imposto pelo Instagram; o app reporta o erro 429. |
 
 O app **não contorna** DRM, paywall, limite de publicação nem autenticação.
+
+---
+
+## 12. Correção do OAuth: do esquema customizado para o callback HTTPS (2026-12-07)
+
+### 12.1 Causa raiz
+
+O login pedia o `code` em `run.velixir.igpublisher://oauth`. A Meta recusa esse
+endereço no diálogo web `dialog/oauth`, antes mesmo de olhar o código. Testado
+contra a Graph API real:
+
+```
+redirect_uri = run.velixir.igpublisher://oauth
+  → {"error":{"message":"Can't load URL: The domain of this URL isn't included
+     in the app's domains...","type":"OAuthException","code":191}}
+
+redirect_uri = https://movieflix.velixir.run/api/instagram/callback
+  → {"error":{"message":"Invalid verification code format.","code":100}}
+```
+
+O segundo erro é a resposta **correta** para um código inventado: a URL foi
+aceita, só o código foi recusado. O primeiro é recusa da própria URL.
+
+Motivo estrutural: o esquema `app://` existe no fluxo do SDK nativo do Facebook
+(`LoginManager`), não no diálogo web, que exige um domínio pertencente ao app.
+
+### 12.2 Fluxo implementado
+
+```
+1. app  → GET  /api/instagram/authorize?state=<appState>       (navegador)
+2. srv  → 302  facebook.com/v21.0/dialog/oauth
+                redirect_uri = https://movieflix.velixir.run/api/instagram/callback
+                state        = base64url(appState) + "." + HMAC-SHA256
+3. Meta → GET  /api/instagram/callback?code=…&state=…
+4. srv  → valida HMAC, troca o code, resolve a conta, cria TICKET de uso único
+5. srv  → HTML que abre run.velixir.igpublisher://oauth?ticket=…&state=…
+6. app  → POST /api/instagram/claim { ticket, state }  → sessão
+```
+
+**O token nunca entra numa URL.** O deep link leva só um ticket de uso único,
+válido por 2 minutos, e resgatável apenas com o `appState` que existe na memória
+do app.
+
+### 12.3 Login usado e escopos
+
+| Item | Valor |
+|---|---|
+| Produto Meta | **Facebook Login for Business** (diálogo `dialog/oauth`) |
+| Redirect URI | `https://movieflix.velixir.run/api/instagram/callback` |
+| Graph API | `v21.0` (configurável por `META_GRAPH_VERSION`) |
+| Escopos | `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `business_management` |
+
+A conta do Instagram precisa ser **Business ou Creator**. Com conta vinculada a
+uma Página do Facebook, o `ig-user-id` vem de `me/accounts`; sem página, o
+código tenta `me` como reserva.
+
+### 12.4 Variáveis de ambiente
+
+| Variável | Onde | Papel |
+|---|---|---|
+| `META_APP_ID` | servidor | App ID (público, também vai na URL de autorização) |
+| `META_APP_SECRET` | **somente servidor** | assina o `state` e troca o `code`. Nunca entra no APK |
+| `PUBLIC_BASE_URL` | servidor | define o callback: `${PUBLIC_BASE_URL}/api/instagram/callback` |
+| `META_GRAPH_VERSION` | servidor (opcional) | padrão `v21.0` |
+| `META_REDIRECT_URI` | servidor (opcional) | só é aceita se for `https://`; ignorada se não for |
+
+`redirectUri` deixou de ser configurável pelo painel: é derivado de
+`PUBLIC_BASE_URL`. Gravar um `app://` no painel era o que quebrava o login.
+
+### 12.5 O que precisa estar no painel da Meta
+
+1. **Configurações → Básico → Domínios do aplicativo:** `movieflix.velixir.run`
+   (domínio, sem caminho).
+2. **Login do Facebook → Configurações → URIs de redirecionamento do OAuth
+   válidas:** `https://movieflix.velixir.run/api/instagram/callback`
+3. Permissões solicitadas com acesso avançado, ou a conta adicionada como
+   testadora (funciona em modo de desenvolvimento sem App Review).
+
+### 12.6 Estado de verificação
+
+| Item | Estado |
+|---|---|
+| Callback aceito pela Meta (sem erro 191) | **TESTADO EM PRODUÇÃO** (erro 100, não 191) |
+| Redirecionamento de `/authorize` com `state` assinado | **TESTADO AUTOMATICAMENTE** |
+| Callback recusa cancelamento, code ausente, state forjado | **TESTADO AUTOMATICAMENTE** |
+| Claim recusa ticket inválido | **TESTADO AUTOMATICAMENTE** |
+| Troca real do `code` por token | **BLOQUEADO POR CONFIGURAÇÃO EXTERNA** — exige consentimento real de uma conta |
+| Publicação real de Reel | **BLOQUEADO POR CONFIGURAÇÃO EXTERNA** — depende do item acima |
+| Build do APK 1.3.0 | **BLOQUEADO NESTE SANDBOX** — sem Android SDK; roda no GitHub Actions |
+| App instalado em aparelho | **NÃO TESTADO** — sem hardware |

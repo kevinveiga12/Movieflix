@@ -155,21 +155,30 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data ?: return
         if (data.scheme != "run.velixir.igpublisher" || data.host != "oauth") return
 
-        val code = data.getQueryParameter("code")
+        /*
+          ── O RETORNO AGORA TRAZ UM TICKET, NÃO UM `code` ─────────────────────
+          O callback HTTPS do servidor já trocou o `code` por token e guardou a
+          sessão sob um ticket de uso único. O deep link carrega só o ticket —
+          nunca o token, que iria para o histórico do navegador e para o log do
+          sistema. Ver `server/routes/instagram.js` → callbackPage().
+        */
+        val ticket = data.getQueryParameter("ticket")
         val returnedState = data.getQueryParameter("state")
         val error = data.getQueryParameter("error_description") ?: data.getQueryParameter("error")
 
-        if (code.isNullOrBlank()) {
+        if (ticket.isNullOrBlank()) {
             pendingState = null
-            vm.onLoggedInError(error ?: "O Instagram não devolveu o código de autorização.")
+            vm.onLoggedInError(
+                error ?: "O Instagram não devolveu o retorno de autorização. Tente conectar de novo.",
+            )
             return
         }
 
         /*
           ── VALIDAÇÃO DO `state` ──────────────────────────────────────────────
-          Se o valor não bater, o retorno não pertence a esta tentativa. O `code`
-          é descartado sem ser enviado ao servidor — um `code` não trocado não
-          dá acesso a nada.
+          Se o valor não bater, o retorno não pertence a esta tentativa. O ticket
+          é descartado sem ser enviado ao servidor — e, mesmo que fosse, o
+          servidor recusaria porque o `state` faz parte do resgate.
         */
         val expected = pendingState
         if (expected == null || returnedState != expected) {
@@ -184,7 +193,7 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             try {
-                val session = InstagramAuth.exchangeCode(code)
+                val session = InstagramAuth.claimSession(ticket, expected)
                 vm.onLoggedIn(session)
             } catch (e: Exception) {
                 vm.onLoggedInError(e.message ?: "Falha ao concluir o login.")
