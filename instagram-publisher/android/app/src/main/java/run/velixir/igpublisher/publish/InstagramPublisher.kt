@@ -12,6 +12,7 @@ import okhttp3.RequestBody
 import okio.BufferedSink
 import org.json.JSONObject
 import run.velixir.igpublisher.data.IgSession
+import run.velixir.igpublisher.data.PublishQuota
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -329,3 +330,14 @@ class InstagramPublisher(
 
 /** Erro de publicação com mensagem já pronta para a tela. */
 class PublishException(message: String) : Exception(message)
+
+/**
+ * O que uma publicação bem-sucedida devolve.
+ *
+ * `mediaId` é a prova de que o Instagram aceitou o post — é o que a fila grava
+ * e o que o relatório mostra. `permalink` é conveniência para conferir.
+ */
+data class PublishResult(
+    val mediaId: String,
+    val permalink: String? = null,
+)
