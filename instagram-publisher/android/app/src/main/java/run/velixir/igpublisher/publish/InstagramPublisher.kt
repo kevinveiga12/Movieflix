@@ -92,7 +92,7 @@ class InstagramPublisher(
         videoUri: String,
         caption: String,
         onProgress: (Int) -> Unit,
-    ): String = withContext(Dispatchers.IO) {
+    ): PublishResult = withContext(Dispatchers.IO) {
         val size = contentSize(videoUri)
         if (size <= 0L) throw PublishException("Não foi possível ler o vídeo da galeria.")
 
