@@ -1,4 +1,5 @@
 import run.velixir.igpublisher.data.ItemStatus
+import run.velixir.igpublisher.data.PublishQuota
 import run.velixir.igpublisher.data.QueueItem
 import run.velixir.igpublisher.data.VideoItem
 import run.velixir.igpublisher.data.summary
@@ -172,6 +173,71 @@ fun main() {
         q = PublishQueue.markUploading(q, 0)
         assertEq(null, q[0].error, "erro deve sumir")
         assertEq(ItemStatus.UPLOADING, q[0].status)
+    }
+
+    // ── 8. Legenda por item ──────────────────────────────────────────────────
+    check("item sem legenda própria usa a legenda do lote") {
+        val q = PublishQueue.build(listOf(video(1)))
+        assertEq("legenda do lote", q[0].effectiveCaption("legenda do lote"))
+    }
+
+    check("legenda própria do item vence a do lote") {
+        var q = PublishQueue.build(listOf(video(1)))
+        q = PublishQueue.setCaption(q, 0, "só deste Reel")
+        assertEq("só deste Reel", q[0].effectiveCaption("legenda do lote"))
+    }
+
+    check("legenda vazia é uma escolha, não 'usar a do lote'") {
+        var q = PublishQueue.build(listOf(video(1)))
+        q = PublishQueue.setCaption(q, 0, "")
+        assertEq("", q[0].effectiveCaption("legenda do lote"))
+    }
+
+    check("voltar a legenda para null restaura a do lote") {
+        var q = PublishQueue.build(listOf(video(1)))
+        q = PublishQueue.setCaption(q, 0, "própria")
+        q = PublishQueue.setCaption(q, 0, null)
+        assertEq("lote", q[0].effectiveCaption("lote"))
+    }
+
+    // ── 9. Permalink ─────────────────────────────────────────────────────────
+    check("publicado guarda o permalink quando existe") {
+        var q = PublishQueue.build(listOf(video(1)))
+        q = PublishQueue.markPublished(q, 0, "media-1", "https://instagram.com/reel/abc")
+        assertEq("https://instagram.com/reel/abc", q[0].permalink)
+        assertEq("media-1", q[0].mediaId)
+    }
+
+    check("publicado sem permalink continua publicado") {
+        var q = PublishQueue.build(listOf(video(1)))
+        q = PublishQueue.markPublished(q, 0, "media-1")
+        assertEq(ItemStatus.PUBLISHED, q[0].status)
+        assertEq(null, q[0].permalink)
+    }
+
+    // ── 10. Cota ─────────────────────────────────────────────────────────────
+    check("cota: restante é total menos usado") {
+        val q = PublishQuota(used = 3, total = 25)
+        assertEq(22, q.remaining)
+        assertEq(false, q.exhausted)
+    }
+
+    check("cota esgotada quando usado alcança o total") {
+        val q = PublishQuota(used = 25, total = 25)
+        assertEq(0, q.remaining)
+        assertEq(true, q.exhausted)
+    }
+
+    check("cota nunca fica negativa") {
+        val q = PublishQuota(used = 30, total = 25)
+        assertEq(0, q.remaining)
+    }
+
+    check("publishableCount limita a fila pela cota") {
+        val q = PublishQueue.build(listOf(video(1), video(2), video(3)))
+        assertEq(3, PublishQueue.publishableCount(q, null), "sem cota: todos")
+        assertEq(2, PublishQueue.publishableCount(q, PublishQuota(23, 25)), "cota 2")
+        assertEq(0, PublishQueue.publishableCount(q, PublishQuota(25, 25)), "cota 0")
     }
 
     println("\n${pass} passou, ${fail} falhou\n")

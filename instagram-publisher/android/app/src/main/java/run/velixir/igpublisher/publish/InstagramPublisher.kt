@@ -108,7 +108,64 @@ class InstagramPublisher(
 
         // ── 3. Processamento + publicação ───────────────────────────────────
         waitForProcessing(containerId)
-        publishContainer(containerId)
+        val mediaId = publishContainer(containerId)
+
+        /*
+          O permalink é buscado DEPOIS de publicar e é opcional: se a consulta
+          falhar, o post já saiu e não faz sentido marcar como erro. Devolver
+          `null` aqui só significa "não consegui o endereço", nunca "não publiquei".
+        */
+        PublishResult(mediaId = mediaId, permalink = fetchPermalink(mediaId))
+    }
+
+    /**
+     * Consulta a cota real de publicação da conta.
+     *
+     * `GET /{ig-user-id}/content_publishing_limit` devolve, na janela móvel de
+     * 24 h, quantos posts já foram usados e qual o teto. É a única forma
+     * honesta de saber quanto ainda cabe — o limite varia por conta.
+     *
+     * Se a consulta falhar, devolvemos `null` em vez de inventar um número: a
+     * fila então tenta publicar e trata o 429 quando (e se) ele vier.
+     */
+    suspend fun fetchQuota(): PublishQuota? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url(
+                    "$graphBase/${session.igUserId}/content_publishing_limit" +
+                        "?fields=quota_usage,config&access_token=${session.accessToken}",
+                )
+                .get()
+                .build()
+
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext null
+                val text = res.body?.string().orEmpty()
+                val data = JSONObject(text).optJSONArray("data") ?: return@withContext null
+                if (data.length() == 0) return@withContext null
+                val first = data.optJSONObject(0) ?: return@withContext null
+                val used = first.optInt("quota_usage", -1)
+                val total = first.optJSONObject("config")?.optInt("quota_total", -1) ?: -1
+                if (used < 0 || total <= 0) return@withContext null
+                PublishQuota(used = used, total = total)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Endereço público do post. Falha silenciosa: o post já foi publicado. */
+    private fun fetchPermalink(mediaId: String): String? = try {
+        val req = Request.Builder()
+            .url("$graphBase/$mediaId?fields=permalink&access_token=${session.accessToken}")
+            .get()
+            .build()
+        client.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) return null
+            JSONObject(res.body?.string().orEmpty()).optString("permalink").ifBlank { null }
+        }
+    } catch (_: Exception) {
+        null
     }
 
     private fun createContainer(caption: String): JSONObject {

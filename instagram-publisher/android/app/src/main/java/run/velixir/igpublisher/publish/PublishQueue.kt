@@ -1,6 +1,7 @@
 package run.velixir.igpublisher.publish
 
 import run.velixir.igpublisher.data.ItemStatus
+import run.velixir.igpublisher.data.PublishQuota
 import run.velixir.igpublisher.data.QueueItem
 import run.velixir.igpublisher.data.VideoItem
 
@@ -55,10 +56,42 @@ object PublishQueue {
         update(items, index) { it.copy(status = ItemStatus.PROCESSING, progress = 100) }
 
     /** Publicado com sucesso. */
-    fun markPublished(items: List<QueueItem>, index: Int, mediaId: String): List<QueueItem> =
+    fun markPublished(
+        items: List<QueueItem>,
+        index: Int,
+        mediaId: String,
+        permalink: String? = null,
+    ): List<QueueItem> =
         update(items, index) {
-            it.copy(status = ItemStatus.PUBLISHED, progress = 100, mediaId = mediaId, error = null)
+            it.copy(
+                status = ItemStatus.PUBLISHED,
+                progress = 100,
+                mediaId = mediaId,
+                permalink = permalink,
+                error = null,
+            )
         }
+
+    /**
+     * Define a legenda de um item.
+     *
+     * `null` volta a usar a legenda do lote. Uma string (mesmo vazia) é uma
+     * legenda própria — vazio é uma escolha legítima (post sem texto).
+     */
+    fun setCaption(items: List<QueueItem>, index: Int, caption: String?): List<QueueItem> =
+        update(items, index) { it.copy(caption = caption) }
+
+    /**
+     * Quantos itens ainda podem ser publicados com a cota informada.
+     *
+     * Serve para avisar ANTES de começar: se a conta só tem 3 posts livres e a
+     * fila tem 20, é melhor dizer isso agora do que falhar no item 4.
+     */
+    fun publishableCount(items: List<QueueItem>, quota: PublishQuota?): Int {
+        val pending = items.count { it.status == ItemStatus.PENDING }
+        if (quota == null) return pending
+        return minOf(pending, quota.remaining)
+    }
 
     /**
      * Falhou. O item fica `FAILED` com o motivo — e a fila SEGUE, porque

@@ -12,13 +12,14 @@ import run.velixir.igpublisher.auth.InstagramAuth
 import run.velixir.igpublisher.auth.RemoteConfig
 import run.velixir.igpublisher.auth.SessionCheck
 import run.velixir.igpublisher.data.IgSession
+import run.velixir.igpublisher.data.PublishQuota
 import run.velixir.igpublisher.data.QueueItem
 import run.velixir.igpublisher.data.SessionStore
 import run.velixir.igpublisher.data.VideoItem
 import run.velixir.igpublisher.gallery.GalleryReader
-import run.velixir.igpublisher.publish.InstagramPublisher
-import run.velixir.igpublisher.publish.PublishException
 import run.velixir.igpublisher.publish.PublishQueue
+import run.velixir.igpublisher.publish.PublishService
+import run.velixir.igpublisher.publish.QueueEngine
 
 /**
  * ── ESTADO E ORQUESTRAÇÃO ────────────────────────────────────────────────────
@@ -49,14 +50,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _caption = MutableStateFlow("")
     val caption: StateFlow<String> = _caption.asStateFlow()
 
-    private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
-    val queue: StateFlow<List<QueueItem>> = _queue.asStateFlow()
+    /*
+      ── FILA: ESTADO VEM DO MOTOR, NÃO DAQUI ──────────────────────────────────
 
-    private val _running = MutableStateFlow(false)
-    val running: StateFlow<Boolean> = _running.asStateFlow()
-
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+      `queue`, `running`, `message` e `quota` são expostos pelo `QueueEngine`,
+      que tem escopo próprio e sobrevive ao fechamento da tela. O ViewModel só
+      repassa — se ele guardasse uma cópia, a tela mostraria um estado que
+      divergiria do que o motor está realmente fazendo.
+    */
+    val queue: StateFlow<List<QueueItem>> = QueueEngine.queue
+    val running: StateFlow<Boolean> = QueueEngine.running
+    val message: StateFlow<String?> = QueueEngine.message
+    val quota: StateFlow<PublishQuota?> = QueueEngine.quota
 
     private val _loadingGallery = MutableStateFlow(false)
     val loadingGallery: StateFlow<Boolean> = _loadingGallery.asStateFlow()
@@ -90,6 +95,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         */
         refreshConfig()
         revalidateSession()
+
+        /*
+          Liga o motor da fila ao contexto do app e restaura a fila salva em
+          disco. Sem isto, reabrir o app mostraria uma fila vazia mesmo com
+          publicações pendentes gravadas.
+        */
+        QueueEngine.attach(app)
     }
 
     /**
@@ -137,7 +149,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     is SessionCheck.Invalid -> {
                         store.clear()
                         _session.value = null
-                        _message.value = check.reason
+                        QueueEngine.postMessage(check.reason)
                     }
                 }
             } catch (e: AuthException) {
@@ -145,7 +157,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                   Falha de rede: a sessão continua. A mensagem é informativa, não
                   um erro que exige ação — por isso não limpamos nada.
                 */
-                _message.value = e.message
+                QueueEngine.postMessage(e.message ?: "Falha ao verificar a sessão.")
             } finally {
                 _checkingSession.value = false
             }
@@ -179,7 +191,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onLoggedIn(session: IgSession) {
         store.save(session)
         _session.value = session
-        _message.value = "Conectado como @${session.username.ifBlank { session.igUserId }}"
+        QueueEngine.postMessage("Conectado como @${session.username.ifBlank { session.igUserId }}")
         /*
           Logo após conectar, tentamos estender o token para ~60 dias. O
           servidor faz a troca (é lá que o App Secret vive); se falhar, a sessão
@@ -191,16 +203,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun logout() {
         store.clear()
         _session.value = null
-        _message.value = "Sessão encerrada."
+        QueueEngine.postMessage("Sessão encerrada.")
     }
 
     /** Falha no login — mostra o motivo real, não um "erro" genérico. */
     fun onLoggedInError(reason: String) {
-        _message.value = reason
+        QueueEngine.postMessage(reason)
     }
 
     fun clearMessage() {
-        _message.value = null
+        QueueEngine.clearMessage()
     }
 
     // ── Galeria ─────────────────────────────────────────────────────────────
@@ -212,7 +224,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 _videos.value = GalleryReader.listVideos(getApplication<Application>())
             } catch (e: Exception) {
-                _message.value = "Não foi possível ler a galeria: ${e.message}"
+                QueueEngine.postMessage("Não foi possível ler a galeria: ${e.message}")
             } finally {
                 _loadingGallery.value = false
             }
@@ -228,6 +240,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _caption.value = text
     }
 
+    /**
+     * Define a legenda de um item específico da fila.
+     *
+     * `null` volta a usar a legenda do lote. Sem isto, publicar 20 Reels com
+     * textos diferentes exigiria montar 20 filas de um item.
+     */
+    fun setItemCaption(index: Int, caption: String?) {
+        QueueEngine.setItemCaption(index, caption)
+    }
+
+    /**
+     * Consulta a cota real antes de começar.
+     *
+     * Se falhar, `quota` fica `null` e a UI não mostra número nenhum — melhor
+     * não mostrar do que mostrar um limite inventado.
+     */
+    fun refreshQuota() {
+        val s = _session.value ?: return
+        QueueEngine.refreshQuota(s)
+    }
+
     // ── Fila ────────────────────────────────────────────────────────────────
 
     /**
@@ -240,82 +273,59 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun buildQueue() {
         val chosen = _videos.value.filter { it.uri in _selected.value }
         if (chosen.isEmpty()) {
-            _message.value = "Selecione pelo menos um vídeo."
+            QueueEngine.postMessage("Selecione pelo menos um vídeo.")
             return
         }
-        _queue.value = PublishQueue.build(chosen)
-        _message.value = null
+        QueueEngine.setQueue(PublishQueue.build(chosen), _caption.value.trim())
+        refreshQuota()
     }
 
-    /** Publica a fila inteira, um por vez. */
+    /**
+     * Publica a fila inteira, um por vez.
+     *
+     * A execução é delegada ao `QueueEngine`, que tem escopo próprio, e o
+     * `PublishService` mantém o processo vivo. É isto que faz a fila continuar
+     * quando o administrador fecha o app ou bloqueia o celular.
+     */
     fun startPublishing() {
         val s = _session.value
         if (s == null) {
-            _message.value = "Entre na sua conta do Instagram primeiro."
+            QueueEngine.postMessage("Entre na sua conta do Instagram primeiro.")
             return
         }
-        if (_running.value) return
-        if (_queue.value.isEmpty()) {
-            _message.value = "A fila está vazia."
-            return
-        }
-        val caption = _caption.value.trim()
-        if (caption.isEmpty()) {
-            _message.value = "Escreva a legenda que será usada em todos os posts."
+        if (running.value) return
+        if (queue.value.isEmpty()) {
+            QueueEngine.postMessage("A fila está vazia.")
             return
         }
 
-        _running.value = true
-        viewModelScope.launch {
-            val publisher = InstagramPublisher(getApplication<Application>(), s)
-            try {
-                while (true) {
-                    val idx = PublishQueue.nextPendingIndex(_queue.value)
-                    if (idx < 0) break
-
-                    val item = _queue.value[idx]
-                    _queue.value = PublishQueue.markUploading(_queue.value, idx)
-
-                    try {
-                        val mediaId = publisher.publishReel(
-                            videoUri = item.video.uri,
-                            caption = caption,
-                            onProgress = { pct ->
-                                _queue.value = PublishQueue.markProgress(_queue.value, idx, pct)
-                            },
-                        )
-                        _queue.value = PublishQueue.markPublished(_queue.value, idx, mediaId)
-                    } catch (e: PublishException) {
-                        // Falhou: registra o motivo e SEGUE para o próximo.
-                        _queue.value = PublishQueue.markFailed(_queue.value, idx, e.message ?: "Erro")
-                    } catch (e: Exception) {
-                        _queue.value = PublishQueue.markFailed(
-                            _queue.value,
-                            idx,
-                            e.message ?: "Falha inesperada",
-                        )
-                    }
-                }
-            } finally {
-                _running.value = false
-            }
-        }
+        val app = getApplication<Application>()
+        QueueEngine.attach(app)
+        PublishService.start(app)
+        QueueEngine.start(s, _caption.value)
     }
 
     /** Devolve os que falharam para a fila e publica de novo — sem repetir os publicados. */
     fun retryFailed() {
-        if (_running.value) return
-        if (!PublishQueue.hasFailed(_queue.value)) {
-            _message.value = "Nenhum item falhou."
+        val s = _session.value
+        if (s == null) {
+            QueueEngine.postMessage("Entre na sua conta do Instagram primeiro.")
             return
         }
-        _queue.value = PublishQueue.retryFailed(_queue.value)
-        startPublishing()
+        if (running.value) return
+        if (!PublishQueue.hasFailed(queue.value)) {
+            QueueEngine.postMessage("Nenhum item falhou.")
+            return
+        }
+        val app = getApplication<Application>()
+        QueueEngine.attach(app)
+        PublishService.start(app)
+        QueueEngine.retryFailed(s, _caption.value)
     }
 
     fun resetQueue() {
-        if (_running.value) return
-        _queue.value = emptyList()
+        if (running.value) return
+        QueueEngine.clear()
         _selected.value = emptySet()
         _caption.value = ""
     }

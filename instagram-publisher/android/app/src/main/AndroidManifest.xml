@@ -5,6 +5,18 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!--
+      Serviço em primeiro plano: mantém a fila de publicação viva quando o app
+      vai para segundo plano. Sem FOREGROUND_SERVICE o Android 9+ derruba o
+      processo; sem FOREGROUND_SERVICE_DATA_SYNC o Android 14+ recusa o
+      startForeground com tipo declarado.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!-- Notificação de progresso da fila (Android 13+ exige permissão explícita). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
       Leitura da galeria.
       Android 13+ (API 33) usa READ_MEDIA_VIDEO; versões anteriores usam
       READ_EXTERNAL_STORAGE com maxSdkVersion=32. Declarar as duas com o
@@ -50,5 +62,16 @@
                 <data android:scheme="run.velixir.igpublisher" android:host="oauth" />
             </intent-filter>
         </activity>
+
+        <!--
+          ── SERVIÇO DA FILA ──────────────────────────────────────────────────
+          `foregroundServiceType="dataSync"` é o tipo correto para transferência
+          de dados iniciada pelo usuário. `exported="false"` porque só o próprio
+          app o inicia — nenhum outro aplicativo tem motivo para chamá-lo.
+        -->
+        <service
+            android:name=".publish.PublishService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

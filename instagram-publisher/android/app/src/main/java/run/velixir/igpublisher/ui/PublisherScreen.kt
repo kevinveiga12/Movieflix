@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -416,6 +417,7 @@ private fun GalleryPanel(vm: AppViewModel) {
 @Composable
 private fun QueuePanel(vm: AppViewModel, queue: List<QueueItem>, running: Boolean) {
     val s = queue.summary()
+    val quota by vm.quota.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         // Resumo: quantos publicados, qual está enviando, quantos faltam.
@@ -444,6 +446,23 @@ private fun QueuePanel(vm: AppViewModel, queue: List<QueueItem>, running: Boolea
                     color = Color(0xFF9A9AA8),
                     fontSize = 12.sp,
                 )
+
+                /*
+                  Cota real da conta. Só aparece quando o Instagram a informou —
+                  mostrar um número inventado seria pior do que não mostrar nada.
+                */
+                quota?.let { q ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (q.exhausted) {
+                            "Cota esgotada: ${q.used}/${q.total} usados nas últimas 24 h."
+                        } else {
+                            "Cota: ${q.remaining} de ${q.total} disponíveis nas últimas 24 h."
+                        },
+                        color = if (q.exhausted) Color(0xFFFF9A9A) else Color(0xFF9A9AA8),
+                        fontSize = 11.sp,
+                    )
+                }
             }
         }
 
@@ -453,8 +472,12 @@ private fun QueuePanel(vm: AppViewModel, queue: List<QueueItem>, running: Boolea
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(queue) { item ->
-                QueueRow(item)
+            itemsIndexed(queue) { index, item ->
+                QueueRow(
+                    item = item,
+                    editable = !running && item.status == ItemStatus.PENDING,
+                    onCaptionChange = { vm.setItemCaption(index, it) },
+                )
             }
         }
 
@@ -482,7 +505,11 @@ private fun QueuePanel(vm: AppViewModel, queue: List<QueueItem>, running: Boolea
 }
 
 @Composable
-private fun QueueRow(item: QueueItem) {
+private fun QueueRow(
+    item: QueueItem,
+    editable: Boolean,
+    onCaptionChange: (String?) -> Unit,
+) {
     val (label, color) = when (item.status) {
         ItemStatus.PENDING -> "Na fila" to Color(0xFF9A9AA8)
         ItemStatus.UPLOADING -> "Enviando ${item.progress}%" to Color(0xFFF58529)
@@ -525,6 +552,37 @@ private fun QueueRow(item: QueueItem) {
         item.error?.let {
             Spacer(Modifier.height(4.dp))
             Text(it, color = Color(0xFFFF9A9A), fontSize = 11.sp)
+        }
+
+        /*
+          Legenda própria do item. Vazio = usa a legenda do lote. Só é editável
+          enquanto o item está na fila: mudar a legenda de um post já publicado
+          não teria efeito nenhum e só confundiria.
+        */
+        if (editable) {
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = item.caption ?: "",
+                onValueChange = { onCaptionChange(it.ifBlank { null }) },
+                placeholder = { Text("Legenda do lote", fontSize = 11.sp) },
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp),
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 2,
+            )
+        }
+
+        /*
+          Link do post publicado. É a prova visual de que o Reel saiu — o
+          administrador pode abrir e conferir em vez de confiar no relatório.
+        */
+        item.permalink?.let { link ->
+            Spacer(Modifier.height(4.dp))
+            Text(
+                link,
+                color = Color(0xFF7BA7E0),
+                fontSize = 10.sp,
+                maxLines = 1,
+            )
         }
     }
 }

@@ -49,7 +49,43 @@ data class QueueItem(
     val error: String? = null,
     /** ID da mídia publicada, quando `status == PUBLISHED`. */
     val mediaId: String? = null,
-)
+    /**
+     * Legenda DESTE item.
+     *
+     * `null` significa "usar a legenda do lote". Um valor (mesmo vazio) é uma
+     * legenda própria — é o que permite publicar 20 Reels com textos
+     * diferentes sem montar 20 filas.
+     */
+    val caption: String? = null,
+    /**
+     * Endereço público do post, quando o Instagram devolve.
+     *
+     * Só existe depois de `media_publish`; é o que permite ao administrador
+     * abrir o Reel e conferir com os próprios olhos que ele saiu.
+     */
+    val permalink: String? = null,
+) {
+    /** Legenda efetiva: a do item, ou a do lote quando ele não tem uma. */
+    fun effectiveCaption(batchCaption: String): String = caption ?: batchCaption
+}
+
+/**
+ * Cota de publicação devolvida pelo Instagram.
+ *
+ * `content_publishing_limit` é a ÚNICA fonte confiável do quanto ainda cabe
+ * hoje: o limite muda por conta, por tipo de conta e por histórico. Chutar um
+ * número fixo (25 por dia, por exemplo) faz a fila bater num 429 no meio do
+ * lote — e o usuário descobre o limite pelo erro em vez de pelo aviso.
+ */
+data class PublishQuota(
+    /** Quantos posts já foram usados na janela atual. */
+    val used: Int,
+    /** Total permitido na janela. */
+    val total: Int,
+) {
+    val remaining: Int get() = (total - used).coerceAtLeast(0)
+    val exhausted: Boolean get() = remaining <= 0
+}
 
 /**
  * Resumo da fila para a UI.
