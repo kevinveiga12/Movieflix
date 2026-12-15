@@ -54,9 +54,20 @@ export async function setVelixirEnv(key, value, { isSecret = false } = {}) {
       },
       body: JSON.stringify({ value: String(value), isSecret: Boolean(isSecret), redeploy: false }),
     })
+    const body = await res.json().catch(() => null)
     if (!res.ok) {
-      const body = await res.text().catch(() => '')
-      return { ok: false, status: res.status, error: `Velixir respondeu ${res.status}${body ? `: ${body.slice(0, 200)}` : ''}` }
+      return { ok: false, status: res.status, error: `Velixir respondeu ${res.status}${body ? `: ${JSON.stringify(body).slice(0, 200)}` : ''}` }
+    }
+    // 202 = a Velixir exige aprovação humana (acontece ao ALTERAR uma variável
+    // secreta já existente). Nada foi gravado ainda.
+    if (res.status === 202 || body?.approvalRequired) {
+      return {
+        ok: false,
+        status: res.status,
+        approvalRequired: true,
+        approvalUrl: body?.approvalUrl ?? null,
+        error: body?.summary ?? 'A Velixir exige aprovação para alterar esta variável.',
+      }
     }
     return { ok: true, status: res.status, error: null }
   } catch (e) {

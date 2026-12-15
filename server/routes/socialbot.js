@@ -184,11 +184,15 @@ adminRouter.post('/access', async (req, res, next) => {
     // Persistência na Velixir (fonte da verdade entre deploys).
     let persistent = false
     let persistError = null
+    let approvalUrl = null
     if (velixirEnvConfigured()) {
       const r1 = await setVelixirEnv('SOCIALBOT_ADMIN_USER', result.username, { isSecret: false })
       const r2 = await setVelixirEnv('SOCIALBOT_ADMIN_PASSWORD_HASH', result.passwordHash, { isSecret: true })
       persistent = r1.ok && r2.ok
-      if (!persistent) persistError = r1.error ?? r2.error ?? 'Falha ao gravar na Velixir.'
+      if (!persistent) {
+        persistError = r1.error ?? r2.error ?? 'Falha ao gravar na Velixir.'
+        approvalUrl = r1.approvalUrl ?? r2.approvalUrl ?? null
+      }
     } else {
       persistError = 'Persistência na Velixir não configurada neste servidor.'
     }
@@ -206,6 +210,7 @@ adminRouter.post('/access', async (req, res, next) => {
       updatedAt: result.updatedAt,
       persistent,
       persistError,
+      approvalUrl,
       loginReady: true,
     })
   } catch (e) {

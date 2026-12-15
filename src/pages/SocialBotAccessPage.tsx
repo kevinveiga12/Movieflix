@@ -36,6 +36,7 @@ export function SocialBotAccessPage() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [persistNote, setPersistNote] = useState<string | null>(null)
+  const [approvalUrl, setApprovalUrl] = useState<string | null>(null)
 
   useEffect(() => {
     if (!token || !profile?.is_admin) return
@@ -57,6 +58,7 @@ export function SocialBotAccessPage() {
     setError(null)
     setSuccess(null)
     setPersistNote(null)
+    setApprovalUrl(null)
 
     if (password.length < 8) {
       setError('A senha precisa ter pelo menos 8 caracteres.')
@@ -88,6 +90,7 @@ export function SocialBotAccessPage() {
           d.persistError ??
             'A configuração vale neste servidor, mas não foi possível persistir na Velixir.',
         )
+        if (d.approvalUrl) setApprovalUrl(d.approvalUrl)
       }
       setInfo((prev) => ({
         configured: true,
@@ -190,7 +193,17 @@ export function SocialBotAccessPage() {
         )}
         {persistNote && (
           <div className="alert alert--error" style={{ marginTop: 12 }}>
-            {persistNote}
+            <span>
+              {persistNote}
+              {approvalUrl && (
+                <>
+                  {' '}
+                  <a href={approvalUrl} target="_blank" rel="noreferrer">
+                    Abrir aprovação na Velixir
+                  </a>
+                </>
+              )}
+            </span>
           </div>
         )}
 
