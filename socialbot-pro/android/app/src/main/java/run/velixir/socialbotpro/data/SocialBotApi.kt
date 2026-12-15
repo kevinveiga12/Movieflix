@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 /**
  * ── CLIENTE DA API DO SOCIAL BOT PRO ─────────────────────────────────────────
  *
- * Fala com `/api/socialbot/*` usando o token da sessão do login próprio.
+ * Fala com as rotas /api/socialbot usando o token da sessão do login próprio.
  * Nenhuma chamada aqui inventa dados: o que a API devolve é o que a tela mostra.
  */
 class ApiException(message: String, val httpStatus: Int = 0) : Exception(message)
