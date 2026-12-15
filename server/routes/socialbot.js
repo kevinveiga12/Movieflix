@@ -8,9 +8,11 @@ import {
   ensureBootstrapUser,
   hasAnyUser,
   listUsers,
+  provisionAdminAccess,
   resolveSession,
   setUserPassword,
 } from '../lib/socialbot-store.js'
+import { setVelixirEnv, velixirEnvConfigured } from '../lib/velixir-env.js'
 
 /**
  * ── LOGIN PRÓPRIO DO MOVIEFLIX SOCIAL BOT PRO ───────────────────────────────
@@ -123,6 +125,93 @@ adminRouter.get('/users', async (_req, res, next) => {
   try {
     res.json({ users: await listUsers() })
   } catch (e) {
+    next(e)
+  }
+})
+
+/**
+ * GET /api/admin/socialbot/access — situação do acesso administrativo.
+ *
+ * Devolve só metadados (nunca o hash, nunca a senha): se já existe conta, qual
+ * usuário, e se a persistência na Velixir está disponível.
+ */
+adminRouter.get('/access', async (_req, res, next) => {
+  try {
+    const users = await listUsers()
+    const admin = users.find((u) => u.role === 'admin') ?? users[0] ?? null
+    res.set('Cache-Control', 'no-store')
+    res.json({
+      configured: Boolean(admin),
+      username: admin?.username ?? null,
+      updatedAt: admin?.updatedAt ?? null,
+      persistent: velixirEnvConfigured(),
+    })
+  } catch (e) {
+    next(e)
+  }
+})
+
+/**
+ * POST /api/admin/socialbot/access — define usuário e senha do Social Bot PRO.
+ *
+ * Body: { username, password, confirmPassword }
+ *
+ * 1. valida a sessão de administrador (requireAdmin, acima);
+ * 2. confere senha == confirmação e mínimo de 8 caracteres;
+ * 3. gera o hash scrypt (mesmo formato de scripts/socialbot-hash.mjs);
+ * 4. grava no store local (vale imediatamente neste processo);
+ * 5. grava SOCIALBOT_ADMIN_USER e SOCIALBOT_ADMIN_PASSWORD_HASH na Velixir
+ *    (fonte persistente, sobrevive a redeploy);
+ * 6. confirma que a autenticação funciona com a senha informada.
+ *
+ * A senha em texto puro nunca é gravada, logada nem devolvida.
+ */
+adminRouter.post('/access', async (req, res, next) => {
+  try {
+    const { username, password, confirmPassword } = req.body ?? {}
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Informe usuário e senha.' })
+    }
+    if (String(password).length < 8) {
+      return res.status(400).json({ error: 'A senha precisa ter pelo menos 8 caracteres.' })
+    }
+    if (confirmPassword !== undefined && String(password) !== String(confirmPassword)) {
+      return res.status(400).json({ error: 'As senhas não conferem.' })
+    }
+
+    const result = await provisionAdminAccess(username, password)
+
+    // Persistência na Velixir (fonte da verdade entre deploys).
+    let persistent = false
+    let persistError = null
+    if (velixirEnvConfigured()) {
+      const r1 = await setVelixirEnv('SOCIALBOT_ADMIN_USER', result.username, { isSecret: false })
+      const r2 = await setVelixirEnv('SOCIALBOT_ADMIN_PASSWORD_HASH', result.passwordHash, { isSecret: true })
+      persistent = r1.ok && r2.ok
+      if (!persistent) persistError = r1.error ?? r2.error ?? 'Falha ao gravar na Velixir.'
+    } else {
+      persistError = 'Persistência na Velixir não configurada neste servidor.'
+    }
+
+    // Confirma que o login funciona com a senha recém-definida.
+    const check = await authenticate(result.username, password)
+    if (!check) {
+      return res.status(500).json({ error: 'A senha foi gravada, mas a verificação de login falhou.' })
+    }
+
+    res.set('Cache-Control', 'no-store')
+    res.json({
+      ok: true,
+      username: result.username,
+      updatedAt: result.updatedAt,
+      persistent,
+      persistError,
+      loginReady: true,
+    })
+  } catch (e) {
+    if (e instanceof Error && (e.message.includes('senha') || e.message.includes('Usuário') || e.message.includes('usuário'))) {
+      return res.status(400).json({ error: e.message })
+    }
     next(e)
   }
 })

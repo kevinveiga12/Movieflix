@@ -26,6 +26,9 @@ const LiveTvPage = lazy(() => import('./pages/LiveTvPage').then((m) => ({ defaul
 // Player e admin são pesados — carregados sob demanda.
 const PlayerPage = lazy(() => import('./pages/PlayerPage').then((m) => ({ default: m.PlayerPage })))
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })))
+const SocialBotAccessPage = lazy(() =>
+  import('./pages/SocialBotAccessPage').then((m) => ({ default: m.SocialBotAccessPage })),
+)
 
 function ScrollToTop() {
   // Preserva a posição ao voltar (POP) e começa no topo em navegação nova.
@@ -131,6 +134,7 @@ export default function App() {
                   <Route path="/pagamento/pix" element={<PixPaymentPage />} />
                   <Route path="/baixar-app" element={<DownloadPage />} />
                   <Route path="/admin" element={<AdminPage />} />
+                  <Route path="/admin/socialbot" element={<SocialBotAccessPage />} />
                   {/* O app de TV não é mais distribuído pelo site público. */}
                   <Route path="/tv" element={<Navigate to="/" replace />} />
                   <Route path="*" element={<NotFound />} />

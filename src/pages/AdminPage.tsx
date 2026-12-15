@@ -1108,6 +1108,12 @@ function SocialBotCard({ token }: { token?: string }) {
         </button>
       </div>
 
+      <div className="inline" style={{ marginTop: 10 }}>
+        <Link to="/admin/socialbot" className="btn btn--outline">
+          <KeyIcon size={17} /> Configurar acesso do Social Bot
+        </Link>
+      </div>
+
       <p className="muted" style={{ marginTop: 12, marginBottom: 0, fontSize: '0.78rem' }}>
         Download restrito: o arquivo não tem endereço estático e cada download passa pela
         verificação de administrador no servidor.

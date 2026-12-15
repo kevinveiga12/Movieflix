@@ -167,6 +167,46 @@ export async function setUserPassword(username, password, role = 'admin') {
   })
 }
 
+/**
+ * Provisiona o acesso administrativo pelo painel.
+ *
+ * Faz o mesmo que `setUserPassword`, mas devolve também o hash gerado — o
+ * chamador precisa dele para gravar `SOCIALBOT_ADMIN_PASSWORD_HASH` na
+ * configuração de ambiente da Velixir (fonte persistente). O hash é o mesmo
+ * formato scrypt de `scripts/socialbot-hash.mjs`; a senha em texto puro NUNCA
+ * é devolvida nem gravada.
+ */
+export async function provisionAdminAccess(username, password) {
+  const user = normalizeUser(username)
+  if (!user) throw new Error('Informe o usuário administrativo.')
+  if (!/^[a-z0-9._-]{3,64}$/.test(user)) {
+    throw new Error('Usuário inválido: use 3 a 64 caracteres (letras, números, ponto, hífen ou sublinhado).')
+  }
+  if (String(password ?? '').length < 8) {
+    throw new Error('A senha precisa ter pelo menos 8 caracteres.')
+  }
+  const passwordHash = hashPassword(password)
+  const result = await serialize(async () => {
+    const data = await readRaw()
+    const now = new Date().toISOString()
+    const existing = data.users[user]
+    data.users[user] = {
+      username: user,
+      passwordHash,
+      role: existing?.role ?? 'admin',
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    }
+    // Trocar a senha invalida todas as sessões daquele usuário.
+    for (const [k, s] of Object.entries(data.sessions)) {
+      if (s.username === user) delete data.sessions[k]
+    }
+    await writeRaw(data)
+    return { username: user, role: data.users[user].role, updatedAt: now }
+  })
+  return { ...result, passwordHash }
+}
+
 export async function listUsers() {
   const data = await readRaw()
   return Object.values(data.users).map((u) => ({
