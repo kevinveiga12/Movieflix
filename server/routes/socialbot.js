@@ -137,6 +137,10 @@ adminRouter.get('/users', async (_req, res, next) => {
  */
 adminRouter.get('/access', async (_req, res, next) => {
   try {
+    // O container é efêmero: depois de um redeploy o arquivo local some, mas as
+    // variáveis de ambiente continuam. Sem este bootstrap, a página mostraria
+    // "não configurado" mesmo com o acesso já provisionado.
+    await ensureBootstrapUser()
     const users = await listUsers()
     const admin = users.find((u) => u.role === 'admin') ?? users[0] ?? null
     res.set('Cache-Control', 'no-store')
