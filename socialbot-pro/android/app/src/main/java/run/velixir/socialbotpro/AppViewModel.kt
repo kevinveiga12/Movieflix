@@ -14,6 +14,15 @@ import run.velixir.socialbotpro.auth.BotUser
 import run.velixir.socialbotpro.auth.SocialBotAuth
 import run.velixir.socialbotpro.data.Account
 import run.velixir.socialbotpro.data.AppDatabase
+import run.velixir.socialbotpro.data.IgAccount
+import run.velixir.socialbotpro.data.IgPost
+import run.velixir.socialbotpro.data.RemoteAutomation
+import run.velixir.socialbotpro.data.RemoteHistory
+import run.velixir.socialbotpro.data.RemoteQueue
+import run.velixir.socialbotpro.data.RemoteSchedule
+import run.velixir.socialbotpro.data.SocialBotApi
+import org.json.JSONArray
+import org.json.JSONObject
 import run.velixir.socialbotpro.data.Automation
 import run.velixir.socialbotpro.data.Contact
 import run.velixir.socialbotpro.data.FollowersImporter
@@ -66,6 +75,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val activeAccount: StateFlow<Account?> = db.accounts().activeAccount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    // ── Dados remotos (backend) ──────────────────────────────────────────────
+    val igAccount: StateFlow<IgAccount?> = db.igAccount().active()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val igPosts: StateFlow<List<IgPost>> = db.igPosts().all()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val remoteAutomations: StateFlow<List<RemoteAutomation>> = db.remoteAutomations().all()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val remoteQueues: StateFlow<List<RemoteQueue>> = db.remoteQueues().all()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val remoteSchedules: StateFlow<List<RemoteSchedule>> = db.remoteSchedules().all()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val remoteHistory: StateFlow<List<RemoteHistory>> = db.remoteHistory().all()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _igBusy = MutableStateFlow(false)
+    val igBusy: StateFlow<Boolean> = _igBusy.asStateFlow()
 
     val running: StateFlow<Boolean> = BotRuntime.running
     val paused: StateFlow<Boolean> = BotRuntime.paused
@@ -194,5 +220,354 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearHistory() {
         viewModelScope.launch { db.history().clear() }
+    }
+
+    // ── Instagram: perfil, posts, OAuth ──────────────────────────────────────
+
+    private fun mapAccount(json: JSONObject): IgAccount = IgAccount(
+        id = "active",
+        igUserId = json.optString("igUserId"),
+        username = json.optString("username"),
+        name = json.optString("name").takeIf { it.isNotBlank() && it != "null" },
+        profilePictureUrl = json.optString("profilePictureUrl").takeIf { it.isNotBlank() && it != "null" },
+        followersCount = if (json.isNull("followersCount")) null else json.optInt("followersCount"),
+        followsCount = if (json.isNull("followsCount")) null else json.optInt("followsCount"),
+        mediaCount = if (json.isNull("mediaCount")) null else json.optInt("mediaCount"),
+        connectedAt = json.optString("connectedAt"),
+        expiresAt = json.optLong("expiresAt"),
+        tokenStatus = json.optString("tokenStatus", "unknown"),
+        lastSyncAt = json.optString("lastSyncAt").takeIf { it.isNotBlank() && it != "null" },
+        lastSyncError = json.optString("lastSyncError").takeIf { it.isNotBlank() && it != "null" },
+    )
+
+    fun refreshAccount() {
+        viewModelScope.launch {
+            try {
+                val acc = SocialBotApi.getAccount(getApplication())
+                if (acc != null) db.igAccount().upsert(mapAccount(acc)) else db.igAccount().clear()
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun syncInstagram() {
+        viewModelScope.launch {
+            _igBusy.value = true
+            try {
+                val acc = SocialBotApi.syncAccount(getApplication())
+                db.igAccount().upsert(mapAccount(acc))
+                setMessage("profile", "Perfil atualizado com dados reais do Instagram.")
+            } catch (e: Exception) {
+                setMessage("profile", "Falha ao atualizar: ${e.message}")
+            } finally {
+                _igBusy.value = false
+            }
+        }
+    }
+
+    fun disconnectInstagram() {
+        viewModelScope.launch {
+            try {
+                SocialBotApi.disconnectAccount(getApplication())
+                db.igAccount().clear()
+                db.igPosts().clear()
+                setMessage("profile", "Conta desconectada.")
+            } catch (e: Exception) {
+                setMessage("profile", "Falha ao desconectar: ${e.message}")
+            }
+        }
+    }
+
+    fun loadPosts() {
+        viewModelScope.launch {
+            _igBusy.value = true
+            try {
+                val json = SocialBotApi.getPosts(getApplication(), 25)
+                val arr = json.optJSONArray("items") ?: JSONArray()
+                val list = mutableListOf<IgPost>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        IgPost(
+                            id = o.optString("id"),
+                            caption = o.optString("caption").takeIf { it.isNotBlank() && it != "null" },
+                            mediaType = o.optString("mediaType").takeIf { it.isNotBlank() && it != "null" },
+                            mediaUrl = o.optString("mediaUrl").takeIf { it.isNotBlank() && it != "null" },
+                            thumbnailUrl = o.optString("thumbnailUrl").takeIf { it.isNotBlank() && it != "null" },
+                            permalink = o.optString("permalink").takeIf { it.isNotBlank() && it != "null" },
+                            timestamp = o.optString("timestamp").takeIf { it.isNotBlank() && it != "null" },
+                            likeCount = if (o.isNull("likeCount")) null else o.optInt("likeCount"),
+                            commentsCount = if (o.isNull("commentsCount")) null else o.optInt("commentsCount"),
+                        ),
+                    )
+                }
+                db.igPosts().clear()
+                db.igPosts().upsertAll(list)
+                setMessage("posts", "Publicações atualizadas: ${list.size}.")
+            } catch (e: Exception) {
+                setMessage("posts", "Falha ao carregar publicações: ${e.message}")
+            } finally {
+                _igBusy.value = false
+            }
+        }
+    }
+
+    fun startInstagramOAuth() {
+        // Abre o fluxo oficial no navegador do aparelho. O retorno chega pelo
+        // deep link run.velixir.socialbotpro://oauth e é tratado em MainActivity.
+        val ctx = getApplication<Application>()
+        val state = java.util.UUID.randomUUID().toString().replace("-", "")
+        val url = "${run.velixir.socialbotpro.BuildConfig.SERVER_URL.trimEnd('/')}/api/instagram/authorize?state=$state"
+        try {
+            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(intent)
+        } catch (e: Exception) {
+            setMessage("profile", "Não foi possível abrir o navegador: ${e.message}")
+        }
+    }
+
+    // ── Automações remotas ───────────────────────────────────────────────────
+
+    fun refreshRemoteAutomations() {
+        viewModelScope.launch {
+            try {
+                val arr = SocialBotApi.listAutomations(getApplication())
+                val list = mutableListOf<RemoteAutomation>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val kw = o.optJSONArray("keywords")
+                    val kwStr = if (kw != null) (0 until kw.length()).joinToString(", ") { kw.getString(it) } else ""
+                    list.add(
+                        RemoteAutomation(
+                            id = o.optString("id"),
+                            name = o.optString("name"),
+                            type = o.optString("type"),
+                            enabled = o.optBoolean("enabled"),
+                            keywords = kwStr,
+                            matchMode = o.optString("matchMode", "word"),
+                            replyText = o.optString("replyText"),
+                            privateReplyText = o.optString("privateReplyText"),
+                            intervalSeconds = o.optInt("intervalSeconds", 60),
+                            startTime = o.optString("startTime", "08:00"),
+                            endTime = o.optString("endTime", "22:00"),
+                            maxTasks = o.optInt("maxTasks", 20),
+                            updatedAt = o.optString("updatedAt"),
+                        ),
+                    )
+                }
+                db.remoteAutomations().clear()
+                db.remoteAutomations().upsertAll(list)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun saveRemoteAutomation(id: String?, name: String, type: String, keywords: String, reply: String, privateReply: String) {
+        viewModelScope.launch {
+            try {
+                val body = JSONObject()
+                    .put("name", name)
+                    .put("type", type)
+                    .put("keywords", JSONArray(keywords.split(",").map { it.trim() }.filter { it.isNotEmpty() }))
+                    .put("replyText", reply)
+                    .put("privateReplyText", privateReply)
+                SocialBotApi.saveAutomation(getApplication(), id, body)
+                setMessage("automations", "Automação salva.")
+                refreshRemoteAutomations()
+            } catch (e: Exception) {
+                setMessage("automations", "Falha ao salvar: ${e.message}")
+            }
+        }
+    }
+
+    fun toggleRemoteAutomation(a: RemoteAutomation) {
+        viewModelScope.launch {
+            try {
+                val body = JSONObject()
+                    .put("name", a.name)
+                    .put("type", a.type)
+                    .put("enabled", !a.enabled)
+                    .put("keywords", JSONArray(a.keywords.split(",").map { it.trim() }.filter { it.isNotEmpty() }))
+                    .put("matchMode", a.matchMode)
+                    .put("replyText", a.replyText)
+                    .put("privateReplyText", a.privateReplyText)
+                SocialBotApi.saveAutomation(getApplication(), a.id, body)
+                refreshRemoteAutomations()
+            } catch (e: Exception) {
+                setMessage("automations", "Falha ao alterar: ${e.message}")
+            }
+        }
+    }
+
+    fun deleteRemoteAutomation(id: String) {
+        viewModelScope.launch {
+            try {
+                SocialBotApi.deleteAutomation(getApplication(), id)
+                refreshRemoteAutomations()
+            } catch (e: Exception) {
+                setMessage("automations", "Falha ao excluir: ${e.message}")
+            }
+        }
+    }
+
+    // ── Filas ────────────────────────────────────────────────────────────────
+
+    fun refreshQueues() {
+        viewModelScope.launch {
+            try {
+                val arr = SocialBotApi.listQueues(getApplication())
+                val list = mutableListOf<RemoteQueue>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val bank = o.optJSONArray("captionBank")
+                    val bankStr = if (bank != null) (0 until bank.length()).joinToString("\n") { bank.getString(it) } else ""
+                    list.add(
+                        RemoteQueue(
+                            id = o.optString("id"),
+                            name = o.optString("name"),
+                            captionMode = o.optString("captionMode", "single"),
+                            singleCaption = o.optString("singleCaption"),
+                            captionBank = bankStr,
+                            status = o.optString("status", "PENDING"),
+                            currentIndex = o.optInt("currentIndex", 0),
+                            itemsJson = o.optJSONArray("items")?.toString() ?: "[]",
+                            updatedAt = o.optString("updatedAt"),
+                        ),
+                    )
+                }
+                db.remoteQueues().clear()
+                list.forEach { db.remoteQueues().upsert(it) }
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun createQueue(name: String, mediaUrl: String, mediaType: String, captionMode: String, caption: String, bank: String) {
+        viewModelScope.launch {
+            try {
+                val item = JSONObject()
+                    .put("mediaUrl", mediaUrl)
+                    .put("mediaType", mediaType)
+                    .put("isVideo", mediaType == "REELS" || mediaType == "STORIES")
+                    .put("caption", caption)
+                val body = JSONObject()
+                    .put("name", name)
+                    .put("captionMode", captionMode)
+                    .put("singleCaption", caption)
+                    .put("captionBank", JSONArray(bank.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.take(10)))
+                    .put("items", JSONArray().put(item))
+                SocialBotApi.saveQueue(getApplication(), null, body)
+                setMessage("queue", "Fila criada.")
+                refreshQueues()
+            } catch (e: Exception) {
+                setMessage("queue", "Falha ao criar fila: ${e.message}")
+            }
+        }
+    }
+
+    fun queueAction(id: String, action: String) {
+        viewModelScope.launch {
+            try {
+                SocialBotApi.queueAction(getApplication(), id, action)
+                setMessage("queue", "Fila: $action.")
+                refreshQueues()
+            } catch (e: Exception) {
+                setMessage("queue", "Falha: ${e.message}")
+            }
+        }
+    }
+
+    fun deleteQueue(id: String) {
+        viewModelScope.launch {
+            try {
+                SocialBotApi.deleteQueue(getApplication(), id)
+                db.remoteQueues().delete(id)
+            } catch (e: Exception) {
+                setMessage("queue", "Falha ao excluir: ${e.message}")
+            }
+        }
+    }
+
+    // ── Agendamentos ─────────────────────────────────────────────────────────
+
+    fun refreshSchedules() {
+        viewModelScope.launch {
+            try {
+                val arr = SocialBotApi.listSchedules(getApplication())
+                val list = mutableListOf<RemoteSchedule>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        RemoteSchedule(
+                            id = o.optString("id"),
+                            name = o.optString("name"),
+                            automationId = o.optString("automationId").takeIf { it.isNotBlank() && it != "null" },
+                            queueId = o.optString("queueId").takeIf { it.isNotBlank() && it != "null" },
+                            mediaUrl = o.optString("mediaUrl").takeIf { it.isNotBlank() && it != "null" },
+                            mediaType = o.optString("mediaType").takeIf { it.isNotBlank() && it != "null" },
+                            caption = o.optString("caption").takeIf { it.isNotBlank() && it != "null" },
+                            runAt = o.optLong("runAt"),
+                            status = o.optString("status", "PENDING"),
+                            updatedAt = o.optString("updatedAt"),
+                        ),
+                    )
+                }
+                db.remoteSchedules().clear()
+                db.remoteSchedules().upsertAll(list)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun createSchedule(name: String, runAt: Long) {
+        viewModelScope.launch {
+            try {
+                val body = JSONObject().put("name", name).put("runAt", runAt)
+                SocialBotApi.saveSchedule(getApplication(), null, body)
+                setMessage("schedules", "Agendamento criado.")
+                refreshSchedules()
+            } catch (e: Exception) {
+                setMessage("schedules", "Falha ao agendar: ${e.message}")
+            }
+        }
+    }
+
+    fun deleteRemoteSchedule(id: String) {
+        viewModelScope.launch {
+            try {
+                SocialBotApi.deleteSchedule(getApplication(), id)
+                refreshSchedules()
+            } catch (e: Exception) {
+                setMessage("schedules", "Falha ao excluir: ${e.message}")
+            }
+        }
+    }
+
+    // ── Histórico remoto ─────────────────────────────────────────────────────
+
+    fun refreshRemoteHistory() {
+        viewModelScope.launch {
+            try {
+                val arr = SocialBotApi.listHistory(getApplication(), 200)
+                val list = mutableListOf<RemoteHistory>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        RemoteHistory(
+                            id = o.optString("id"),
+                            timestamp = o.optString("timestamp"),
+                            account = o.optString("account"),
+                            operation = o.optString("operation"),
+                            result = o.optString("result"),
+                            status = o.optString("status").takeIf { it.isNotBlank() && it != "null" },
+                            httpStatus = if (o.isNull("httpStatus")) null else o.optInt("httpStatus"),
+                            metaCode = o.optString("metaCode").takeIf { it.isNotBlank() && it != "null" },
+                            externalId = o.optString("externalId").takeIf { it.isNotBlank() && it != "null" },
+                            error = o.optString("error").takeIf { it.isNotBlank() && it != "null" },
+                            detail = o.optString("detail").takeIf { it.isNotBlank() && it != "null" },
+                        ),
+                    )
+                }
+                db.remoteHistory().clear()
+                db.remoteHistory().upsertAll(list)
+            } catch (_: Exception) {}
+        }
     }
 }

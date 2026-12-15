@@ -1,5 +1,6 @@
 package run.velixir.socialbotpro
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,6 +10,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import run.velixir.socialbotpro.ui.AppRoot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import run.velixir.socialbotpro.data.SocialBotApi
 
 class MainActivity : ComponentActivity() {
 
@@ -16,6 +22,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleOAuthIntent(intent)
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -28,6 +35,33 @@ class MainActivity : ComponentActivity() {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     AppRoot(vm)
                 }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOAuthIntent(intent)
+    }
+
+    /**
+     * Retorno do OAuth oficial: run.velixir.socialbotpro://oauth?ticket=…&state=…
+     * Troca o ticket de uso único pela sessão no backend e salva a conta.
+     */
+    private fun handleOAuthIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "run.velixir.socialbotpro" || data.host != "oauth") return
+        val ticket = data.getQueryParameter("ticket") ?: return
+        val state = data.getQueryParameter("state") ?: return
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val body = JSONObject().put("ticket", ticket).put("state", state)
+                val session = SocialBotApi.claimOAuth(this@MainActivity, body)
+                SocialBotApi.connectAccount(this@MainActivity, session)
+                runOnUiThread { vm.refreshAccount() }
+            } catch (_: Exception) {
+                // O erro aparece na tela de Perfil ao atualizar.
             }
         }
     }

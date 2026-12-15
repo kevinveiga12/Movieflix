@@ -14,8 +14,14 @@ import androidx.room.RoomDatabase
         HistoryEntry::class,
         AppNotification::class,
         Account::class,
+        IgAccount::class,
+        IgPost::class,
+        RemoteAutomation::class,
+        RemoteQueue::class,
+        RemoteSchedule::class,
+        RemoteHistory::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,6 +32,12 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun history(): HistoryDao
     abstract fun notifications(): NotificationDao
     abstract fun accounts(): AccountDao
+    abstract fun igAccount(): IgAccountDao
+    abstract fun igPosts(): IgPostDao
+    abstract fun remoteAutomations(): RemoteAutomationDao
+    abstract fun remoteQueues(): RemoteQueueDao
+    abstract fun remoteSchedules(): RemoteScheduleDao
+    abstract fun remoteHistory(): RemoteHistoryDao
 
     companion object {
         @Volatile

@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -105,16 +106,27 @@ private data class Tab(val label: String, val icon: androidx.compose.ui.graphics
 private fun MainShell(vm: AppViewModel) {
     val tabs = listOf(
         Tab("Início", Icons.Filled.Dashboard),
-        Tab("Contas", Icons.Filled.AccountCircle),
+        Tab("Perfil", Icons.Filled.AccountCircle),
+        Tab("Posts", Icons.Filled.PhotoLibrary),
         Tab("Seguidores", Icons.Filled.People),
         Tab("Mensagens", Icons.Filled.Chat),
         Tab("Automações", Icons.Filled.Bolt),
+        Tab("Fila", Icons.Filled.Queue),
         Tab("Agenda", Icons.Filled.Event),
         Tab("Histórico", Icons.Filled.History),
-        Tab("Avisos", Icons.Filled.Notifications),
         Tab("Ajustes", Icons.Filled.Settings),
     )
     var selected by remember { mutableStateOf(0) }
+    LaunchedEffect(selected) {
+        when (selected) {
+            1 -> vm.refreshAccount()
+            2 -> vm.loadPosts()
+            5 -> vm.refreshRemoteAutomations()
+            6 -> vm.refreshQueues()
+            7 -> vm.refreshSchedules()
+            8 -> vm.refreshRemoteHistory()
+        }
+    }
 
     Scaffold(
         containerColor = Color(0xFF0B0B0F),
@@ -134,13 +146,14 @@ private fun MainShell(vm: AppViewModel) {
         Box(Modifier.padding(padding).fillMaxSize()) {
             when (selected) {
                 0 -> DashboardScreen(vm)
-                1 -> AccountsScreen(vm)
-                2 -> FollowersScreen(vm)
-                3 -> MessagesScreen(vm)
-                4 -> AutomationsScreen(vm)
-                5 -> SchedulesScreen(vm)
-                6 -> HistoryScreen(vm)
-                7 -> NotificationsScreen(vm)
+                1 -> InstagramProfileScreen(vm)
+                2 -> InstagramPostsScreen(vm)
+                3 -> FollowersScreen(vm)
+                4 -> MessagesScreen(vm)
+                5 -> RemoteAutomationsScreen(vm)
+                6 -> PublicationQueueScreen(vm)
+                7 -> RemoteSchedulesScreen(vm)
+                8 -> RemoteHistoryScreen(vm)
                 else -> SettingsScreen(vm)
             }
         }

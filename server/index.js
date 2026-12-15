@@ -24,6 +24,7 @@ import megaembedRouter from './routes/megaembed.js'
 import { liveTvRouter } from './routes/live-tv.js'
 import { instagramRouter, instagramAdminRouter } from './routes/instagram.js'
 import { socialbotRouter, socialbotAdminRouter } from './routes/socialbot.js'
+import { socialbotApiRouter, handleInstagramWebhook } from './routes/socialbot-api.js'
 import { paymentsRouter, paymentsAdminRouter } from './routes/mercadopago-pay.js'
 import { validateAccessToken } from './lib/mercadopago.js'
 import { reconcilePending } from './lib/subscription-activation.js'
@@ -75,7 +76,7 @@ app.use(
     },
   }),
 )
-app.use(express.json({ limit: '2mb' }))
+app.use(express.json({ limit: '2mb', verify: (req, _res, buf) => { req.rawBody = buf } }))
 
 const allowedOrigins = (process.env.CORS_ORIGINS ?? '')
   .split(',')
@@ -215,6 +216,10 @@ app.use('/api/instagram', instagramRouter)
 // Login próprio do MovieFlix Social Bot PRO (usuário + senha, independente do
 // Instagram). O admin fica atrás de requireAdmin e vem antes de /api/admin.
 app.use('/api/socialbot', socialbotRouter)
+// Webhook oficial de comentários do Instagram (público, autenticado por HMAC).
+app.post('/api/socialbot/webhook/instagram', handleInstagramWebhook)
+// API de dados do Social Bot PRO (perfil, posts, automações, filas, agenda, histórico).
+app.use('/api/socialbot', socialbotApiRouter)
 app.use('/api/admin/socialbot', socialbotAdminRouter)
 app.use('/api/admin', adminRouter)
 // Período gratuito configurável + troca de plano com histórico. Mesmo prefixo
