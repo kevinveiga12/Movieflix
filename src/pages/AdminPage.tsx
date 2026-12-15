@@ -667,6 +667,8 @@ function AppsTab({ token }: { token?: string }) {
 
       <InstagramPublisherCard token={token} />
 
+      <SocialBotCard token={token} />
+
       <div className="panel">
         <div className="panel-title">Aplicativos públicos</div>
         <p className="panel-sub" style={{ marginBottom: 0 }}>
@@ -994,6 +996,121 @@ function InstagramPublisherCard({ token }: { token?: string }) {
         Download restrito: o arquivo não tem endereço estático e cada download passa pela
         verificação de administrador no servidor. Usuário comum e acesso sem login recebem
         negativa.
+      </p>
+    </div>
+  )
+}
+
+/**
+ * CARD DO MOVIEFLIX SOCIAL BOT PRO.
+ *
+ * App privado de administração de contatos/mensagens do Instagram. O download
+ * passa por `/api/admin/apps/socialbot/download`, que exige `requireAdmin` no
+ * servidor — o arquivo vive em `storage/apps/`, fora de `public/`.
+ */
+interface SocialBotAppInfo {
+  name: string
+  version: string
+  versionCode: number
+  available: boolean
+  sizeBytes: number
+  updatedAt: string | null
+  downloadUrl: string
+  history?: Array<{ version: string; versionCode: number; publishedAt: string | null; sizeBytes: number }>
+}
+
+function SocialBotCard({ token }: { token?: string }) {
+  const [info, setInfo] = useState<SocialBotAppInfo | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!token) return
+    fetch('/api/admin/apps/socialbot', {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(d.error ?? `Erro ${r.status}`)
+        setInfo(d as SocialBotAppInfo)
+      })
+      .catch((e) => setError((e as Error).message))
+  }, [token])
+
+  async function download() {
+    if (!token) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/admin/apps/socialbot/download', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}))
+        throw new Error(d.error ?? `Erro ${res.status}`)
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'MovieFlix-Social-Bot-PRO.apk'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const size = info?.sizeBytes
+    ? `${(info.sizeBytes / 1048576).toFixed(1).replace('.', ',')} MB`
+    : null
+  const blocked = info ? !info.available : false
+
+  return (
+    <div className="panel">
+      <div className="row-between">
+        <div>
+          <div className="panel-title">🤖 MovieFlix Social Bot PRO</div>
+          <p className="panel-sub" style={{ marginBottom: 6 }}>
+            Aplicativo Android de administração de contatos, mensagens e divulgação do MovieFlix
+            pelo Instagram. Login próprio (usuário e senha), importação de seguidores, automações
+            permitidas, agendamentos e execução em segundo plano.
+          </p>
+          <p className="muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+            {info
+              ? `Versão ${info.version}${size ? ` · ${size}` : ''}${
+                  info.updatedAt
+                    ? ` · atualizado em ${new Date(info.updatedAt).toLocaleString('pt-BR')}`
+                    : ''
+                }`
+              : 'Carregando informações do arquivo…'}
+          </p>
+        </div>
+        <span className={`badge ${info?.available ? 'badge--outline' : 'badge--red'}`}>
+          {info ? (info.available ? 'Disponível' : 'Arquivo ausente') : '—'}
+        </span>
+      </div>
+
+      {error && (
+        <div className="alert alert--error" style={{ marginTop: 12 }}>
+          {error}
+        </div>
+      )}
+
+      <div className="inline" style={{ marginTop: 14 }}>
+        <button className="btn btn--primary" onClick={() => void download()} disabled={busy || blocked}>
+          <DownloadIcon size={17} /> {busy ? 'Preparando…' : 'Baixar APK do Social Bot PRO'}
+        </button>
+      </div>
+
+      <p className="muted" style={{ marginTop: 12, marginBottom: 0, fontSize: '0.78rem' }}>
+        Download restrito: o arquivo não tem endereço estático e cada download passa pela
+        verificação de administrador no servidor.
       </p>
     </div>
   )

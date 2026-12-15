@@ -23,6 +23,7 @@ import megaembedRouter from './routes/megaembed.js'
 // TV AO VIVO — módulo independente, acesso privado do proprietário por padrão.
 import { liveTvRouter } from './routes/live-tv.js'
 import { instagramRouter, instagramAdminRouter } from './routes/instagram.js'
+import { socialbotRouter, socialbotAdminRouter } from './routes/socialbot.js'
 import { paymentsRouter, paymentsAdminRouter } from './routes/mercadopago-pay.js'
 import { validateAccessToken } from './lib/mercadopago.js'
 import { reconcilePending } from './lib/subscription-activation.js'
@@ -211,6 +212,10 @@ app.use('/api/admin/instagram', instagramAdminRouter)
 // OAuth do Instagram (público). Não exige sessão: quem chama é o app Android
 // antes de ter conta no MovieFlix, e a autenticação vem do `code` do Meta.
 app.use('/api/instagram', instagramRouter)
+// Login próprio do MovieFlix Social Bot PRO (usuário + senha, independente do
+// Instagram). O admin fica atrás de requireAdmin e vem antes de /api/admin.
+app.use('/api/socialbot', socialbotRouter)
+app.use('/api/admin/socialbot', socialbotAdminRouter)
 app.use('/api/admin', adminRouter)
 // Período gratuito configurável + troca de plano com histórico. Mesmo prefixo
 // e mesmo requireAdmin — para o frontend é como se sempre tivesse existido.

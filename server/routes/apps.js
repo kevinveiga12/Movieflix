@@ -456,4 +456,80 @@ router.get('/instagram/download', requireAdmin, (req, res, next) => {
   })
 })
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * MOVIEFLIX SOCIAL BOT PRO — APK privado, só para administrador
+ *
+ * Mesmo padrão do Publicador: o arquivo vive em `storage/apps/` (fora de
+ * `public/`), a rota exige `requireAdmin` e o corpo do APK nunca é lido sem
+ * token válido. O workflow `build-socialbot-pro.yml` publica o arquivo e o
+ * manifesto de versão a cada build.
+ * ──────────────────────────────────────────────────────────────────────────── */
+const SOCIALBOT_APK = path.join(PRIVATE_APPS_DIR, 'socialbot-pro.apk')
+
+function socialbotVersion() {
+  try {
+    const m = JSON.parse(
+      fs.readFileSync(path.join(PRIVATE_APPS_DIR, 'socialbot-pro-version.json'), 'utf8'),
+    )
+    return { version: m.version ?? '1.0.0', versionCode: Number(m.versionCode ?? 1) }
+  } catch {
+    return { version: '1.0.0', versionCode: 1 }
+  }
+}
+
+function socialbotHistory() {
+  const historyFile = path.join(PRIVATE_APPS_DIR, 'socialbot-pro-history.json')
+  try {
+    const list = JSON.parse(fs.readFileSync(historyFile, 'utf8'))
+    if (Array.isArray(list) && list.length > 0) return list
+  } catch {
+    /* cai no fallback */
+  }
+  const v = socialbotVersion()
+  const info = fileInfo(SOCIALBOT_APK)
+  return [
+    {
+      version: v.version,
+      versionCode: v.versionCode,
+      publishedAt: info.updatedAt,
+      sizeBytes: info.sizeBytes,
+    },
+  ]
+}
+
+/** GET /api/admin/apps/socialbot — metadados (somente admin). */
+router.get('/socialbot', requireAdmin, (_req, res) => {
+  const info = fileInfo(SOCIALBOT_APK)
+  const v = socialbotVersion()
+  res.set('Cache-Control', 'no-store')
+  res.json({
+    name: 'MovieFlix Social Bot PRO',
+    version: v.version,
+    versionCode: v.versionCode,
+    available: info.exists,
+    sizeBytes: info.sizeBytes,
+    updatedAt: info.updatedAt,
+    downloadUrl: '/api/admin/apps/socialbot/download',
+    history: socialbotHistory(),
+  })
+})
+
+/** GET /api/admin/apps/socialbot/download — entrega o APK (somente admin). */
+router.get('/socialbot/download', requireAdmin, (req, res, next) => {
+  if (!fs.existsSync(SOCIALBOT_APK)) {
+    return res.status(404).json({
+      error:
+        'APK do Social Bot PRO ainda não publicado no servidor (storage/apps/socialbot-pro.apk). ' +
+        'Gere o APK pelo workflow "Build Social Bot PRO" e ele será publicado aqui.',
+    })
+  }
+  console.log(
+    `[MovieFlix] APK do Social Bot PRO baixado por ${req.user?.email ?? req.user?.id ?? 'admin'}`,
+  )
+  res.type('application/vnd.android.package-archive')
+  res.download(SOCIALBOT_APK, 'MovieFlix-Social-Bot-PRO.apk', (err) => {
+    if (err && !res.headersSent) next(err)
+  })
+})
+
 export { router as appsRouter, publicRouter as publicAppsRouter }
