@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.1.0",
+    "versionCode": 2,
+    "publishedAt": "2026-12-15T23:49:33Z",
+    "sizeBytes": 4351027
+  },
+  {
     "version": "1.0.0",
     "versionCode": 1,
     "publishedAt": "2026-12-15T23:37:32Z",
