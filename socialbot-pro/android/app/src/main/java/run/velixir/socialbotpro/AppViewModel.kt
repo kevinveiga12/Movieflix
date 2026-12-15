@@ -74,7 +74,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    fun clearMessage() { _message.value = null }
+    /** Tela dona da mensagem atual. Evita que "Modelo salvo." apareça em Seguidores/Dashboard. */
+    private val _messageTag = MutableStateFlow<String?>(null)
+    val messageTag: StateFlow<String?> = _messageTag.asStateFlow()
+
+    private fun setMessage(tag: String, text: String) {
+        _messageTag.value = tag
+        _message.value = text
+    }
+
+    fun clearMessage() {
+        _message.value = null
+        _messageTag.value = null
+    }
 
     // ── Login / logout ───────────────────────────────────────────────────────
     fun login(username: String, password: String, remember: Boolean) {
@@ -108,10 +120,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val r = FollowersImporter.import(getApplication(), uri, name)
-                _message.value =
-                    "Importação concluída: ${r.inserted} novos, ${r.duplicates} duplicados, ${r.invalid} inválidos."
+                setMessage(
+                    "followers",
+                    "Importação concluída: ${r.inserted} novos, ${r.duplicates} duplicados, ${r.invalid} inválidos.",
+                )
             } catch (e: Exception) {
-                _message.value = "Falha na importação: ${e.message}"
+                setMessage("followers", "Falha na importação: ${e.message}")
             }
         }
     }
@@ -128,7 +142,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveTemplate(name: String, body: String) {
         viewModelScope.launch {
             db.templates().upsert(MessageTemplate(name = name, body = body))
-            _message.value = "Modelo salvo."
+            setMessage("messages", "Modelo salvo.")
         }
     }
 
@@ -140,7 +154,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveAutomation(a: Automation) {
         viewModelScope.launch {
             db.automations().upsert(a)
-            _message.value = "Automação salva."
+            setMessage("automations", "Automação salva.")
         }
     }
 
@@ -156,7 +170,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addSchedule(automationId: Long, runAt: Long) {
         viewModelScope.launch {
             db.schedules().insert(Schedule(automationId = automationId, runAt = runAt))
-            _message.value = "Agendamento criado."
+            setMessage("schedules", "Agendamento criado.")
         }
     }
 

@@ -73,6 +73,7 @@ fun DashboardScreen(vm: AppViewModel) {
     val paused by vm.paused.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val messageTag by vm.messageTag.collectAsStateWithLifecycle()
 
     Column(
         Modifier.fillMaxSize().background(BG).padding(16.dp).verticalScroll(rememberScrollState()),
@@ -83,7 +84,13 @@ fun DashboardScreen(vm: AppViewModel) {
             color = if (account != null) Color(0xFF7BE0A8) else MUTED,
             fontSize = 13.sp,
         )
-        Text("Status: ${if (paused) "PAUSADO" else if (running) "EXECUTANDO" else "PARADO"} · $status", color = MUTED, fontSize = 12.sp)
+        val stateLabel = if (paused) "PAUSADO" else if (running) "EXECUTANDO" else "PARADO"
+        val detail = status.trim()
+        Text(
+            if (detail.isEmpty() || detail.equals(stateLabel, ignoreCase = true)) "Status: $stateLabel"
+            else "Status: $stateLabel · $detail",
+            color = MUTED, fontSize = 12.sp,
+        )
         Spacer(Modifier.height(14.dp))
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,7 +119,7 @@ fun DashboardScreen(vm: AppViewModel) {
             OutlinedButton(onClick = { vm.stopBot() }, modifier = Modifier.weight(1f)) { Text("ENCERRAR") }
         }
 
-        if (message != null) {
+        if (message != null && messageTag == "dashboard") {
             Spacer(Modifier.height(12.dp))
             Text(message!!, color = Color(0xFF7BE0A8), fontSize = 12.sp)
         }
@@ -157,6 +164,7 @@ fun AccountsScreen(vm: AppViewModel) {
 fun FollowersScreen(vm: AppViewModel) {
     val contacts by vm.contacts.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    val messageTag by vm.messageTag.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var categoryFilter by remember { mutableStateOf("Todas") }
     val context = LocalContext.current
@@ -176,7 +184,9 @@ fun FollowersScreen(vm: AppViewModel) {
         Button(onClick = { picker.launch(arrayOf("text/*", "application/json", "*/*")) }) {
             Icon(Icons.Filled.Upload, null); Spacer(Modifier.width(6.dp)); Text("Importar TXT / CSV / JSON")
         }
-        if (message != null) Text(message!!, color = Color(0xFF7BE0A8), fontSize = 12.sp)
+        if (message != null && messageTag == "followers") {
+            Text(message!!, color = Color(0xFF7BE0A8), fontSize = 12.sp)
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = query, onValueChange = { query = it },

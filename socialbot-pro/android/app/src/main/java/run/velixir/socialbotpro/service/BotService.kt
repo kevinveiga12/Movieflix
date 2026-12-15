@@ -88,14 +88,16 @@ class BotService : Service() {
                     if (account == null) {
                         BotRuntime.setStatus("Sem conta do Instagram conectada")
                     } else {
-                        BotRuntime.setStatus("Executando · @${account.username}")
-                        db.history().insert(
-                            HistoryEntry(
-                                account = account.username,
-                                activity = "Verificação de automações",
-                                result = "SUCESSO",
-                            ),
-                        )
+                        // Só registra atividade quando existe automação habilitada.
+                        // Sem automação ativa não há operação real a reportar — nada de
+                        // gravar "SUCESSO" demonstrativo no histórico.
+                        val enabled = db.automations().all().firstOrNull()
+                            ?.count { it.enabled } ?: 0
+                        if (enabled == 0) {
+                            BotRuntime.setStatus("Nenhuma automação ativa · @${account.username}")
+                        } else {
+                            BotRuntime.setStatus("Executando · @${account.username} · $enabled automação(ões)")
+                        }
                     }
                 } catch (e: Exception) {
                     BotRuntime.setStatus("Erro: ${e.message ?: "desconhecido"}")
