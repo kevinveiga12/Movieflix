@@ -60,6 +60,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val errorCount: StateFlow<Int> = db.history().errorCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+    val notifications: StateFlow<List<run.velixir.socialbotpro.data.AppNotification>> = db.notifications().all()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val accounts: StateFlow<List<Account>> = db.accounts().all()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val activeAccount: StateFlow<Account?> = db.accounts().activeAccount()

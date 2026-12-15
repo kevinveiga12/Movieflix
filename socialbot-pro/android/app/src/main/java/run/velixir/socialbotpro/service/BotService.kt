@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import run.velixir.socialbotpro.MainActivity
 import run.velixir.socialbotpro.R
@@ -83,9 +84,7 @@ class BotService : Service() {
         while (true) {
             if (BotRuntime.running.value && !BotRuntime.paused.value) {
                 try {
-                    val active = db.accounts().activeAccount()
-                    // Coleta uma vez por ciclo; o Flow não é coletado aqui.
-                    val account = kotlinx.coroutines.flow.firstOrNull(active)
+                    val account = db.accounts().activeAccount().firstOrNull()
                     if (account == null) {
                         BotRuntime.setStatus("Sem conta do Instagram conectada")
                     } else {
