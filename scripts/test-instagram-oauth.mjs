@@ -579,6 +579,28 @@ await checkAsync('claim sem ticket → 400', async () => {
   assert.equal(r.status, 400)
 })
 
+check('o callback devolve o deep link do app que iniciou o login', () => {
+  /*
+    O Social Bot PRO escuta `run.velixir.socialbotpro://oauth`; o Publicador de
+    Reels escuta `run.velixir.igpublisher://oauth`. O callback precisa escolher
+    pelo `client` assinado no state — antes devolvia sempre o do Publicador.
+  */
+  assert.match(libSrc, /CLIENT_DEEP_LINKS/, 'deve existir a allowlist de deep links')
+  assert.match(libSrc, /socialbotpro:\/\/oauth/, 'deve mapear o deep link do Social Bot PRO')
+  assert.match(libSrc, /igpublisher:\/\/oauth/, 'deve manter o deep link do Publicador')
+  assert.match(routeSrc, /deepLinkFor\(client\)/, 'callbackPage deve usar deepLinkFor(client)')
+  assert.match(routeSrc, /req\.query\.client/, '/authorize deve aceitar o parâmetro client')
+})
+
+check('o app Social Bot PRO envia client=socialbotpro no authorize', () => {
+  const vm = fs.readFileSync(
+    path.join(ROOT, 'socialbot-pro/android/app/src/main/java/run/velixir/socialbotpro/AppViewModel.kt'),
+    'utf8',
+  )
+  assert.match(vm, /client=socialbotpro/, 'a URL de authorize deve levar client=socialbotpro')
+  assert.match(vm, /SecureRandom|newOAuthState/, 'o state deve ser aleatório')
+})
+
 check('o callback usa GET (é o método que a Meta chama)', () => {
   assert.match(routeSrc, /router\.get\(\s*'\/callback'/, 'callback precisa ser GET')
 })

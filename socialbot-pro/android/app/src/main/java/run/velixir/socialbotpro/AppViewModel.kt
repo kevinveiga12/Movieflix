@@ -314,9 +314,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startInstagramOAuth() {
         // Abre o fluxo oficial no navegador do aparelho. O retorno chega pelo
         // deep link run.velixir.socialbotpro://oauth e é tratado em MainActivity.
+        //
+        // `client=socialbotpro` diz ao servidor para qual deep link devolver o
+        // ticket. Sem isso o callback devolvia o link do Publicador de Reels
+        // (run.velixir.igpublisher://oauth), que este app não escuta.
         val ctx = getApplication<Application>()
-        val state = java.util.UUID.randomUUID().toString().replace("-", "")
-        val url = "${run.velixir.socialbotpro.BuildConfig.SERVER_URL.trimEnd('/')}/api/instagram/authorize?state=$state"
+        val state = run.velixir.socialbotpro.auth.SocialBotAuth.newOAuthState()
+        run.velixir.socialbotpro.auth.SocialBotAuth.savePendingOAuthState(ctx, state)
+        val url = "${run.velixir.socialbotpro.BuildConfig.SERVER_URL.trimEnd('/')}/api/instagram/authorize?state=$state&client=socialbotpro"
         try {
             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
             intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)

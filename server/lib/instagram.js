@@ -611,10 +611,21 @@ export function newOAuthState() {
  * Um `state` forjado com `appState` arbitrário não serve para nada: o app compara
  * o `appState` que volta com o que ele mesmo gerou e guardou em memória.
  */
-function signState(appState) {
+function signState(appState, client = 'igpublisher') {
   const { appSecret } = instagramConfig()
   if (!appSecret) throw new IgError('O servidor está sem o App Secret do Meta.', 503)
-  const payload = Buffer.from(String(appState), 'utf8').toString('base64url')
+  /*
+    O payload carrega o `appState` do app E o `client` (qual aplicativo iniciou
+    o login). Sem o `client`, o callback não sabe para qual deep link devolver o
+    ticket — e o Social Bot PRO (`run.velixir.socialbotpro://oauth`) recebia o
+    link do Publicador de Reels (`run.velixir.igpublisher://oauth`), que nenhum
+    app instalado escuta. O `client` vai DENTRO do payload assinado, então não
+    pode ser trocado por quem forja a URL.
+  */
+  const payload = Buffer.from(
+    JSON.stringify({ s: String(appState), c: String(client || 'igpublisher') }),
+    'utf8',
+  ).toString('base64url')
   const mac = crypto
     .createHmac('sha256', appSecret)
     .update(payload)
@@ -649,7 +660,16 @@ function unsignState(state) {
       400,
     )
   }
-  return Buffer.from(payload, 'base64url').toString('utf8')
+  const decoded = Buffer.from(payload, 'base64url').toString('utf8')
+  try {
+    const parsed = JSON.parse(decoded)
+    if (parsed && typeof parsed === 'object' && typeof parsed.s === 'string') {
+      return { appState: parsed.s, client: typeof parsed.c === 'string' ? parsed.c : 'igpublisher' }
+    }
+  } catch {
+    /* payload antigo (só o appState cru) — compatível com logins em andamento */
+  }
+  return { appState: decoded, client: 'igpublisher' }
 }
 
 /**
@@ -729,7 +749,7 @@ export function claimTicket(ticket, appState) {
  * aceita (ver o bloco REDIRECT URI no topo deste arquivo). `appState` é opaco
  * aqui: o servidor apenas o assina para devolvê-lo intacto no callback.
  */
-export function authorizeUrl(appState, redirectUri) {
+export function authorizeUrl(appState, redirectUri, client = 'igpublisher') {
   const { appId } = instagramConfig()
   if (!appId) {
     throw new IgError(
@@ -742,11 +762,21 @@ export function authorizeUrl(appState, redirectUri) {
   url.searchParams.set('redirect_uri', redirectUri || callbackUri())
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('scope', REQUIRED_SCOPES.join(','))
-  url.searchParams.set('state', signState(appState || newOAuthState()))
+  url.searchParams.set('state', signState(appState || newOAuthState(), client))
   return url.toString()
 }
 
-/** Devolve o `appState` de um `state` assinado, validando o HMAC. */
+/** Devolve `{ appState, client }` de um `state` assinado, validando o HMAC. */
 export function readState(state) {
   return unsignState(state)
+}
+
+/** Deep link de retorno por aplicativo. Allowlist — nada vem do usuário. */
+export const CLIENT_DEEP_LINKS = {
+  igpublisher: 'run.velixir.igpublisher://oauth',
+  socialbotpro: 'run.velixir.socialbotpro://oauth',
+}
+
+export function deepLinkFor(client) {
+  return CLIENT_DEEP_LINKS[client] || CLIENT_DEEP_LINKS.igpublisher
 }

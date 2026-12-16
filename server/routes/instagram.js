@@ -5,6 +5,7 @@ import {
   IgError,
   authorizeUrl,
   callbackUri,
+  deepLinkFor,
   claimTicket,
   exchangeCode,
   instagramConfig,
@@ -70,14 +71,16 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;')
 }
 
-function callbackPage({ ok, message, ticket, appState }) {
+function callbackPage({ ok, message, ticket, appState, client }) {
   const deepLink = ok
-    ? `run.velixir.igpublisher://oauth?ticket=${encodeURIComponent(ticket)}&state=${encodeURIComponent(appState)}`
+    ? `${deepLinkFor(client)}?ticket=${encodeURIComponent(ticket)}&state=${encodeURIComponent(appState)}`
     : ''
 
   const title = ok ? 'Conectado' : 'Não foi possível conectar'
   const body = ok
-    ? 'Autorização concluída. Voltando para o Publicador de Reels…'
+    ? client === 'socialbotpro'
+      ? 'Autorização concluída. Voltando para o Social Bot PRO…'
+      : 'Autorização concluída. Voltando para o Publicador de Reels…'
     : escapeHtml(message)
 
   return `<!DOCTYPE html>
@@ -174,10 +177,16 @@ router.get('/authorize', oauthLimiter, (req, res) => {
       error: 'Parâmetro state ausente ou curto demais. O app precisa gerar um state aleatório por tentativa.',
     })
   }
+  /*
+    `client` diz para qual aplicativo o callback deve devolver o ticket.
+    Allowlist em `deepLinkFor` — um valor desconhecido cai no Publicador de
+    Reels, nunca num esquema arbitrário.
+  */
+  const client = typeof req.query.client === 'string' ? req.query.client.trim() : 'igpublisher'
   try {
     const { redirectUri } = instagramConfig()
     res.set('Cache-Control', 'no-store')
-    res.redirect(302, authorizeUrl(appState, redirectUri))
+    res.redirect(302, authorizeUrl(appState, redirectUri, client))
   } catch (e) {
     const status = e instanceof IgError ? e.status : 500
     const message = e instanceof Error ? e.message : 'Falha ao iniciar a autorização.'
@@ -231,8 +240,11 @@ router.get('/callback', oauthLimiter, async (req, res) => {
 
   // 2 — valida a assinatura do state ANTES de gastar o código.
   let appState
+  let client = 'igpublisher'
   try {
-    appState = readState(state)
+    const parsed = readState(state)
+    appState = parsed.appState
+    client = parsed.client
   } catch (e) {
     return fail(e instanceof Error ? e.message : 'State inválido.', 400)
   }
@@ -251,7 +263,7 @@ router.get('/callback', oauthLimiter, async (req, res) => {
   const ticket = issueTicket(session, appState)
 
   // 6 — página de retorno. O deep link leva ticket + state, nunca o token.
-  res.status(200).type('html').send(callbackPage({ ok: true, ticket, appState }))
+  res.status(200).type('html').send(callbackPage({ ok: true, ticket, appState, client }))
 })
 
 /**

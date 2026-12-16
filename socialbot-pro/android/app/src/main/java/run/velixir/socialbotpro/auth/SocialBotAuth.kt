@@ -43,6 +43,7 @@ object SocialBotAuth {
     private const val KEY_USER = "username"
     private const val KEY_ROLE = "role"
     private const val KEY_REMEMBER = "remember_user"
+    private const val KEY_OAUTH_STATE = "oauth_state"
 
     private fun prefs(context: Context): SharedPreferences? = try {
         val masterKey = MasterKey.Builder(context)
@@ -60,6 +61,28 @@ object SocialBotAuth {
     }
 
     fun savedToken(context: Context): String? = prefs(context)?.getString(KEY_TOKEN, null)
+
+    /**
+     * `state` aleatório do OAuth (CSRF). Guardado no aparelho para conferir o
+     * retorno: um deep link com state diferente do que este app gerou é
+     * descartado sem trocar o ticket.
+     */
+    fun newOAuthState(): String {
+        val bytes = ByteArray(24)
+        java.security.SecureRandom().nextBytes(bytes)
+        return android.util.Base64.encodeToString(bytes, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
+    }
+
+    fun savePendingOAuthState(context: Context, state: String) {
+        prefs(context)?.edit()?.putString(KEY_OAUTH_STATE, state)?.apply()
+    }
+
+    fun consumePendingOAuthState(context: Context, given: String): Boolean {
+        val p = prefs(context) ?: return false
+        val expected = p.getString(KEY_OAUTH_STATE, null) ?: return false
+        p.edit()?.remove(KEY_OAUTH_STATE)?.apply()
+        return expected == given
+    }
 
     fun savedUser(context: Context): BotUser? {
         val p = prefs(context) ?: return null

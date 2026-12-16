@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
         if (data.scheme != "run.velixir.socialbotpro" || data.host != "oauth") return
         val ticket = data.getQueryParameter("ticket") ?: return
         val state = data.getQueryParameter("state") ?: return
+        // O state precisa ser o mesmo que este app gerou ao abrir o login.
+        if (!run.velixir.socialbotpro.auth.SocialBotAuth.consumePendingOAuthState(this, state)) return
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val body = JSONObject().put("ticket", ticket).put("state", state)
