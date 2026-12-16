@@ -61,3 +61,20 @@ Não executados: teste real contra a Graph API da Meta (sem conta conectada / cr
 3. **Conectar a conta** no app (Perfil → Conectar Instagram) e autorizar todas as permissões.
 4. **Confirmar**: `GET https://movieflix.velixir.run/api/instagram/config` deve devolver `configured:true` com o novo App ID; `GET` do webhook com o token certo deve devolver o challenge.
 5. **APK**: baixar a versão 1.2.1 no painel administrativo (Admin → Aplicativos → Social Bot PRO) depois que o build do Actions terminar.
+
+## 7. Deploy e APK (verificado)
+
+- Deploy automático da Velixir no push de `c683f87`. Confirmado em produção:
+  `GET /api/instagram/authorize?state=…&client=socialbotpro` → 302 para o diálogo Meta,
+  com `state` assinado cujo payload decodifica para `{"s":"…","c":"socialbotpro"}`.
+- `/api/health` → 200. `/api/instagram/callback?error=access_denied` → 400 com a página de retorno.
+  `/api/instagram/authorize` sem state → 400.
+- **APK 1.2.1** compilado pelo workflow `Build Social Bot PRO` (run `49778042755`, success),
+  commit `3035e28`: version 1.2.1, versionCode 4, 4.351.031 bytes,
+  SHA-256 `b2193f7aac9ca92fee04c31b3b3fe52d705c9d47ce40dd763e875339677a6f70`.
+  Publicado em `storage/apps/socialbot-pro.apk`, manifesto e histórico atualizados
+  (versões 1.2.1/4, 1.2.0/3, 1.1.0/2 preservadas).
+- O primeiro run (`49777445200`) compilou o APK mas o push automático foi rejeitado
+  porque o commit do relatório chegou antes; um re-disparo manual resolveu.
+- Produção ainda responde `appId: 1646084620598586` (App ID antigo) — depende de
+  cadastrar `META_APP_ID` do novo app no Velixir.
