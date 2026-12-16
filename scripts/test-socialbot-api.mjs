@@ -41,7 +41,7 @@ process.env.SOCIALBOT_ADMIN_PASSWORD_HASH = execFileSync(
 process.env.META_APP_SECRET = 'segredo-de-teste-nao-real'
 
 const { socialbotRouter } = await import('../server/routes/socialbot.js')
-const { socialbotApiRouter, handleInstagramWebhook } = await import('../server/routes/socialbot-api.js')
+const { socialbotApiRouter, handleInstagramWebhook, verifyInstagramWebhook } = await import('../server/routes/socialbot-api.js')
 const { normalizeKeyword, matchesKeyword } = await import('../server/lib/socialbot-data.js')
 
 let pass = 0
@@ -60,6 +60,7 @@ async function check(name, fn) {
 const app = express()
 app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf } }))
 app.use('/api/socialbot', socialbotRouter)
+app.get('/api/socialbot/webhook/instagram', verifyInstagramWebhook)
 app.post('/api/socialbot/webhook/instagram', handleInstagramWebhook)
 app.use('/api/socialbot', socialbotApiRouter)
 const server = app.listen(0)
@@ -211,6 +212,48 @@ await check('webhook: assinatura válida → 200', async () => {
   assert.equal(res.status, 200)
 })
 
+await check('webhook GET: token correto devolve o challenge em texto puro', async () => {
+  process.env.META_WEBHOOK_VERIFY_TOKEN = 'token-de-verificacao-teste'
+  const res = await fetch(
+    base + '/api/socialbot/webhook/instagram?hub.mode=subscribe&hub.verify_token=token-de-verificacao-teste&hub.challenge=abc123',
+  )
+  assert.equal(res.status, 200)
+  assert.equal(await res.text(), 'abc123')
+})
+
+await check('webhook GET: token incorreto → 403', async () => {
+  const res = await fetch(
+    base + '/api/socialbot/webhook/instagram?hub.mode=subscribe&hub.verify_token=errado&hub.challenge=abc123',
+  )
+  assert.equal(res.status, 403)
+})
+
+await check('webhook GET: variável ausente → 503', async () => {
+  const saved = process.env.META_WEBHOOK_VERIFY_TOKEN
+  delete process.env.META_WEBHOOK_VERIFY_TOKEN
+  try {
+    const res = await fetch(
+      base + '/api/socialbot/webhook/instagram?hub.mode=subscribe&hub.verify_token=x&hub.challenge=abc123',
+    )
+    assert.equal(res.status, 503)
+  } finally {
+    process.env.META_WEBHOOK_VERIFY_TOKEN = saved
+  }
+})
+
+await check('webhook POST: object diferente de instagram é ignorado', async () => {
+  const payload = JSON.stringify({ object: 'page', entry: [] })
+  const sig = 'sha256=' + crypto.createHmac('sha256', process.env.META_APP_SECRET).update(payload).digest('hex')
+  const res = await fetch(base + '/api/socialbot/webhook/instagram', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': sig },
+    body: payload,
+  })
+  assert.equal(res.status, 200)
+  const json = await res.json()
+  assert.equal(json.processed, 0)
+})
+
 await check('histórico registra operações reais', async () => {
   const r = await req('GET', '/api/socialbot/history', { token })
   assert.equal(r.status, 200)
@@ -227,6 +270,34 @@ await check('token do Instagram é cifrado em repouso', async () => {
   assert.equal(r.json.account.accessToken, undefined)
   const raw = fs.readFileSync(path.join(dir, 'socialbot-data.json'), 'utf8')
   assert.equal(raw.includes('TOKEN-SECRETO-TESTE-123'), false)
+})
+
+await check('webhook POST: comentário duplicado é processado uma vez só', async () => {
+  const payload = JSON.stringify({
+    object: 'instagram',
+    entry: [
+      {
+        id: '17841400000000000',
+        changes: [
+          { field: 'comments', value: { id: 'cmt-dup-1', text: 'oi', media: { id: 'm1' } } },
+        ],
+      },
+    ],
+  })
+  const sig = 'sha256=' + crypto.createHmac('sha256', process.env.META_APP_SECRET).update(payload).digest('hex')
+  const send = () =>
+    fetch(base + '/api/socialbot/webhook/instagram', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': sig },
+      body: payload,
+    })
+  const [r1, r2] = await Promise.all([send(), send()])
+  assert.equal(r1.status, 200)
+  assert.equal(r2.status, 200)
+  const raw = fs.readFileSync(path.join(dir, 'socialbot-data.json'), 'utf8')
+  const data = JSON.parse(raw)
+  const hits = data.webhookEvents.filter((e) => e.commentId === 'cmt-dup-1')
+  assert.equal(hits.length, 1)
 })
 
 server.close()

@@ -198,10 +198,15 @@ export async function fetchComments(mediaId, accessToken, { limit = 25 } = {}) {
   }))
 }
 
-/** Assina o webhook de comentários da conta (campo `comments`). */
+/**
+ * Assina o webhook de comentários da conta profissional (campo `comments`).
+ *
+ * Devolve `success: true` SOMENTE quando a Graph API confirma. Em falha, lança
+ * GraphError para o chamador registrar o motivo real e permitir nova tentativa.
+ */
 export async function subscribeComments(igUserId, accessToken) {
   const json = await graphRequest('POST', `/${igUserId}/subscribed_apps`, {
     body: { subscribed_fields: 'comments', access_token: accessToken },
   })
-  return { success: Boolean(json.success) }
+  return { success: json.success === true }
 }

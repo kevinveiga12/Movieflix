@@ -126,8 +126,69 @@ router.post('/instagram/connect', async (req, res, next) => {
       })
       return acc
     })
+    // Assina o webhook de comentários da conta profissional. Só marcamos
+    // `webhookSubscribed: true` quando a Graph API confirma; em falha guardamos
+    // o motivo e a rota /instagram/subscribe permite nova tentativa.
+    let webhookSubscribed = false
+    let webhookError = null
+    try {
+      const sub = await subscribeComments(saved.igUserId, accessToken)
+      webhookSubscribed = sub.success === true
+      if (!webhookSubscribed) webhookError = 'A Meta não confirmou a inscrição.'
+    } catch (e) {
+      webhookError = e instanceof Error ? e.message : 'Falha ao assinar o webhook.'
+    }
+    const withSub = await mutate((d) => {
+      const a = d.accounts[saved.id]
+      if (!a) return saved
+      a.webhookSubscribed = webhookSubscribed
+      a.webhookError = webhookError
+      a.webhookSubscribedAt = webhookSubscribed ? nowIso() : null
+      return a
+    })
+
     res.set('Cache-Control', 'no-store')
-    res.json({ account: publicAccount(saved) })
+    res.json({ account: publicAccount(withSub), webhookSubscribed })
+  } catch (e) {
+    next(e)
+  }
+})
+
+/** Nova tentativa de assinar o webhook de comentários da conta conectada. */
+router.post('/instagram/subscribe', async (_req, res, next) => {
+  try {
+    const data = await readData()
+    const acc = await activeAccount(data)
+    if (!acc) return res.status(404).json({ error: 'Nenhuma conta do Instagram conectada.' })
+    const token = decryptToken(acc.tokenEnc)
+    if (!token) return res.status(401).json({ error: 'Token da conta não pôde ser lido. Reconecte.' })
+
+    let webhookSubscribed = false
+    let webhookError = null
+    try {
+      const sub = await subscribeComments(acc.igUserId, token)
+      webhookSubscribed = sub.success === true
+      if (!webhookSubscribed) webhookError = 'A Meta não confirmou a inscrição.'
+    } catch (e) {
+      webhookError = e instanceof Error ? e.message : 'Falha ao assinar o webhook.'
+    }
+    const updated = await mutate((d) => {
+      const a = d.accounts[acc.id]
+      if (!a) return acc
+      a.webhookSubscribed = webhookSubscribed
+      a.webhookError = webhookError
+      a.webhookSubscribedAt = webhookSubscribed ? nowIso() : null
+      addHistory(d, {
+        account: a.username,
+        operation: 'webhook_subscribe',
+        result: webhookSubscribed ? 'SUCESSO' : 'ERRO',
+        status: webhookSubscribed ? 'SUBSCRIBED' : 'FAILED',
+        error: webhookError,
+      })
+      return a
+    })
+    res.set('Cache-Control', 'no-store')
+    res.json({ account: publicAccount(updated), webhookSubscribed, webhookError })
   } catch (e) {
     next(e)
   }
@@ -677,6 +738,45 @@ router.get('/history', async (req, res, next) => {
 // ── Webhook oficial de comentários ───────────────────────────────────────────
 
 /**
+ * GET /api/socialbot/webhook/instagram
+ *
+ * Verificação inicial do webhook pela Meta. A Meta chama esta URL com
+ * `hub.mode=subscribe`, `hub.verify_token` e `hub.challenge`; devolvemos o
+ * challenge em texto puro quando o token confere.
+ *
+ * A variável `META_WEBHOOK_VERIFY_TOKEN` precisa ser EXATAMENTE igual ao token
+ * de verificação cadastrado no Meta Developers (Webhooks → Instagram → Verify
+ * token). O valor nunca é logado nem devolvido.
+ *
+ * Rota PÚBLICA: fica montada antes de qualquer middleware de sessão.
+ */
+export function verifyInstagramWebhook(req, res) {
+  const expected = (process.env.META_WEBHOOK_VERIFY_TOKEN ?? '').trim()
+  if (!expected) {
+    return res.status(503).json({ error: 'Webhook não configurado (META_WEBHOOK_VERIFY_TOKEN ausente).' })
+  }
+
+  const mode = String(req.query['hub.mode'] ?? '')
+  const token = String(req.query['hub.verify_token'] ?? '')
+  const challenge = String(req.query['hub.challenge'] ?? '')
+
+  if (mode !== 'subscribe') {
+    return res.status(400).json({ error: 'Modo de verificação inválido.' })
+  }
+
+  // Comparação em tempo constante sobre digests de tamanho fixo: o tamanho do
+  // token informado não vaza informação sobre o esperado.
+  const a = crypto.createHash('sha256').update(token).digest()
+  const b = crypto.createHash('sha256').update(expected).digest()
+  if (!crypto.timingSafeEqual(a, b)) {
+    return res.status(403).json({ error: 'Token de verificação inválido.' })
+  }
+
+  res.set('Cache-Control', 'no-store')
+  res.type('text/plain').status(200).send(challenge)
+}
+
+/**
  * POST /api/socialbot/webhook/instagram
  *
  * A Meta envia eventos de comentário aqui. A assinatura `X-Hub-Signature-256`
@@ -698,6 +798,11 @@ export async function handleInstagramWebhook(req, res) {
     return res.status(401).json({ error: 'Assinatura inválida.' })
   }
 
+  // Só eventos do Instagram são processados.
+  if (req.body?.object !== 'instagram') {
+    return res.json({ ok: true, processed: 0, ignored: 'object' })
+  }
+
   const entries = Array.isArray(req.body?.entry) ? req.body.entry : []
   const data = await readData()
   const acc = await activeAccount(data)
@@ -708,6 +813,9 @@ export async function handleInstagramWebhook(req, res) {
 
   let processed = 0
   for (const entry of entries) {
+    // Evento de outra conta (não conectada) é ignorado.
+    if (String(entry?.id ?? '') !== String(acc.igUserId)) continue
+
     for (const change of entry?.changes ?? []) {
       if (change?.field !== 'comments') continue
       const value = change?.value ?? {}
@@ -716,21 +824,23 @@ export async function handleInstagramWebhook(req, res) {
       const mediaId = String(value.media?.id ?? '')
       if (!commentId) continue
 
-      const already = data.webhookEvents.some((e) => e.commentId === commentId)
-      if (already) continue
+      // Reserva atômica: a checagem e a gravação acontecem dentro do mesmo
+      // mutate (serializado), então dois webhooks simultâneos do mesmo
+      // comentário não conseguem passar os dois.
+      const reservation = await mutate((d) => {
+        if (d.webhookEvents.some((e) => e.commentId === commentId)) return null
 
-      const automations = Object.values(data.automations).filter(
-        (x) => x.enabled && x.type === 'comment_reply',
-      )
-      let matched = null
-      for (const auto of automations) {
-        if ((auto.keywords ?? []).some((k) => matchesKeyword(text, k, auto.matchMode))) {
-          matched = auto
-          break
+        const automations = Object.values(d.automations).filter(
+          (x) => x.enabled && x.type === 'comment_reply',
+        )
+        let matched = null
+        for (const auto of automations) {
+          if ((auto.keywords ?? []).some((k) => matchesKeyword(text, k, auto.matchMode))) {
+            matched = auto
+            break
+          }
         }
-      }
 
-      await mutate((d) => {
         d.webhookEvents.unshift({
           id: newId('wh'),
           commentId,
@@ -740,9 +850,14 @@ export async function handleInstagramWebhook(req, res) {
           receivedAt: nowIso(),
           matchedAutomationId: matched?.id ?? null,
           replied: false,
+          status: matched ? 'PROCESSING' : 'IGNORED',
         })
         if (d.webhookEvents.length > 500) d.webhookEvents.length = 500
+        return { matched }
       })
+
+      if (!reservation) continue
+      const matched = reservation.matched
 
       if (matched) {
         try {
@@ -750,7 +865,10 @@ export async function handleInstagramWebhook(req, res) {
             const r = await replyToComment(commentId, token, matched.replyText)
             await mutate((d) => {
               const ev = d.webhookEvents.find((e) => e.commentId === commentId)
-              if (ev) ev.replied = true
+              if (ev) {
+                ev.replied = true
+                ev.status = 'REPLIED'
+              }
               addHistory(d, {
                 account: acc.username,
                 operation: 'comment_reply',
@@ -781,6 +899,8 @@ export async function handleInstagramWebhook(req, res) {
         } catch (e) {
           const ge = e instanceof GraphError ? e : null
           await mutate((d) => {
+            const ev = d.webhookEvents.find((e) => e.commentId === commentId)
+            if (ev) ev.status = 'FAILED'
             addHistory(d, {
               account: acc.username,
               operation: 'comment_reply',

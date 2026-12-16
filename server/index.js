@@ -24,7 +24,7 @@ import megaembedRouter from './routes/megaembed.js'
 import { liveTvRouter } from './routes/live-tv.js'
 import { instagramRouter, instagramAdminRouter } from './routes/instagram.js'
 import { socialbotRouter, socialbotAdminRouter } from './routes/socialbot.js'
-import { socialbotApiRouter, handleInstagramWebhook } from './routes/socialbot-api.js'
+import { socialbotApiRouter, handleInstagramWebhook, verifyInstagramWebhook } from './routes/socialbot-api.js'
 import { paymentsRouter, paymentsAdminRouter } from './routes/mercadopago-pay.js'
 import { validateAccessToken } from './lib/mercadopago.js'
 import { reconcilePending } from './lib/subscription-activation.js'
@@ -217,6 +217,7 @@ app.use('/api/instagram', instagramRouter)
 // Instagram). O admin fica atrás de requireAdmin e vem antes de /api/admin.
 app.use('/api/socialbot', socialbotRouter)
 // Webhook oficial de comentários do Instagram (público, autenticado por HMAC).
+app.get('/api/socialbot/webhook/instagram', verifyInstagramWebhook)
 app.post('/api/socialbot/webhook/instagram', handleInstagramWebhook)
 // API de dados do Social Bot PRO (perfil, posts, automações, filas, agenda, histórico).
 app.use('/api/socialbot', socialbotApiRouter)

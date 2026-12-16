@@ -173,6 +173,9 @@ export function publicAccount(account) {
     permissions: account.permissions ?? [],
     lastSyncAt: account.lastSyncAt ?? null,
     lastSyncError: account.lastSyncError ?? null,
+    webhookSubscribed: account.webhookSubscribed === true,
+    webhookError: account.webhookError ?? null,
+    webhookSubscribedAt: account.webhookSubscribedAt ?? null,
   }
 }
 
