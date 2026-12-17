@@ -36,6 +36,7 @@ const EMPTY = {
   schedules: {},
   history: [],
   webhookEvents: [],
+  automationRuns: {},
   updatedAt: null,
 }
 
@@ -58,9 +59,19 @@ async function readRaw() {
       schedules: { ...(parsed.schedules ?? {}) },
       history: Array.isArray(parsed.history) ? parsed.history : [],
       webhookEvents: Array.isArray(parsed.webhookEvents) ? parsed.webhookEvents : [],
+      automationRuns: { ...(parsed.automationRuns ?? {}) },
     }
   } catch {
-    return { ...EMPTY, accounts: {}, automations: {}, queues: {}, schedules: {}, history: [], webhookEvents: [] }
+    return {
+      ...EMPTY,
+      accounts: {},
+      automations: {},
+      queues: {},
+      schedules: {},
+      history: [],
+      webhookEvents: [],
+      automationRuns: {},
+    }
   }
 }
 
@@ -140,6 +151,78 @@ export function normalizeKeyword(value) {
 /** Normaliza texto de comentário para comparação. */
 export function normalizeText(value) {
   return normalizeKeyword(value)
+}
+
+// ── Janela de horário das automações ──────────────────────────────────────────────
+
+/** Fuso oficial da operação. */
+export const SCHEDULE_TIMEZONE = 'America/Sao_Paulo'
+
+const WEEKDAY_INDEX = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }
+
+/**
+ * Instante corrente no fuso da operação.
+ *
+ * Usa Intl (base de fusos do Node) em vez de um deslocamento fixo: o Brasil já
+ * teve horário de verão e um offset cravado erraria por uma hora na volta.
+ */
+export function scheduleMoment(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: SCHEDULE_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    weekday: 'short',
+  })
+    .formatToParts(date)
+    .reduce((acc, p) => {
+      if (p.type !== 'literal') acc[p.type] = p.value
+      return acc
+    }, {})
+
+  return {
+    dateKey: `${parts.year}-${parts.month}-${parts.day}`,
+    weekday: WEEKDAY_INDEX[parts.weekday] ?? 1,
+    minutes: (Number(parts.hour) % 24) * 60 + Number(parts.minute),
+  }
+}
+
+/** '08:00' → 480. Valor inválido devolve null. */
+export function parseClock(value) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value ?? '').trim())
+  if (!m) return null
+  const h = Number(m[1])
+  const min = Number(m[2])
+  if (h > 23 || min > 59) return null
+  return h * 60 + min
+}
+
+/** Dias permitidos ('1,2,3' → Set{1,2,3}). Ausente/inválido = todos os dias. */
+export function allowedWeekdays(daysOfWeek) {
+  const list = String(daysOfWeek ?? '')
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 7)
+  return new Set(list.length ? list : [1, 2, 3, 4, 5, 6, 7])
+}
+
+/**
+ * A automação pode rodar agora?
+ *
+ * Verifica o dia da semana e a janela de horário. Uma janela que cruza a
+ * meia-noite (22:00 → 02:00) é aceita.
+ */
+export function isWithinScheduleWindow(auto, moment) {
+  if (!allowedWeekdays(auto?.daysOfWeek).has(moment.weekday)) return false
+  const start = parseClock(auto?.startTime)
+  const end = parseClock(auto?.endTime)
+  if (start === null || end === null) return true
+  if (start === end) return true
+  if (start < end) return moment.minutes >= start && moment.minutes < end
+  return moment.minutes >= start || moment.minutes < end
 }
 
 /**

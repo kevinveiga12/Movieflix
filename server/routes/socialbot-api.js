@@ -5,6 +5,7 @@ import {
   addHistory,
   decryptToken,
   encryptToken,
+  isWithinScheduleWindow,
   matchesKeyword,
   mutate,
   newId,
@@ -12,6 +13,7 @@ import {
   nowIso,
   publicAccount,
   readData,
+  scheduleMoment,
 } from '../lib/socialbot-data.js'
 import {
   GraphError,
@@ -811,48 +813,102 @@ export async function handleInstagramWebhook(req, res) {
   const token = decryptToken(acc.tokenEnc)
   if (!token) return res.json({ ok: true, processed: 0 })
 
+  const moment = scheduleMoment()
   let processed = 0
+
   for (const entry of entries) {
     // Evento de outra conta (não conectada) é ignorado.
     if (String(entry?.id ?? '') !== String(acc.igUserId)) continue
 
     for (const change of entry?.changes ?? []) {
-      if (change?.field !== 'comments') continue
+      if (change?.field !== 'comments') {
+        // A API oficial de gerenciamento de comentários não entrega mensagens
+        // diretas por este webhook. Registramos a ocorrência (sem responder)
+        // para que a tela do app possa ser honesta sobre o que não é suportado.
+        if (change?.field === 'messages') {
+          await mutate((d) => {
+            addHistory(d, {
+              account: acc.username,
+              operation: 'message_event',
+              result: 'IGNORADO',
+              status: 'UNSUPPORTED',
+              detail: 'Evento de mensagem não é suportado pela API oficial usada aqui.',
+            })
+          })
+        }
+        continue
+      }
       const value = change?.value ?? {}
       const commentId = String(value.id ?? '')
       const text = String(value.text ?? '')
       const mediaId = String(value.media?.id ?? '')
       if (!commentId) continue
 
+      // Comentário do próprio perfil nunca recebe resposta automática.
+      const author = String(value.from?.username ?? '').toLowerCase()
+      const ownUsername = String(acc.username ?? '').toLowerCase()
+      if (author && ownUsername && author === ownUsername) continue
+
       // Reserva atômica: a checagem e a gravação acontecem dentro do mesmo
       // mutate (serializado), então dois webhooks simultâneos do mesmo
-      // comentário não conseguem passar os dois.
+      // comentário não conseguem passar os dois. Um evento que FALHOU pode ser
+      // ree tentado (até 3 tentativas) porque a Meta reenvia o webhook.
       const reservation = await mutate((d) => {
-        if (d.webhookEvents.some((e) => e.commentId === commentId)) return null
+        const prior = d.webhookEvents.find((e) => e.commentId === commentId)
+        if (prior && prior.status !== 'FAILED') return null
+        if (prior && (prior.attempts ?? 0) >= 3) return null
 
         const automations = Object.values(d.automations).filter(
           (x) => x.enabled && x.type === 'comment_reply',
         )
         let matched = null
         for (const auto of automations) {
-          if ((auto.keywords ?? []).some((k) => matchesKeyword(text, k, auto.matchMode))) {
-            matched = auto
-            break
+          if (!isWithinScheduleWindow(auto, moment)) continue
+          if (!(auto.keywords ?? []).some((k) => matchesKeyword(text, k, auto.matchMode))) continue
+
+          // Limite diário e intervalo mínimo entre execuções.
+          const run = d.automationRuns[auto.id] ?? { dateKey: moment.dateKey, count: 0, lastAt: 0 }
+          if (run.dateKey !== moment.dateKey) {
+            run.dateKey = moment.dateKey
+            run.count = 0
           }
+          const maxTasks = Number(auto.maxTasks ?? 20)
+          if (maxTasks > 0 && run.count >= maxTasks) continue
+          const intervalMs = Math.max(0, Number(auto.intervalSeconds ?? 60)) * 1000
+          if (run.lastAt && Date.now() - run.lastAt < intervalMs) continue
+
+          matched = auto
+          break
         }
 
-        d.webhookEvents.unshift({
-          id: newId('wh'),
-          commentId,
-          mediaId,
-          text,
-          username: value.from?.username ?? null,
-          receivedAt: nowIso(),
-          matchedAutomationId: matched?.id ?? null,
-          replied: false,
-          status: matched ? 'PROCESSING' : 'IGNORED',
-        })
+        if (prior) {
+          prior.attempts = (prior.attempts ?? 0) + 1
+          prior.status = matched ? 'PROCESSING' : 'IGNORED'
+          prior.matchedAutomationId = matched?.id ?? null
+          prior.replied = false
+        } else {
+          d.webhookEvents.unshift({
+            id: newId('wh'),
+            commentId,
+            mediaId,
+            text,
+            username: value.from?.username ?? null,
+            receivedAt: nowIso(),
+            matchedAutomationId: matched?.id ?? null,
+            replied: false,
+            attempts: 1,
+            status: matched ? 'PROCESSING' : 'IGNORED',
+          })
+        }
         if (d.webhookEvents.length > 500) d.webhookEvents.length = 500
+
+        if (matched) {
+          const run = d.automationRuns[matched.id] ?? { dateKey: moment.dateKey, count: 0, lastAt: 0 }
+          run.count = (run.dateKey === moment.dateKey ? run.count : 0) + 1
+          run.dateKey = moment.dateKey
+          run.lastAt = Date.now()
+          d.automationRuns[matched.id] = run
+        }
         return { matched }
       })
 

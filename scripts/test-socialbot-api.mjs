@@ -300,6 +300,180 @@ await check('webhook POST: comentário duplicado é processado uma vez só', asy
   assert.equal(hits.length, 1)
 })
 
+// ── Janela de horário, limite, intervalo, comentário próprio e retry ──────────
+
+const { isWithinScheduleWindow, scheduleMoment, parseClock, allowedWeekdays } = await import(
+  '../server/lib/socialbot-data.js'
+)
+
+await check('janela: horário permitido e proibido', async () => {
+  const auto = { startTime: '08:00', endTime: '22:00', daysOfWeek: '1,2,3,4,5,6,7' }
+  assert.equal(isWithinScheduleWindow(auto, { weekday: 3, minutes: 9 * 60 }), true)
+  assert.equal(isWithinScheduleWindow(auto, { weekday: 3, minutes: 23 * 60 }), false)
+  assert.equal(isWithinScheduleWindow(auto, { weekday: 3, minutes: 7 * 60 + 59 }), false)
+})
+
+await check('janela: dia permitido e proibido', async () => {
+  const auto = { startTime: '00:00', endTime: '23:59', daysOfWeek: '1,2,3,4,5' }
+  assert.equal(isWithinScheduleWindow(auto, { weekday: 2, minutes: 600 }), true)
+  assert.equal(isWithinScheduleWindow(auto, { weekday: 6, minutes: 600 }), false)
+})
+
+await check('janela: cruza a meia-noite', async () => {
+  const auto = { startTime: '22:00', endTime: '02:00', daysOfWeek: '1,2,3,4,5,6,7' }
+  assert.equal(isWithinScheduleWindow(auto, { weekday: 1, minutes: 23 * 60 }), true)
+  assert.equal(isWithinScheduleWindow(auto, { weekday: 1, minutes: 60 }), true)
+  assert.equal(isWithinScheduleWindow(auto, { weekday: 1, minutes: 12 * 60 }), false)
+})
+
+await check('fuso America/Sao_Paulo é usado (não offset fixo)', async () => {
+  const m = scheduleMoment(new Date('2026-12-17T13:50:00Z'))
+  assert.equal(m.dateKey, '2026-12-17')
+  assert.equal(m.minutes, 10 * 60 + 50)
+  assert.equal(parseClock('08:00'), 480)
+  assert.equal(parseClock('99:99'), null)
+  assert.deepEqual([...allowedWeekdays('1,3')], [1, 3])
+})
+
+async function sendComment(commentId, text, username = 'cliente') {
+  const payload = JSON.stringify({
+    object: 'instagram',
+    entry: [
+      {
+        id: '17841400000000000',
+        changes: [
+          {
+            field: 'comments',
+            value: { id: commentId, text, from: { username }, media: { id: 'm1' } },
+          },
+        ],
+      },
+    ],
+  })
+  const sig = 'sha256=' + crypto.createHmac('sha256', process.env.META_APP_SECRET).update(payload).digest('hex')
+  return fetch(base + '/api/socialbot/webhook/instagram', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': sig },
+    body: payload,
+  })
+}
+
+await check('comentário do próprio perfil é ignorado', async () => {
+  const r = await sendComment('cmt-own-1', 'eu quero', 'conta_teste')
+  assert.equal(r.status, 200)
+  const data = JSON.parse(fs.readFileSync(path.join(dir, 'socialbot-data.json'), 'utf8'))
+  assert.equal(data.webhookEvents.some((e) => e.commentId === 'cmt-own-1'), false)
+})
+
+await check('automação fora da janela não dispara', async () => {
+  const r = await req('POST', '/api/socialbot/automations', {
+    token,
+    body: {
+      name: 'Fora da janela',
+      type: 'comment_reply',
+      keywords: ['janela'],
+      replyText: 'oi',
+      startTime: '00:00',
+      endTime: '00:01',
+      daysOfWeek: '1,2,3,4,5,6,7',
+    },
+  })
+  assert.equal(r.status, 201)
+  await sendComment('cmt-window-1', 'janela')
+  const data = JSON.parse(fs.readFileSync(path.join(dir, 'socialbot-data.json'), 'utf8'))
+  const ev = data.webhookEvents.find((e) => e.commentId === 'cmt-window-1')
+  assert.ok(ev)
+  assert.equal(ev.status, 'IGNORED')
+})
+
+await check('limite máximo de tarefas por dia é respeitado', async () => {
+  const r = await req('POST', '/api/socialbot/automations', {
+    token,
+    body: {
+      name: 'Limite 1',
+      type: 'comment_reply',
+      enabled: true,
+      keywords: ['limite'],
+      replyText: 'oi',
+      startTime: '00:00',
+      endTime: '23:59',
+      daysOfWeek: '1,2,3,4,5,6,7',
+      maxTasks: 1,
+      intervalSeconds: 0,
+    },
+  })
+  assert.equal(r.status, 201)
+  await sendComment('cmt-limit-1', 'limite')
+  await sendComment('cmt-limit-2', 'limite')
+  const data = JSON.parse(fs.readFileSync(path.join(dir, 'socialbot-data.json'), 'utf8'))
+  const e1 = data.webhookEvents.find((e) => e.commentId === 'cmt-limit-1')
+  const e2 = data.webhookEvents.find((e) => e.commentId === 'cmt-limit-2')
+  assert.ok(e1 && e2)
+  assert.notEqual(e1.status, 'IGNORED')
+  assert.equal(e2.status, 'IGNORED')
+})
+
+await check('intervalo entre execuções é respeitado', async () => {
+  const r = await req('POST', '/api/socialbot/automations', {
+    token,
+    body: {
+      name: 'Intervalo',
+      type: 'comment_reply',
+      enabled: true,
+      keywords: ['intervalo'],
+      replyText: 'oi',
+      startTime: '00:00',
+      endTime: '23:59',
+      daysOfWeek: '1,2,3,4,5,6,7',
+      maxTasks: 10,
+      intervalSeconds: 3600,
+    },
+  })
+  assert.equal(r.status, 201)
+  await sendComment('cmt-int-1', 'intervalo')
+  await sendComment('cmt-int-2', 'intervalo')
+  const data = JSON.parse(fs.readFileSync(path.join(dir, 'socialbot-data.json'), 'utf8'))
+  const e1 = data.webhookEvents.find((e) => e.commentId === 'cmt-int-1')
+  const e2 = data.webhookEvents.find((e) => e.commentId === 'cmt-int-2')
+  assert.notEqual(e1.status, 'IGNORED')
+  assert.equal(e2.status, 'IGNORED')
+})
+
+await check('evento que falhou pode ser reenviado (retry)', async () => {
+  const data0 = JSON.parse(fs.readFileSync(path.join(dir, 'socialbot-data.json'), 'utf8'))
+  const target = data0.webhookEvents.find((e) => e.commentId === 'cmt-dup-1')
+  assert.ok(target)
+  target.status = 'FAILED'
+  target.attempts = 1
+  fs.writeFileSync(path.join(dir, 'socialbot-data.json'), JSON.stringify(data0, null, 2))
+  const before = 1
+  await sendComment(target.commentId, target.text)
+  const data1 = JSON.parse(fs.readFileSync(path.join(dir, 'socialbot-data.json'), 'utf8'))
+  const after = data1.webhookEvents.find((e) => e.commentId === target.commentId)
+  assert.equal(after.attempts, before + 1)
+})
+
+await check('evento de mensagem é registrado como não suportado', async () => {
+  const payload = JSON.stringify({
+    object: 'instagram',
+    entry: [
+      {
+        id: '17841400000000000',
+        changes: [{ field: 'messages', value: { id: 'msg-1' } }],
+      },
+    ],
+  })
+  const sig = 'sha256=' + crypto.createHmac('sha256', process.env.META_APP_SECRET).update(payload).digest('hex')
+  const res = await fetch(base + '/api/socialbot/webhook/instagram', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': sig },
+    body: payload,
+  })
+  assert.equal(res.status, 200)
+  const data = JSON.parse(fs.readFileSync(path.join(dir, 'socialbot-data.json'), 'utf8'))
+  assert.ok(data.history.some((h) => h.operation === 'message_event' && h.status === 'UNSUPPORTED'))
+})
+
 server.close()
 console.log(`\n${pass} aprovados, ${fail} reprovados`)
 process.exit(fail ? 1 : 0)
