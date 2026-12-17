@@ -686,4 +686,98 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearLocalLogs() {
         viewModelScope.launch { db.localActionLog().clear() }
     }
+
+    // ── Social Bot PRO 2.0: perfil, seguidores, mensagens, relatórios ──────
+
+    val localProfile: StateFlow<run.velixir.socialbotpro.local.LocalProfile?> = db.localProfile().get()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val localSnapshots: StateFlow<List<run.velixir.socialbotpro.local.LocalFollowerSnapshot>> =
+        db.localFollowerSnapshots().byKind("followers")
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val localFollowingSnapshots: StateFlow<List<run.velixir.socialbotpro.local.LocalFollowerSnapshot>> =
+        db.localFollowerSnapshots().byKind("following")
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val localMessageLogs: StateFlow<List<run.velixir.socialbotpro.local.LocalMessageLog>> =
+        db.localMessageLog().all()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Lê os textos visíveis da tela atual do Instagram e grava o perfil. */
+    fun captureLocalProfile() {
+        viewModelScope.launch {
+            val texts = run.velixir.socialbotpro.local.LocalBridge.visibleTexts.value
+            if (texts.isEmpty()) {
+                setMessage("local", "Abra o seu perfil no Instagram e toque em atualizar novamente.")
+                return@launch
+            }
+            val snap = run.velixir.socialbotpro.local.ProfileParser.parse(texts)
+            if (snap.username == null && snap.followers == null && snap.following == null && snap.posts == null) {
+                setMessage("local", "Nenhum dado de perfil visível na tela atual.")
+                return@launch
+            }
+            db.localProfile().upsert(
+                run.velixir.socialbotpro.local.LocalProfile(
+                    username = snap.username,
+                    fullName = snap.fullName,
+                    followers = snap.followers,
+                    following = snap.following,
+                    posts = snap.posts,
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+            setMessage("local", "Perfil atualizado com os dados visíveis da tela.")
+        }
+    }
+
+    /** Captura a lista de seguidores/seguindo visível e guarda um snapshot. */
+    fun captureFollowerSnapshot(kind: String) {
+        viewModelScope.launch {
+            val texts = run.velixir.socialbotpro.local.LocalBridge.visibleTexts.value
+            val users = run.velixir.socialbotpro.local.FollowerListParser.parse(texts)
+            if (users.isEmpty()) {
+                setMessage("followers", "Abra a lista de ${if (kind == "following") "seguindo" else "seguidores"} no Instagram e toque em capturar.")
+                return@launch
+            }
+            db.localFollowerSnapshots().insert(
+                run.velixir.socialbotpro.local.LocalFollowerSnapshot(
+                    kind = kind,
+                    usernamesJson = JSONArray(users).toString(),
+                    count = users.size,
+                ),
+            )
+            setMessage("followers", "Lista capturada: ${users.size} usuários.")
+        }
+    }
+
+    /** Prepara uma mensagem individual e cria a tarefa local correspondente. */
+    fun prepareLocalMessage(username: String, body: String) {
+        val user = username.trim().removePrefix("@")
+        if (user.isBlank() || body.isBlank()) {
+            setMessage("messages", "Informe o usuário e a mensagem.")
+            return
+        }
+        viewModelScope.launch {
+            db.localMessageLog().insert(
+                run.velixir.socialbotpro.local.LocalMessageLog(username = user, body = body),
+            )
+            db.localTasks().upsert(
+                run.velixir.socialbotpro.local.LocalTask(
+                    type = run.velixir.socialbotpro.local.LocalTaskType.SEND_DM.name,
+                    targetUsername = user,
+                    message = body,
+                    requiresConfirmation = true,
+                ),
+            )
+            setMessage("messages", "Mensagem preparada para @$user. Confirme na aba Local para enviar.")
+        }
+    }
+
+    fun deleteLocalMessageLog(id: Long) {
+        viewModelScope.launch { db.localMessageLog().clear() }
+    }
+
+    fun setLocalLimitsPreset(name: String) {
+        run.velixir.socialbotpro.local.LocalRunner.limits =
+            run.velixir.socialbotpro.local.LocalLimitsPresets.byName(name)
+        setMessage("settings", "Limites: $name.")
+    }
 }

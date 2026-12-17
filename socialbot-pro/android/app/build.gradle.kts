@@ -13,8 +13,8 @@ android {
         applicationId = "run.velixir.socialbotpro"
         minSdk = 29
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.4.0"
+        versionCode = 10
+        versionName = "2.0.0"
 
         val serverUrl = (project.findProperty("serverUrl") as String?)
             ?: "https://movieflix.velixir.run"

@@ -40,6 +40,83 @@ data class LocalActionLog(
     val detail: String? = null,
 )
 
+/** Perfil capturado da tela do Instagram (dados visíveis, nunca inventados). */
+@Entity(tableName = "local_profile")
+data class LocalProfile(
+    @PrimaryKey val id: Int = 1,
+    val username: String? = null,
+    val fullName: String? = null,
+    val followers: Int? = null,
+    val following: Int? = null,
+    val posts: Int? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+/** Lista de seguidores/seguindo capturada da tela (snapshot para comparação). */
+@Entity(tableName = "local_follower_snapshots")
+data class LocalFollowerSnapshot(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** "followers" ou "following". */
+    val kind: String,
+    val usernamesJson: String,
+    val count: Int,
+    val capturedAt: Long = System.currentTimeMillis(),
+)
+
+/** Registro de mensagens preparadas/enviadas pelo modo local. */
+@Entity(tableName = "local_message_log")
+data class LocalMessageLog(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val username: String,
+    val body: String,
+    /** PREPARADA, ENVIADA, FALHA, CANCELADA. */
+    val status: String = "PREPARADA",
+    val error: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Dao
+interface LocalProfileDao {
+    @Query("SELECT * FROM local_profile WHERE id = 1 LIMIT 1")
+    fun get(): Flow<LocalProfile?>
+
+    @Query("SELECT * FROM local_profile WHERE id = 1 LIMIT 1")
+    suspend fun getOnce(): LocalProfile?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(profile: LocalProfile)
+}
+
+@Dao
+interface LocalFollowerSnapshotDao {
+    @Query("SELECT * FROM local_follower_snapshots WHERE kind = :kind ORDER BY capturedAt DESC LIMIT 20")
+    fun byKind(kind: String): Flow<List<LocalFollowerSnapshot>>
+
+    @Query("SELECT * FROM local_follower_snapshots WHERE kind = :kind ORDER BY capturedAt DESC LIMIT 1")
+    suspend fun latest(kind: String): LocalFollowerSnapshot?
+
+    @Insert
+    suspend fun insert(snapshot: LocalFollowerSnapshot): Long
+
+    @Query("DELETE FROM local_follower_snapshots WHERE kind = :kind")
+    suspend fun clearKind(kind: String)
+}
+
+@Dao
+interface LocalMessageLogDao {
+    @Query("SELECT * FROM local_message_log ORDER BY createdAt DESC LIMIT 300")
+    fun all(): Flow<List<LocalMessageLog>>
+
+    @Insert
+    suspend fun insert(log: LocalMessageLog): Long
+
+    @Query("UPDATE local_message_log SET status = :status, error = :error WHERE id = :id")
+    suspend fun setStatus(id: Long, status: String, error: String?)
+
+    @Query("DELETE FROM local_message_log")
+    suspend fun clear()
+}
+
 @Dao
 interface LocalTaskDao {
     @Query("SELECT * FROM local_tasks ORDER BY createdAt DESC LIMIT 200")

@@ -117,18 +117,20 @@ private data class Tab(val label: String, val icon: ImageVector)
 /** Destinos fixos da barra inferior — no máximo 5, rótulos curtos de uma linha. */
 private val PRIMARY_TABS = listOf(
     Tab("Início", Icons.Filled.Dashboard),
-    Tab("Local", Icons.Filled.PhoneAndroid),
-    Tab("Fila", Icons.Filled.Queue),
+    Tab("Seguidores", Icons.Filled.People),
+    Tab("Mensagens", Icons.Filled.Chat),
+    Tab("Interações", Icons.Filled.Favorite),
     Tab("Mais", Icons.Filled.Menu),
 )
 
 /** Destinos secundários, acessados pela aba "Mais". */
 private val MORE_TABS = listOf(
-    Tab("Seguidores", Icons.Filled.People),
-    Tab("Mensagens", Icons.Filled.Chat),
+    Tab("Instagram Local", Icons.Filled.PhoneAndroid),
     Tab("Automações", Icons.Filled.Bolt),
+    Tab("Fila de publicação", Icons.Filled.Queue),
     Tab("Agendamentos", Icons.Filled.Event),
     Tab("Histórico", Icons.Filled.History),
+    Tab("Relatórios", Icons.Filled.BarChart),
     Tab("Configurações", Icons.Filled.Settings),
 )
 
@@ -138,10 +140,9 @@ private fun MainShell(vm: AppViewModel) {
     var moreIndex by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(selected, moreIndex) {
         when {
-            selected == 2 -> vm.refreshQueues()
-            selected == 3 && moreIndex == 2 -> vm.refreshRemoteAutomations()
-            selected == 3 && moreIndex == 3 -> vm.refreshSchedules()
-            selected == 3 && moreIndex == 4 -> vm.refreshRemoteHistory()
+            selected == 4 && moreIndex == 2 -> vm.refreshQueues()
+            selected == 4 && moreIndex == 3 -> vm.refreshSchedules()
+            selected == 4 && moreIndex == 4 -> vm.refreshRemoteHistory()
         }
     }
 
@@ -154,7 +155,7 @@ private fun MainShell(vm: AppViewModel) {
                         selected = selected == i,
                         onClick = {
                             selected = i
-                            if (i != 3) moreIndex = null
+                            if (i != 4) moreIndex = null
                         },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = {
@@ -176,20 +177,22 @@ private fun MainShell(vm: AppViewModel) {
             Box(Modifier.fillMaxSize()) {
                 when (selected) {
                     0 -> DashboardScreen(vm)
-                    1 -> LocalInstagramScreen(vm)
-                    2 -> PublicationQueueScreen(vm)
+                    1 -> ProFollowersScreen(vm)
+                    2 -> ProMessagesScreen(vm)
+                    3 -> ProInteractionsScreen(vm)
                     else -> {
                         val idx = moreIndex
                         if (idx == null) {
                             MoreScreen(onOpen = { moreIndex = it })
                         } else {
                             when (idx) {
-                                0 -> FollowersScreen(vm)
-                                1 -> MessagesScreen(vm)
-                                2 -> RemoteAutomationsScreen(vm)
+                                0 -> LocalInstagramScreen(vm)
+                                1 -> ProAutomationsScreen(vm)
+                                2 -> PublicationQueueScreen(vm)
                                 3 -> RemoteSchedulesScreen(vm)
                                 4 -> RemoteHistoryScreen(vm)
-                                else -> SettingsScreen(vm)
+                                5 -> ProReportsScreen(vm)
+                                else -> ProSettingsScreen(vm)
                             }
                         }
                     }

@@ -22,6 +22,13 @@ enum class LocalTaskType(val label: String) {
     LIKE_POST("Curtir publicação"),
     LIKE_STORY("Curtir story"),
     COMMENT("Comentar"),
+    OPEN_FOLLOWERS("Abrir seguidores"),
+    OPEN_FOLLOWING("Abrir seguindo"),
+    OPEN_ACTIVITY("Abrir atividade"),
+    OPEN_NOTIFICATIONS("Abrir notifica\u00e7\u00f5es"),
+    OPEN_EXPLORE("Abrir explorar"),
+    OPEN_REELS("Abrir reels"),
+    OPEN_SEARCH("Abrir pesquisa"),
 }
 
 enum class LocalTaskStatus {
@@ -45,6 +52,13 @@ enum class LocalScreen {
     CONVERSA,
     PUBLICACAO,
     STORY,
+    SEGUIDORES,
+    SEGUINDO,
+    ATIVIDADE,
+    NOTIFICACOES,
+    EXPLORAR,
+    REELS,
+    CONFIGURACOES,
 }
 
 /** Próxima ação que o controlador deve tentar. */
@@ -64,6 +78,13 @@ enum class LocalAction {
     TOCAR_COMENTAR,
     DIGITAR_COMENTARIO,
     TOCAR_PUBLICAR,
+    TOCAR_SEGUIDORES,
+    TOCAR_SEGUINDO,
+    TOCAR_ATIVIDADE,
+    TOCAR_NOTIFICACOES,
+    TOCAR_EXPLORAR,
+    TOCAR_REELS,
+    TOCAR_PESQUISA,
     VOLTAR,
     AGUARDAR,
     CONCLUIR,
@@ -145,6 +166,28 @@ object LocalScreenDetector {
     private val PUBLICACAO = listOf(
         "curtir", "like", "comentar", "comment", "compartilhar", "share",
     )
+    private val SEGUIDORES = listOf(
+        "seguidores", "followers", "seguidores em comum", "mutual followers",
+    )
+    private val SEGUINDO = listOf(
+        "seguindo", "following", "contas seguidas",
+    )
+    private val ATIVIDADE = listOf(
+        "sua atividade", "your activity", "atividade", "activity",
+        "tempo de uso", "time spent",
+    )
+    private val NOTIFICACOES = listOf(
+        "notifica\u00e7\u00f5es", "notifications", "atividade recente", "recent activity",
+    )
+    private val EXPLORAR = listOf(
+        "explorar", "explore", "descobrir", "discover",
+    )
+    private val REELS = listOf(
+        "reels", "clipes", "clips",
+    )
+    private val CONFIGURACOES = listOf(
+        "configura\u00e7\u00f5es", "settings", "editar perfil", "edit profile",
+    )
     private val STORY = listOf(
         "seu story", "your story", "adicionar ao story", "add to story",
         "enviar mensagem", "send message", "responder", "reply",
@@ -164,7 +207,14 @@ object LocalScreenDetector {
         if (LocalText.containsAny(joined, STORY)) return LocalScreen.STORY
         if (LocalText.containsAny(joined, CONVERSA)) return LocalScreen.CONVERSA
         if (LocalText.containsAny(joined, PUBLICACAO)) return LocalScreen.PUBLICACAO
+        val perfilForte = LocalText.containsAny(joined, listOf("publicacoes", "publicações", "posts", "editar perfil", "edit profile", "compartilhar perfil", "share profile"))
+        if (perfilForte) return LocalScreen.PERFIL
+        if (LocalText.containsAny(joined, SEGUIDORES)) return LocalScreen.SEGUIDORES
+        if (LocalText.containsAny(joined, SEGUINDO)) return LocalScreen.SEGUINDO
+        if (LocalText.containsAny(joined, NOTIFICACOES)) return LocalScreen.NOTIFICACOES
+        if (LocalText.containsAny(joined, ATIVIDADE)) return LocalScreen.ATIVIDADE
         if (LocalText.containsAny(joined, PERFIL)) return LocalScreen.PERFIL
+        if (LocalText.containsAny(joined, CONFIGURACOES)) return LocalScreen.CONFIGURACOES
         if (LocalText.containsAny(joined, LISTA_MENSAGENS)) return LocalScreen.LISTA_MENSAGENS
         if (LocalText.containsAny(joined, PESQUISA)) return LocalScreen.PESQUISA
         if (LocalText.containsAny(joined, INICIO)) return LocalScreen.INICIO
@@ -299,6 +349,60 @@ object LocalPlanner {
             LocalTaskType.LIKE_STORY -> when (screen) {
                 LocalScreen.STORY -> LocalAction.TOCAR_CURTIR
                 LocalScreen.INICIO -> LocalAction.TOCAR_STORY
+                LocalScreen.DESCONHECIDA -> LocalAction.ABRIR_APP
+                else -> LocalAction.VOLTAR
+            }
+
+            LocalTaskType.OPEN_FOLLOWERS -> when (screen) {
+                LocalScreen.SEGUIDORES -> LocalAction.CONCLUIR
+                LocalScreen.PERFIL -> LocalAction.TOCAR_SEGUIDORES
+                LocalScreen.PESQUISA -> if (hasTarget) LocalAction.TOCAR_PERFIL else LocalAction.DIGITAR_USUARIO
+                LocalScreen.INICIO -> LocalAction.TOCAR_PESQUISAR
+                LocalScreen.DESCONHECIDA -> LocalAction.ABRIR_APP
+                else -> LocalAction.VOLTAR
+            }
+
+            LocalTaskType.OPEN_FOLLOWING -> when (screen) {
+                LocalScreen.SEGUINDO -> LocalAction.CONCLUIR
+                LocalScreen.PERFIL -> LocalAction.TOCAR_SEGUINDO
+                LocalScreen.PESQUISA -> if (hasTarget) LocalAction.TOCAR_PERFIL else LocalAction.DIGITAR_USUARIO
+                LocalScreen.INICIO -> LocalAction.TOCAR_PESQUISAR
+                LocalScreen.DESCONHECIDA -> LocalAction.ABRIR_APP
+                else -> LocalAction.VOLTAR
+            }
+
+            LocalTaskType.OPEN_ACTIVITY -> when (screen) {
+                LocalScreen.ATIVIDADE -> LocalAction.CONCLUIR
+                LocalScreen.PERFIL -> LocalAction.TOCAR_ATIVIDADE
+                LocalScreen.INICIO -> LocalAction.TOCAR_PESQUISAR
+                LocalScreen.DESCONHECIDA -> LocalAction.ABRIR_APP
+                else -> LocalAction.VOLTAR
+            }
+
+            LocalTaskType.OPEN_NOTIFICATIONS -> when (screen) {
+                LocalScreen.NOTIFICACOES -> LocalAction.CONCLUIR
+                LocalScreen.INICIO -> LocalAction.TOCAR_NOTIFICACOES
+                LocalScreen.DESCONHECIDA -> LocalAction.ABRIR_APP
+                else -> LocalAction.VOLTAR
+            }
+
+            LocalTaskType.OPEN_EXPLORE -> when (screen) {
+                LocalScreen.EXPLORAR -> LocalAction.CONCLUIR
+                LocalScreen.INICIO -> LocalAction.TOCAR_EXPLORAR
+                LocalScreen.DESCONHECIDA -> LocalAction.ABRIR_APP
+                else -> LocalAction.VOLTAR
+            }
+
+            LocalTaskType.OPEN_REELS -> when (screen) {
+                LocalScreen.REELS -> LocalAction.CONCLUIR
+                LocalScreen.INICIO -> LocalAction.TOCAR_REELS
+                LocalScreen.DESCONHECIDA -> LocalAction.ABRIR_APP
+                else -> LocalAction.VOLTAR
+            }
+
+            LocalTaskType.OPEN_SEARCH -> when (screen) {
+                LocalScreen.PESQUISA -> LocalAction.CONCLUIR
+                LocalScreen.INICIO -> LocalAction.TOCAR_PESQUISAR
                 LocalScreen.DESCONHECIDA -> LocalAction.ABRIR_APP
                 else -> LocalAction.VOLTAR
             }

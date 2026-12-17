@@ -263,7 +263,7 @@ private fun LazyRowChips(options: List<String>, selected: String, onSelect: (Str
 }
 
 @Composable
-private fun ContactRow(contact: Contact, onUpdate: (Contact) -> Unit) {
+internal fun ContactRow(contact: Contact, onUpdate: (Contact) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val categories = listOf("Novo contato", "Interessado", "Conversando", "Cliente", "Não interessado", "Não contatar")
     Card(Modifier.fillMaxWidth().padding(vertical = 3.dp), colors = CardDefaults.cardColors(containerColor = CARD)) {

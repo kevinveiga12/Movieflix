@@ -396,6 +396,41 @@ object LocalRunner {
                         delay(1200)
                     }
                 }
+                LocalAction.TOCAR_SEGUIDORES -> {
+                    val node = LocalBridge.findClickable(listOf("seguidores", "followers"))
+                    if (node != null && LocalBridge.click(node)) { log("Seguidores abertos"); delay(1500) }
+                    else { log("Seguidores n\u00e3o encontrado; aguardando"); delay(1200) }
+                }
+                LocalAction.TOCAR_SEGUINDO -> {
+                    val node = LocalBridge.findClickable(listOf("seguindo", "following"))
+                    if (node != null && LocalBridge.click(node)) { log("Seguindo aberto"); delay(1500) }
+                    else { log("Seguindo n\u00e3o encontrado; aguardando"); delay(1200) }
+                }
+                LocalAction.TOCAR_ATIVIDADE -> {
+                    val node = LocalBridge.findClickable(listOf("sua atividade", "your activity", "atividade", "activity"))
+                    if (node != null && LocalBridge.click(node)) { log("Atividade aberta"); delay(1500) }
+                    else { log("Atividade n\u00e3o encontrada; aguardando"); delay(1200) }
+                }
+                LocalAction.TOCAR_NOTIFICACOES -> {
+                    val node = LocalBridge.findClickable(listOf("notifica\u00e7\u00f5es", "notifications", "atividade recente", "recent activity"))
+                    if (node != null && LocalBridge.click(node)) { log("Notifica\u00e7\u00f5es abertas"); delay(1500) }
+                    else { log("Notifica\u00e7\u00f5es n\u00e3o encontradas; aguardando"); delay(1200) }
+                }
+                LocalAction.TOCAR_EXPLORAR -> {
+                    val node = LocalBridge.findClickable(listOf("explorar", "explore", "descobrir", "discover"))
+                    if (node != null && LocalBridge.click(node)) { log("Explorar aberto"); delay(1500) }
+                    else { log("Explorar n\u00e3o encontrado; aguardando"); delay(1200) }
+                }
+                LocalAction.TOCAR_REELS -> {
+                    val node = LocalBridge.findClickable(listOf("reels", "clipes", "clips"))
+                    if (node != null && LocalBridge.click(node)) { log("Reels aberto"); delay(1500) }
+                    else { log("Reels n\u00e3o encontrado; aguardando"); delay(1200) }
+                }
+                LocalAction.TOCAR_PESQUISA -> {
+                    val node = LocalBridge.findClickable(listOf("pesquisar", "search"))
+                    if (node != null && LocalBridge.click(node)) { log("Pesquisa aberta"); delay(1500) }
+                    else { log("Pesquisa n\u00e3o encontrada; aguardando"); delay(1200) }
+                }
                 LocalAction.TOCAR_ENVIAR -> {
                     val node = LocalBridge.findClickable(listOf("enviar", "send"))
                     if (node != null && LocalBridge.click(node)) {
