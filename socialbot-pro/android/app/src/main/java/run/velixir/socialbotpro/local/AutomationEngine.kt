@@ -399,17 +399,3 @@ object AutomationReportBuilder {
         return sb.toString()
     }
 }
-
-/** Estatísticas simples de ações locais (usadas no relatório). */
-object ReportCalculator {
-    data class LogRow(val timestamp: Long, val action: String, val result: String)
-    data class Stats(val total: Int, val success: Int, val failures: Int, val successRate: Int)
-
-    fun stats(rows: List<LogRow>, fromMs: Long, toMs: Long): Stats {
-        val inRange = rows.filter { it.timestamp in fromMs..toMs }
-        val success = inRange.count { it.result == "SUCESSO" }
-        val failures = inRange.count { it.result != "SUCESSO" }
-        val total = inRange.size
-        return Stats(total, success, failures, if (total == 0) 0 else (success * 100) / total)
-    }
-}
