@@ -12,7 +12,7 @@ import { IgError } from './instagram.js'
  * o app oferece abertura manual do Instagram e registra a ação localmente.
  */
 
-const GRAPH_VERSION = (process.env.META_GRAPH_VERSION ?? '').trim() || 'v21.0'
+const GRAPH_VERSION = (process.env.META_GRAPH_VERSION ?? '').trim() || 'v24.0'
 const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`
 
 export class GraphError extends Error {

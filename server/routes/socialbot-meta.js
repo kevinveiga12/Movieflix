@@ -100,10 +100,10 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;')
 }
 
-function callbackPage({ ok, message, ticket, appState, returnUri }) {
+function callbackPage({ ok, message, ticket, appState, returnUri, errorCode }) {
   const deepLink = ok
     ? `${returnUri}?ticket=${encodeURIComponent(ticket)}&state=${encodeURIComponent(appState)}`
-    : ''
+    : `${returnUri}?error=${encodeURIComponent(errorCode || 'authorization_failed')}`
   const title = ok ? 'Conectado' : 'Não foi possível conectar'
   const body = ok
     ? 'Autorização concluída. Voltando para o Social Bot PRO…'
@@ -135,10 +135,10 @@ function callbackPage({ ok, message, ticket, appState, returnUri }) {
   <div class="dot">${ok ? '✓' : '!'}</div>
   <h1>${title}</h1>
   <p>${body}</p>
-  ${ok ? `<a class="btn" href="${deepLink}">Abrir o Social Bot PRO</a>` : ''}
+  <a class="btn" href="${deepLink}">Abrir o Social Bot PRO</a>
   <div class="hint">Social Bot PRO · MovieFlix</div>
 </div>
-${ok ? `<script>setTimeout(function(){location.href=${JSON.stringify(deepLink)}},300)</script>` : ''}
+<script>setTimeout(function(){location.href=${JSON.stringify(deepLink)}},${ok ? 300 : 1200})</script>
 </body>
 </html>`
 }
@@ -183,9 +183,11 @@ router.get('/instagram/oauth/authorize', oauthLimiter, (req, res) => {
 router.get('/instagram/oauth/callback', oauthLimiter, async (req, res) => {
   res.set('Cache-Control', 'no-store')
   const cfg = socialbotMetaConfig()
-  const fail = (message, status = 400) => {
+  const fail = (message, status = 400, errorCode = 'authorization_failed') => {
     console.warn(`[socialbot-meta] callback recusado (${status}): ${message}`)
-    res.status(status).type('html').send(callbackPage({ ok: false, message, returnUri: cfg.androidReturnUri }))
+    res.status(status).type('html').send(
+      callbackPage({ ok: false, message, returnUri: cfg.androidReturnUri, errorCode }),
+    )
   }
 
   const oauthError = req.query.error
@@ -195,7 +197,7 @@ router.get('/instagram/oauth/callback', oauthLimiter, async (req, res) => {
       oauthError === 'access_denied'
         ? 'A autorização foi cancelada. Nada foi conectado.'
         : `O Instagram recusou a autorização: ${description || oauthError}`
-    return fail(friendly, 400)
+    return fail(friendly, 400, String(oauthError))
   }
 
   const code = typeof req.query.code === 'string' ? req.query.code.trim() : ''
@@ -328,14 +330,13 @@ export async function handleSocialbotWebhook(req, res) {
 
   const entries = Array.isArray(req.body?.entry) ? req.body.entry : []
   const data = await readData()
-  const acc = Object.values(data.accounts).sort((a, b) =>
-    String(b.connectedAt).localeCompare(String(a.connectedAt)),
-  )[0]
-  if (!acc) return res.json({ ok: true, processed: 0 })
+  const accounts = Object.values(data.accounts)
+  if (accounts.length === 0) return res.json({ ok: true, processed: 0 })
 
   let processed = 0
   for (const entry of entries) {
-    if (String(entry?.id ?? '') !== String(acc.igUserId)) continue
+    const acc = accounts.find((a) => String(a.igUserId) === String(entry?.id ?? ''))
+    if (!acc) continue
     for (const change of entry?.changes ?? []) {
       const field = change?.field
       if (field !== 'comments' && field !== 'messages') continue
@@ -445,16 +446,22 @@ adminRouter.get('/config', (_req, res) => {
 
 router.use('/meta', requireSocialBotSession)
 
-async function activeAccount(data) {
-  const list = Object.values(data.accounts).sort((a, b) =>
-    String(b.connectedAt).localeCompare(String(a.connectedAt)),
-  )
+/**
+ * Conta ativa do usuário autenticado. Contas antigas sem `owner` continuam
+ * visíveis (compatibilidade); contas novas pertencem a quem conectou.
+ */
+async function activeAccount(data, owner = null) {
+  const all = Object.values(data.accounts)
+  const mine = owner
+    ? all.filter((a) => !a.owner || a.owner === owner)
+    : all
+  const list = mine.sort((a, b) => String(b.connectedAt).localeCompare(String(a.connectedAt)))
   return list[0] ?? null
 }
 
 async function requireAccount(req, res) {
   const data = await readData()
-  const acc = await activeAccount(data)
+  const acc = await activeAccount(data, req.socialbot?.username ?? null)
   if (!acc) {
     res.status(404).json({ error: 'Nenhuma conta do Instagram conectada.' })
     return null
@@ -489,10 +496,10 @@ function metaErrorResponse(e, res) {
 }
 
 /** GET /api/socialbot/meta/account — conta conectada (sem token). */
-router.get('/meta/account', async (_req, res, next) => {
+router.get('/meta/account', async (req, res, next) => {
   try {
     const data = await readData()
-    const acc = await activeAccount(data)
+    const acc = await activeAccount(data, req.socialbot?.username ?? null)
     res.set('Cache-Control', 'no-store')
     res.json({ account: publicAccount(acc) })
   } catch (e) {
@@ -524,6 +531,7 @@ router.post('/meta/account/connect', async (req, res, next) => {
         tokenStatus: 'valid',
         permissions: Array.isArray(permissions) ? permissions.map(String) : [],
         authMode: String(authMode ?? 'facebook_login_for_business'),
+        owner: req.socialbot?.username ?? null,
         lastSyncAt: null,
         lastSyncError: null,
       }
@@ -545,10 +553,10 @@ router.post('/meta/account/connect', async (req, res, next) => {
 })
 
 /** POST /api/socialbot/meta/account/disconnect — revoga e remove a conta. */
-router.post('/meta/account/disconnect', async (_req, res, next) => {
+router.post('/meta/account/disconnect', async (req, res, next) => {
   try {
     const data = await readData()
-    const acc = await activeAccount(data)
+    const acc = await activeAccount(data, req.socialbot?.username ?? null)
     let revoked = false
     if (acc) {
       const token = decryptToken(acc.tokenEnc)
@@ -558,7 +566,7 @@ router.post('/meta/account/disconnect', async (_req, res, next) => {
       }
     }
     await mutate((d) => {
-      const a = Object.values(d.accounts)[0]
+      const a = acc ? d.accounts[acc.id] : null
       if (a) {
         addHistory(d, {
           account: a.username,
@@ -567,7 +575,7 @@ router.post('/meta/account/disconnect', async (_req, res, next) => {
           status: 'DISCONNECTED',
         })
       }
-      d.accounts = {}
+      if (acc) delete d.accounts[acc.id]
     })
     res.json({ ok: true, revoked })
   } catch (e) {
@@ -914,7 +922,7 @@ router.get('/meta/insights/account', async (req, res, next) => {
     const ctx = await requireAccount(req, res)
     if (!ctx) return
     const { acc, token } = ctx
-    if (!requirePermission(acc, 'instagram_basic', res)) return
+    if (!requirePermission(acc, 'instagram_manage_insights', res)) return
     const metric = typeof req.query.metric === 'string' && req.query.metric ? req.query.metric : undefined
     const period = typeof req.query.period === 'string' && req.query.period ? req.query.period : 'day'
     try {
@@ -934,7 +942,7 @@ router.get('/meta/insights/media/:mediaId', async (req, res, next) => {
     const ctx = await requireAccount(req, res)
     if (!ctx) return
     const { acc, token } = ctx
-    if (!requirePermission(acc, 'instagram_basic', res)) return
+    if (!requirePermission(acc, 'instagram_manage_insights', res)) return
     const metric = typeof req.query.metric === 'string' && req.query.metric ? req.query.metric : undefined
     try {
       const r = await getMediaInsights(req.params.mediaId, token, { metric })
@@ -997,11 +1005,11 @@ router.get('/meta/webhook/subscriptions', async (_req, res, next) => {
 })
 
 /** GET /api/socialbot/meta/diagnostics — estado honesto da integração. */
-router.get('/meta/diagnostics', async (_req, res, next) => {
+router.get('/meta/diagnostics', async (req, res, next) => {
   try {
     const cfg = publicMetaConfig()
     const data = await readData()
-    const acc = await activeAccount(data)
+    const acc = await activeAccount(data, req.socialbot?.username ?? null)
     res.set('Cache-Control', 'no-store')
     res.json({
       config: cfg,

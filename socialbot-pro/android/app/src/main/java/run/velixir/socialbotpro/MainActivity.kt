@@ -61,6 +61,15 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
+     * Ao voltar do navegador (OAuth) ou de outra tela, reconsulta a conta no
+     * backend para refletir o estado real (conectada / expirada / desconectada).
+     */
+    override fun onResume() {
+        super.onResume()
+        vm.refreshAccount()
+    }
+
+    /**
      * Retorno do OAuth oficial: run.velixir.socialbotpro://oauth?ticket=…&state=…
      * Troca o ticket de uso único pela sessão no backend e salva a conta.
      */

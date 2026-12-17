@@ -21,6 +21,7 @@ process.env.META_APP_SECRET = 'test-secret-not-real'
 process.env.META_WEBHOOK_VERIFY_TOKEN = 'test-verify-token'
 process.env.PUBLIC_BASE_URL = 'https://example.test'
 process.env.SOCIALBOT_DATA_DIR = `/tmp/socialbot-meta-test-${process.pid}`
+process.env.MOVIEFLIX_DATA_DIR = `/tmp/socialbot-meta-test-${process.pid}`
 
 const { socialbotMetaRouter } = await import('../server/routes/socialbot-meta.js')
 
@@ -157,6 +158,47 @@ await test('rotas /meta exigem sessão do Social Bot', async () => {
 await test('desautorização com signed_request inválido é 400', async () => {
   const r = await post('/api/socialbot/instagram/deauthorize', { signed_request: 'bad.sig' })
   assert.equal(r.status, 400)
+})
+
+await test('versão da Graph API é suportada (não v21 expirada)', async () => {
+  const r = await get('/api/socialbot/instagram/config')
+  const j = JSON.parse(r.text)
+  assert.notEqual(j.graphVersion, 'v21.0')
+  assert.match(j.graphVersion, /^v\d+\.\d+$/)
+})
+
+await test('escopo de insights é solicitado e tem descrição', async () => {
+  const r = await get('/api/socialbot/instagram/config')
+  const j = JSON.parse(r.text)
+  assert.ok(j.scopes.includes('instagram_manage_insights'))
+  const meta = await import('../server/lib/socialbot-meta.js')
+  assert.ok(meta.PERMISSION_FEATURES.instagram_manage_insights)
+})
+
+await test('conta conectada pertence ao usuário que conectou (isolamento)', async () => {
+  const store = await import('../server/lib/socialbot-store.js')
+  await store.setUserPassword('alice', 'senha-alice-123', 'admin')
+  await store.setUserPassword('bob', 'senha-bob-1234', 'admin')
+  const sa = await store.createSession('alice')
+  const sb = await store.createSession('bob')
+  const auth = (t) => ({ Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' })
+  const connect = await realFetch(base + '/api/socialbot/meta/account/connect', {
+    method: 'POST',
+    headers: auth(sa.token),
+    body: JSON.stringify({ accessToken: 'tok-alice', igUserId: '111', username: 'alice_ig' }),
+  })
+  assert.equal(connect.status, 200)
+  const aliceAcc = await realFetch(base + '/api/socialbot/meta/account', { headers: auth(sa.token) })
+  const aliceJson = await aliceAcc.json()
+  assert.equal(aliceJson.account.username, 'alice_ig')
+  const bobAcc = await realFetch(base + '/api/socialbot/meta/account', { headers: auth(sb.token) })
+  const bobJson = await bobAcc.json()
+  assert.equal(bobJson.account, null, 'bob não pode ver a conta de alice')
+  // bob desconectando não pode apagar a conta de alice
+  await realFetch(base + '/api/socialbot/meta/account/disconnect', { method: 'POST', headers: auth(sb.token) })
+  const aliceAgain = await realFetch(base + '/api/socialbot/meta/account', { headers: auth(sa.token) })
+  const againJson = await aliceAgain.json()
+  assert.equal(againJson.account.username, 'alice_ig')
 })
 
 server.close()

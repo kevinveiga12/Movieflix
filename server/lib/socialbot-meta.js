@@ -29,7 +29,7 @@ import crypto from 'node:crypto'
  */
 
 const DEFAULT_APP_ID = '1646084620598586'
-const DEFAULT_GRAPH_VERSION = 'v21.0'
+const DEFAULT_GRAPH_VERSION = 'v24.0'
 const DEFAULT_BASE_URL = 'https://movieflix.velixir.run'
 
 /** Escopos do Facebook Login for Business usados pelo Social Bot PRO. */
@@ -38,6 +38,7 @@ export const SOCIALBOT_SCOPES = [
   'instagram_manage_comments',
   'instagram_content_publish',
   'instagram_manage_messages',
+  'instagram_manage_insights',
   'pages_show_list',
   'pages_read_engagement',
   'business_management',
@@ -49,6 +50,7 @@ export const PERMISSION_FEATURES = {
   instagram_manage_comments: 'Ler e responder comentários; assinar webhook de comentários',
   instagram_content_publish: 'Publicar imagens, vídeos e Reels',
   instagram_manage_messages: 'Ler conversas e responder mensagens permitidas',
+  instagram_manage_insights: 'Métricas da conta e das publicações (insights)',
   pages_show_list: 'Listar Páginas do Facebook vinculadas à conta',
   pages_read_engagement: 'Ler engajamento da Página vinculada',
   business_management: 'Acessar contas Business vinculadas',
