@@ -54,6 +54,16 @@ object InstagramWebViewManager {
     private var webView: WebView? = null
     private var appContext: Context? = null
     private var fileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
+    private val navGuard = InstagramNavigationGuard()
+
+    /** Últimas URLs de navegação (sem query string) para diagnóstico. */
+    private val _navLog = MutableStateFlow<List<String>>(emptyList())
+    val navLog: StateFlow<List<String>> = _navLog.asStateFlow()
+
+    private fun logNav(url: String?) {
+        val clean = url?.substringBefore('?')?.substringBefore('#') ?: return
+        _navLog.value = (_navLog.value + clean).takeLast(30)
+    }
 
     /** Cria (ou devolve) a WebView configurada. */
     @SuppressLint("SetJavaScriptEnabled")
@@ -70,7 +80,7 @@ object InstagramWebViewManager {
             allowFileAccess = false
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString = userAgentString + " MovieFlixSocialBotPRO/3.0.1"
+            userAgentString = userAgentString + " MovieFlixSocialBotPRO/3.0.2"
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -114,6 +124,7 @@ object InstagramWebViewManager {
                 _loading.value = true
                 _loadError.value = null
                 _currentUrl.value = url ?: HOME_URL
+                logNav(url)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -150,7 +161,10 @@ object InstagramWebViewManager {
      */
     private fun handleUrl(view: WebView?, rawUrl: String?): Boolean {
         val installed = isInstagramInstalled()
-        return when (val decision = InstagramUrlPolicy.decide(rawUrl, installed)) {
+        val current = _currentUrl.value
+        val decision = navGuard.decide(rawUrl, installed, current, System.currentTimeMillis())
+        logNav(rawUrl)
+        return when (decision) {
             is UrlDecision.LoadInWebView -> {
                 if (decision.url != rawUrl) {
                     _loadError.value = null
@@ -235,12 +249,14 @@ object InstagramWebViewManager {
 
     fun reload() {
         _loadError.value = null
+        navGuard.reset()
         webView?.reload()
     }
 
     fun goBack(): Boolean {
         val wv = webView ?: return false
         if (wv.canGoBack()) {
+            navGuard.reset()
             wv.goBack()
             return true
         }
@@ -248,6 +264,7 @@ object InstagramWebViewManager {
     }
 
     fun load(url: String) {
+        navGuard.reset()
         webView?.loadUrl(url)
     }
 

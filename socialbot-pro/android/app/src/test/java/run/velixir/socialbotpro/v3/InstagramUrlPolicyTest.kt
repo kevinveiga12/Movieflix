@@ -22,18 +22,42 @@ class InstagramUrlPolicyTest {
     }
 
     @Test
-    fun applinkIntentStaysInWebView() {
-        val d = InstagramUrlPolicy.decide(applink, false)
-        assertTrue(d is UrlDecision.LoadInWebView)
-        val url = (d as UrlDecision.LoadInWebView).url
-        assertTrue(url.startsWith("https://www.instagram.com/"))
-        assertTrue(url.contains("ig_mid=ABC"))
+    fun applinkIntentIsNotRewrittenToWww() {
+        // applink.instagram.com não tem equivalente web: reescrever para
+        // www.instagram.com faz o Instagram devolver o mesmo App Link (loop).
+        assertTrue(InstagramUrlPolicy.decide(applink, false) is UrlDecision.Block)
+        assertTrue(InstagramUrlPolicy.decide(applink, true) is UrlDecision.Block)
     }
 
     @Test
-    fun applinkIntentWithInstagramInstalledStillStaysInWebView() {
-        val d = InstagramUrlPolicy.decide(applink, true)
-        assertTrue(d is UrlDecision.LoadInWebView)
+    fun intentWithDeclaredHttpsDestinationUsesIt() {
+        val real = "intent://www.instagram.com/p/ABC123/#Intent;action=android.intent.action.VIEW;scheme=https;end"
+        assertEquals(
+            UrlDecision.LoadInWebView("https://www.instagram.com/p/ABC123/"),
+            InstagramUrlPolicy.decide(real, false),
+        )
+    }
+
+    @Test
+    fun guardBlocksRepeatedUrlAndCircularRedirects() {
+        val g = InstagramNavigationGuard(maxConsecutiveRedirects = 3, windowMs = 10_000L)
+        val t = 1_000_000L
+        assertTrue(g.decide("https://www.instagram.com/", false, null, t) is UrlDecision.LoadInWebView)
+        assertTrue(g.decide("https://www.instagram.com/", false, "https://www.instagram.com/", t + 100) is UrlDecision.Block)
+        assertTrue(g.decide("https://www.instagram.com/a/", false, "https://www.instagram.com/", t + 200) is UrlDecision.LoadInWebView)
+        assertTrue(g.decide("https://www.instagram.com/b/", false, "https://www.instagram.com/a/", t + 300) is UrlDecision.LoadInWebView)
+        assertTrue(g.decide("https://www.instagram.com/a/", false, "https://www.instagram.com/b/", t + 400) is UrlDecision.Block)
+    }
+
+    @Test
+    fun guardBlocksTooManyConsecutiveRedirects() {
+        val g = InstagramNavigationGuard(maxConsecutiveRedirects = 2, windowMs = 10_000L)
+        val t = 1_000_000L
+        assertTrue(g.decide("https://www.instagram.com/1/", false, null, t) is UrlDecision.LoadInWebView)
+        assertTrue(g.decide("https://www.instagram.com/2/", false, "https://www.instagram.com/1/", t + 100) is UrlDecision.LoadInWebView)
+        assertTrue(g.decide("https://www.instagram.com/3/", false, "https://www.instagram.com/2/", t + 200) is UrlDecision.Block)
+        g.reset()
+        assertTrue(g.decide("https://www.instagram.com/4/", false, "https://www.instagram.com/3/", t + 300) is UrlDecision.LoadInWebView)
     }
 
     @Test

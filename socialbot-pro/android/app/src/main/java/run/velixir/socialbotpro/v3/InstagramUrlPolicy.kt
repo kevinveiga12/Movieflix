@@ -6,15 +6,24 @@ package run.velixir.socialbotpro.v3
  * Regras:
  *  - https:// (e http://, promovido para https) carrega dentro da WebView;
  *  - intent:// é interpretado com segurança: só aceita action VIEW, host do
- *    Instagram e (quando presente) o pacote com.instagram.android. Quando o
- *    intent traz um esquema https equivalente, a navegação continua na WebView
- *    (applink.instagram.com é reescrito para www.instagram.com);
+ *    Instagram e (quando presente) o pacote com.instagram.android;
+ *  - quando o Intent declara um destino https real (ex.: www.instagram.com/p/…),
+ *    esse destino é usado — não se substitui indiscriminadamente pelo domínio
+ *    principal;
+ *  - applink.instagram.com é o host de deep link do app: NÃO tem equivalente web
+ *    confiável. Reescrevê-lo para www.instagram.com faz o Instagram devolver o
+ *    mesmo App Link e cria um loop infinito. Por isso ele é tratado como
+ *    "sem alternativa https": a navegação atual é mantida e o usuário recebe
+ *    uma mensagem clara;
  *  - esquemas perigosos (javascript:, file:, content:, data:, blob:, about:)
  *    são sempre bloqueados;
  *  - tel: e mailto: só abrem o discador/cliente de e-mail do sistema;
  *  - qualquer outro esquema ou intent malformado é bloqueado com mensagem.
  *
- * Classe pura (sem imports Android) para ser testável em JVM.
+ * [InstagramNavigationGuard] adiciona proteção contra ciclos: URLs repetidas,
+ * redirecionamentos circulares e excesso de redirecionamentos consecutivos.
+ *
+ * Classes puras (sem imports Android) para serem testáveis em JVM.
  */
 sealed class UrlDecision {
     /** Carregar a URL dentro da WebView. */
@@ -118,13 +127,20 @@ object InstagramUrlPolicy {
             return UrlDecision.Block("O Instagram tentou abrir um esquema não permitido.")
         }
 
-        // applink.instagram.com é o host de deep link do app; na WebView o
-        // equivalente web é www.instagram.com com o mesmo caminho/query.
-        val webHost = if (host == "applink.instagram.com") "www.instagram.com" else host
-        val rest = dataPart.removePrefix(host)
-        val httpsUrl = "https://$webHost$rest"
+        // applink.instagram.com é o host de deep link do app. Não existe
+        // equivalente web confiável: reescrever para www.instagram.com faz o
+        // Instagram devolver o mesmo App Link (loop). Mantém a página atual.
+        if (host == "applink.instagram.com") {
+            return UrlDecision.Block(
+                "O Instagram pediu para abrir o aplicativo oficial. " +
+                    "A navegação continua na versão web — toque em Voltar ou Atualizar para seguir.",
+            )
+        }
 
-        // Preferência: continuar na WebView com a URL https equivalente.
+        // Destino https efetivamente declarado no Intent (ex.: www.instagram.com/p/…).
+        val rest = dataPart.removePrefix(host)
+        val httpsUrl = "https://$host$rest"
+
         if (scheme == null || scheme == "https" || scheme == "http") {
             return UrlDecision.LoadInWebView(httpsUrl)
         }
@@ -146,5 +162,100 @@ object InstagramUrlPolicy {
     private fun isInstagramHost(host: String): Boolean {
         if (host in INSTAGRAM_HOSTS) return true
         return host.endsWith(".instagram.com") || host.endsWith(".facebook.com")
+    }
+}
+
+/**
+ * Guarda de navegação contra loops de redirecionamento.
+ *
+ * Mantém as últimas URLs processadas e o número de redirecionamentos
+ * consecutivos. É pura e determinística: recebe o instante em milissegundos.
+ */
+class InstagramNavigationGuard(
+    private val maxConsecutiveRedirects: Int = 3,
+    private val windowMs: Long = 10_000L,
+) {
+    private val recent = ArrayDeque<Pair<String, Long>>()
+    private var consecutiveRedirects = 0
+    private var lastRedirectAt = 0L
+
+    /** Registra uma navegação legítima (ex.: ação do usuário) e zera o contador. */
+    fun reset() {
+        recent.clear()
+        consecutiveRedirects = 0
+        lastRedirectAt = 0L
+    }
+
+    /**
+     * Aplica a política e a proteção contra ciclos.
+     *
+     * @param currentUrl URL atualmente carregada na WebView (pode ser null).
+     * @param nowMs instante atual em milissegundos.
+     */
+    fun decide(
+        rawUrl: String?,
+        instagramInstalled: Boolean,
+        currentUrl: String?,
+        nowMs: Long,
+    ): UrlDecision {
+        val base = InstagramUrlPolicy.decide(rawUrl, instagramInstalled)
+        if (base !is UrlDecision.LoadInWebView) return base
+
+        val target = base.url
+        val current = currentUrl?.trim().orEmpty()
+
+        // Já estamos nessa URL: não recarregar (evita o ciclo loadUrl → intent → loadUrl).
+        if (current.isNotEmpty() && sameUrl(current, target)) {
+            return UrlDecision.Block(
+                "O Instagram redirecionou para a mesma página. Navegação interrompida para evitar um loop.",
+            )
+        }
+
+        // URL processada há pouco tempo: não repetir.
+        prune(nowMs)
+        if (recent.any { sameUrl(it.first, target) }) {
+            return UrlDecision.Block(
+                "O Instagram repetiu o mesmo redirecionamento. Navegação interrompida para evitar um loop.",
+            )
+        }
+
+        // Limite de redirecionamentos consecutivos.
+        if (nowMs - lastRedirectAt <= windowMs) {
+            consecutiveRedirects += 1
+        } else {
+            consecutiveRedirects = 1
+        }
+        lastRedirectAt = nowMs
+        if (consecutiveRedirects > maxConsecutiveRedirects) {
+            return UrlDecision.Block(
+                "O Instagram entrou em um ciclo de redirecionamento. " +
+                    "Navegação interrompida — toque em Atualizar para tentar novamente.",
+            )
+        }
+
+        recent.addLast(target to nowMs)
+        return base
+    }
+
+    private fun prune(nowMs: Long) {
+        while (recent.isNotEmpty() && nowMs - recent.first().second > windowMs) {
+            recent.removeFirst()
+        }
+    }
+
+    private fun sameUrl(a: String, b: String): Boolean {
+        val na = normalize(a)
+        val nb = normalize(b)
+        return na == nb
+    }
+
+    private fun normalize(url: String): String {
+        val noFragment = url.substringBefore('#')
+        val noScheme = noFragment.removePrefix("https://").removePrefix("http://")
+        val host = noScheme.substringBefore('/').lowercase().removePrefix("www.")
+        val path = noScheme.substringAfter('/', "")
+        val cleanPath = path.substringBefore('?').trimEnd('/')
+        val query = path.substringAfter('?', "")
+        return if (query.isEmpty()) "$host/$cleanPath" else "$host/$cleanPath?$query"
     }
 }
