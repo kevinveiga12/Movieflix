@@ -52,12 +52,14 @@ object InstagramWebViewManager {
     val canGoBack: StateFlow<Boolean> = _canGoBack.asStateFlow()
 
     private var webView: WebView? = null
+    private var appContext: Context? = null
     private var fileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
 
     /** Cria (ou devolve) a WebView configurada. */
     @SuppressLint("SetJavaScriptEnabled")
     fun create(context: Context): WebView {
         webView?.let { return it }
+        appContext = context.applicationContext
         val wv = WebView(context)
         wv.settings.apply {
             javaScriptEnabled = true
@@ -68,7 +70,7 @@ object InstagramWebViewManager {
             allowFileAccess = false
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString = userAgentString + " MovieFlixSocialBotPRO/3.0"
+            userAgentString = userAgentString + " MovieFlixSocialBotPRO/3.0.1"
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -100,10 +102,12 @@ object InstagramWebViewManager {
         }
         wv.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url?.toString() ?: return false
-                // Mantém o Instagram dentro da WebView; links externos (ex.: ajuda)
-                // também ficam na WebView para não sair do app.
-                return false
+                return handleUrl(view, request?.url?.toString())
+            }
+
+            @Deprecated("Deprecated in API 24")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                return handleUrl(view, url)
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
@@ -126,13 +130,84 @@ object InstagramWebViewManager {
             ) {
                 if (request?.isForMainFrame == true) {
                     _loading.value = false
-                    _loadError.value = "Falha ao carregar: ${error?.description ?: "erro de rede"}"
+                    val desc = error?.description ?: "erro de rede"
+                    _loadError.value = if (desc.contains("ERR_UNKNOWN_URL_SCHEME", ignoreCase = true)) {
+                        "O Instagram tentou abrir um link não suportado. Continue navegando pela página."
+                    } else {
+                        "Falha ao carregar: $desc"
+                    }
                 }
             }
         }
         wv.loadUrl(HOME_URL)
         webView = wv
         return wv
+    }
+
+    /**
+     * Decide o que fazer com uma URL antes de entregá-la à WebView.
+     * Retorna true quando a WebView NÃO deve carregar a URL (tratada aqui).
+     */
+    private fun handleUrl(view: WebView?, rawUrl: String?): Boolean {
+        val installed = isInstagramInstalled()
+        return when (val decision = InstagramUrlPolicy.decide(rawUrl, installed)) {
+            is UrlDecision.LoadInWebView -> {
+                if (decision.url != rawUrl) {
+                    _loadError.value = null
+                    view?.loadUrl(decision.url)
+                    true
+                } else {
+                    false
+                }
+            }
+            is UrlDecision.OpenExternal -> {
+                openExternal(decision.url, decision.packageName)
+                true
+            }
+            is UrlDecision.OpenSystemHandler -> {
+                openSystemHandler(decision.uri)
+                true
+            }
+            is UrlDecision.Block -> {
+                _loadError.value = decision.message
+                true
+            }
+        }
+    }
+
+    private fun isInstagramInstalled(): Boolean {
+        val ctx = appContext ?: return false
+        return try {
+            ctx.packageManager.getPackageInfo(INSTAGRAM_PACKAGE, 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openExternal(url: String, packageName: String) {
+        val ctx = appContext ?: return
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                setPackage(packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        } catch (_: Exception) {
+            _loadError.value = "Não foi possível abrir o aplicativo do Instagram. Continue pela versão web."
+        }
+    }
+
+    private fun openSystemHandler(uri: String) {
+        val ctx = appContext ?: return
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        } catch (_: Exception) {
+            _loadError.value = "Nenhum aplicativo disponível para abrir este link."
+        }
     }
 
     const val FILE_CHOOSER_REQUEST = 4103

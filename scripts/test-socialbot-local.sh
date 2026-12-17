@@ -18,6 +18,8 @@ SRC3="$ROOT/socialbot-pro/android/app/src/main/java/run/velixir/socialbotpro/loc
 SRC4="$ROOT/socialbot-pro/android/app/src/main/java/run/velixir/socialbotpro/v3/V3Models.kt"
 TEST="$ROOT/scripts/socialbot-local-tests/LocalLogicTest.kt"
 TEST2="$ROOT/scripts/socialbot-local-tests/V3ModelsTest.kt"
+SRC5="$ROOT/socialbot-pro/android/app/src/main/java/run/velixir/socialbotpro/v3/InstagramUrlPolicy.kt"
+TEST3="$ROOT/scripts/socialbot-local-tests/InstagramUrlPolicyTest.kt"
 OUT="${TMPDIR:-/tmp}/movieflix-socialbot-local-tests"
 
 KOTLINC="${KOTLINC:-kotlinc}"
@@ -36,6 +38,7 @@ rm -rf "$OUT" && mkdir -p "$OUT"
 echo "Compilando…"
 "$KOTLINC" "$SRC" "$SRC2" "$SRC3" "$TEST" -include-runtime -d "$OUT/tests.jar" 2>&1 | grep -v '^warning:' || true
 "$KOTLINC" "$SRC4" "$TEST2" -include-runtime -d "$OUT/v3tests.jar" 2>&1 | grep -v '^warning:' || true
+"$KOTLINC" "$SRC5" "$TEST3" -include-runtime -d "$OUT/urltests.jar" 2>&1 | grep -v '^warning:' || true
 
 if [ ! -f "$OUT/tests.jar" ]; then
   echo "FALHOU: a compilação não gerou o jar." >&2
@@ -46,3 +49,5 @@ echo "Executando…"
 java -jar "$OUT/tests.jar"
 echo "== Social Bot PRO 3.0 =="
 java -jar "$OUT/v3tests.jar"
+echo "== Social Bot PRO 3.0.1 — URL policy =="
+java -jar "$OUT/urltests.jar"
