@@ -70,6 +70,7 @@ fun LocalInstagramScreen(vm: AppViewModel) {
     }
 
     var showForm by remember { mutableStateOf(false) }
+    var showAccessibilityConsent by remember { mutableStateOf(false) }
     var type by remember { mutableStateOf(LocalTaskType.OPEN_HOME) }
     var target by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
@@ -98,7 +99,7 @@ fun LocalInstagramScreen(vm: AppViewModel) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { LocalBridge.openAccessibilitySettings(context) },
+                        onClick = { showAccessibilityConsent = true },
                         modifier = Modifier.weight(1f),
                     ) { Text("ATIVAR ACESSIBILIDADE", fontSize = 11.sp) }
                     OutlinedButton(
@@ -261,6 +262,39 @@ fun LocalInstagramScreen(vm: AppViewModel) {
             }
         }
     }
+    // ── Consentimento explícito antes de abrir as Configurações de Acessibilidade ──
+    // O Google Play exige divulgação destacada e consentimento do usuário para
+    // serviços de acessibilidade que não são ferramentas de acessibilidade.
+    if (showAccessibilityConsent) {
+        AlertDialog(
+            onDismissRequest = { showAccessibilityConsent = false },
+            containerColor = LCARD,
+            title = { Text("Ativar o serviço de acessibilidade?", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "O modo Instagram Local usa o serviço de acessibilidade do Android para:\n\n" +
+                        "• ler apenas os textos visíveis na tela do Instagram oficial;\n" +
+                        "• tocar em botões visíveis para executar as tarefas que você iniciar;\n" +
+                        "• digitar mensagens que você mesmo escreveu.\n\n" +
+                        "Ele NÃO lê senhas, cookies, tokens ou a sessão interna do Instagram, " +
+                        "NÃO age em outros aplicativos e só funciona com o Instagram aberto na tela.\n\n" +
+                        "A ativação é voluntária e pode ser desligada a qualquer momento em " +
+                        "Configurações → Acessibilidade. Ao continuar, você será levado a essa tela " +
+                        "para ativar o serviço manualmente.",
+                    color = LMUTED, fontSize = 12.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAccessibilityConsent = false
+                    LocalBridge.openAccessibilitySettings(context)
+                }) { Text("Entendi, abrir Configurações") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAccessibilityConsent = false }) { Text("Cancelar") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -322,4 +356,5 @@ private fun LocalTaskCard(
             }
         }
     }
+
 }
