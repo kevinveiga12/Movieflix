@@ -117,8 +117,7 @@ private data class Tab(val label: String, val icon: ImageVector)
 /** Destinos fixos da barra inferior — no máximo 5, rótulos curtos de uma linha. */
 private val PRIMARY_TABS = listOf(
     Tab("Início", Icons.Filled.Dashboard),
-    Tab("Perfil", Icons.Filled.AccountCircle),
-    Tab("Posts", Icons.Filled.PhotoLibrary),
+    Tab("Local", Icons.Filled.PhoneAndroid),
     Tab("Fila", Icons.Filled.Queue),
     Tab("Mais", Icons.Filled.Menu),
 )
@@ -130,7 +129,6 @@ private val MORE_TABS = listOf(
     Tab("Automações", Icons.Filled.Bolt),
     Tab("Agendamentos", Icons.Filled.Event),
     Tab("Histórico", Icons.Filled.History),
-    Tab("Instagram Local", Icons.Filled.PhoneAndroid),
     Tab("Configurações", Icons.Filled.Settings),
 )
 
@@ -138,18 +136,12 @@ private val MORE_TABS = listOf(
 private fun MainShell(vm: AppViewModel) {
     var selected by remember { mutableStateOf(0) }
     var moreIndex by remember { mutableStateOf<Int?>(null) }
-    val oauthError by vm.oauthError.collectAsStateWithLifecycle()
-    val oauthInProgress by vm.oauthInProgress.collectAsStateWithLifecycle()
-
     LaunchedEffect(selected, moreIndex) {
         when {
-            selected == 1 -> vm.refreshAccount()
-            selected == 2 -> vm.loadPosts()
-            selected == 3 -> vm.refreshQueues()
-            selected == 4 && moreIndex == 0 -> vm.refreshAccount()
-            selected == 4 && moreIndex == 2 -> vm.refreshRemoteAutomations()
-            selected == 4 && moreIndex == 3 -> vm.refreshSchedules()
-            selected == 4 && moreIndex == 4 -> vm.refreshRemoteHistory()
+            selected == 2 -> vm.refreshQueues()
+            selected == 3 && moreIndex == 2 -> vm.refreshRemoteAutomations()
+            selected == 3 && moreIndex == 3 -> vm.refreshSchedules()
+            selected == 3 && moreIndex == 4 -> vm.refreshRemoteHistory()
         }
     }
 
@@ -162,7 +154,7 @@ private fun MainShell(vm: AppViewModel) {
                         selected = selected == i,
                         onClick = {
                             selected = i
-                            if (i != 4) moreIndex = null
+                            if (i != 3) moreIndex = null
                         },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = {
@@ -181,20 +173,11 @@ private fun MainShell(vm: AppViewModel) {
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            if (oauthError != null) {
-                OAuthErrorBanner(
-                    message = oauthError!!,
-                    busy = oauthInProgress,
-                    onRetry = { vm.retryInstagramOAuth() },
-                    onDismiss = { vm.clearOAuthError() },
-                )
-            }
             Box(Modifier.fillMaxSize()) {
                 when (selected) {
                     0 -> DashboardScreen(vm)
-                    1 -> InstagramProfileScreen(vm)
-                    2 -> InstagramPostsScreen(vm)
-                    3 -> PublicationQueueScreen(vm)
+                    1 -> LocalInstagramScreen(vm)
+                    2 -> PublicationQueueScreen(vm)
                     else -> {
                         val idx = moreIndex
                         if (idx == null) {
@@ -206,7 +189,6 @@ private fun MainShell(vm: AppViewModel) {
                                 2 -> RemoteAutomationsScreen(vm)
                                 3 -> RemoteSchedulesScreen(vm)
                                 4 -> RemoteHistoryScreen(vm)
-                                5 -> LocalInstagramScreen(vm)
                                 else -> SettingsScreen(vm)
                             }
                         }

@@ -138,7 +138,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val u = SocialBotAuth.login(getApplication(), username, password, remember)
                 _user.value = u
                 autoConnectTried = false
-                ensureInstagramConnected()
+                refreshAccount()
             } catch (e: Exception) {
                 _authError.value = e.message ?: "Não foi possível entrar."
             } finally {
@@ -334,32 +334,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * o OAuth oficial automaticamente (uma vez por sessão).
      */
     fun ensureInstagramConnected() {
-        if (autoConnectTried) return
-        autoConnectTried = true
-        viewModelScope.launch {
-            try {
-                val acc = SocialBotApi.getAccount(getApplication())
-                if (acc != null) {
-                    val mapped = mapAccount(acc)
-                    db.igAccount().upsert(mapped)
-                    if (mapped.tokenStatus == "expired") {
-                        try {
-                            val refreshed = SocialBotApi.refreshToken(getApplication())
-                            db.igAccount().upsert(mapAccount(refreshed))
-                            return@launch
-                        } catch (_: Exception) {
-                            // renovação não suportada/recusada: pede nova autorização
-                        }
-                        _oauthError.value = "A autorização do Instagram expirou. Autorize novamente para continuar."
-                        startInstagramOAuth()
-                    }
-                    return@launch
-                }
-            } catch (_: Exception) {
-                // sem conta ou falha de rede: segue para o OAuth
-            }
-            startInstagramOAuth()
-        }
+        // O Instagram Local não usa OAuth da Meta: apenas atualiza o estado local.
+        refreshAccount()
     }
 
     /** Mensagem de erro vinda do retorno do OAuth (deep link). */

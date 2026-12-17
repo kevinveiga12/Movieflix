@@ -113,6 +113,18 @@ fun LocalInstagramScreen(vm: AppViewModel) {
                     ) { Text("ABRIR INSTAGRAM", fontSize = 11.sp) }
                 }
                 Spacer(Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = { LocalBridge.openAppDetailsSettings(context) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("CONFIGURAÇÕES DO APP (SAMSUNG: CONFIGURAÇÕES RESTRITAS)", fontSize = 10.sp) }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "No Samsung/Android 13+, se o serviço não ligar: Configurações do app → menu ⋮ → " +
+                        "\"Permitir configurações restritas\" → ative. Depois volte em Acessibilidade → " +
+                        "\"MovieFlix Social Bot PRO\" → Ativar.",
+                    color = LWARN, fontSize = 10.sp,
+                )
+                Spacer(Modifier.height(6.dp))
                 Text(
                     "O Android não permite agir com o app em segundo plano: a execução só ocorre com o Instagram aberto na tela e o serviço ativo.",
                     color = Color(0xFF6E6E7A), fontSize = 10.sp,
@@ -155,8 +167,8 @@ fun LocalInstagramScreen(vm: AppViewModel) {
         Button(onClick = { showForm = !showForm }) { Text(if (showForm) "Fechar" else "NOVA TAREFA") }
         if (showForm) {
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                LocalTaskType.values().forEach { t ->
+            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(LocalTaskType.values().toList()) { t ->
                     FilterChip(
                         selected = type == t,
                         onClick = { type = t },
@@ -175,7 +187,7 @@ fun LocalInstagramScreen(vm: AppViewModel) {
                 )
                 Spacer(Modifier.height(6.dp))
             }
-            if (type == LocalTaskType.SEND_DM) {
+            if (type == LocalTaskType.SEND_DM || type == LocalTaskType.COMMENT) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },

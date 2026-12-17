@@ -57,6 +57,16 @@ fun main() {
     check("muitas tentativas falha", LocalPlanner.next(LocalTaskType.OPEN_HOME, LocalScreen.INICIO, attempts = 13) == LocalAction.FALHAR)
     check("descrição de falha em LOGIN", LocalPlanner.describeFailure(LocalScreen.LOGIN, 1).contains("login"))
 
+    println("== Novas tarefas locais ==")
+    check("FOLLOW em PERFIL toca seguir", LocalPlanner.next(LocalTaskType.FOLLOW, LocalScreen.PERFIL) == LocalAction.TOCAR_SEGUIR)
+    check("UNFOLLOW em PERFIL toca seguindo", LocalPlanner.next(LocalTaskType.UNFOLLOW, LocalScreen.PERFIL) == LocalAction.TOCAR_DEIXAR_SEGUIR)
+    check("LIKE_POST em PUBLICACAO curte", LocalPlanner.next(LocalTaskType.LIKE_POST, LocalScreen.PUBLICACAO) == LocalAction.TOCAR_CURTIR)
+    check("LIKE_STORY em STORY curte", LocalPlanner.next(LocalTaskType.LIKE_STORY, LocalScreen.STORY) == LocalAction.TOCAR_CURTIR)
+    check("COMMENT em PUBLICACAO sem texto comenta", LocalPlanner.next(LocalTaskType.COMMENT, LocalScreen.PUBLICACAO, hasMessage = false) == LocalAction.TOCAR_COMENTAR)
+    check("COMMENT em PUBLICACAO com texto publica", LocalPlanner.next(LocalTaskType.COMMENT, LocalScreen.PUBLICACAO, hasMessage = true) == LocalAction.TOCAR_PUBLICAR)
+    check("PUBLICACAO detectada", LocalScreenDetector.detect(listOf("Curtir", "Comentar")) == LocalScreen.PUBLICACAO)
+    check("STORY detectado", LocalScreenDetector.detect(listOf("Seu story", "Enviar mensagem")) == LocalScreen.STORY)
+
     println()
     println("$checks verificações, $failures falha(s)")
     if (failures > 0) kotlin.system.exitProcess(1)

@@ -75,64 +75,45 @@ fun DashboardScreen(vm: AppViewModel) {
     val status by vm.status.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val messageTag by vm.messageTag.collectAsStateWithLifecycle()
-    val oauthInProgress by vm.oauthInProgress.collectAsStateWithLifecycle()
 
     Column(
         Modifier.fillMaxSize().background(BG).padding(16.dp).verticalScroll(rememberScrollState()),
     ) {
         ScreenTitle("Início", "MovieFlix Social Bot PRO")
 
-        // ── Cartão da conta Instagram conectada ──
+        // ── Cartão do Instagram Local ──
+        val context = LocalContext.current
+        var igInstalled by remember { mutableStateOf(run.velixir.socialbotpro.local.LocalBridge.isInstagramInstalled(context)) }
+        var accEnabled by remember { mutableStateOf(run.velixir.socialbotpro.local.LocalBridge.isEnabledInSettings(context)) }
+        val accConnected by vm.localAccessibilityConnected.collectAsStateWithLifecycle()
+        val localScreen by vm.localScreen.collectAsStateWithLifecycle()
+        LaunchedEffect(Unit) {
+            igInstalled = run.velixir.socialbotpro.local.LocalBridge.isInstagramInstalled(context)
+            accEnabled = run.velixir.socialbotpro.local.LocalBridge.isEnabledInSettings(context)
+        }
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = CARD),
             shape = RoundedCornerShape(16.dp),
         ) {
             Column(Modifier.padding(14.dp)) {
-                if (igAccount == null) {
-                    Text("Instagram não conectado", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (oauthInProgress) "Abrindo a autorização oficial da Meta…"
-                        else "Conecte sua conta profissional para publicar e automatizar.",
-                        color = MUTED, fontSize = 12.sp,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = { vm.startInstagramOAuth() },
-                        enabled = !oauthInProgress,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                    ) { Text(if (oauthInProgress) "AGUARDE…" else "CONECTAR INSTAGRAM") }
-                } else {
-                    val a = igAccount!!
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(48.dp).background(ACCENT.copy(alpha = 0.18f), RoundedCornerShape(24.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                (a.username.take(1).ifBlank { "?" }).uppercase(),
-                                color = ACCENT, fontWeight = FontWeight.Bold, fontSize = 20.sp,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("@${a.username}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text(
-                                if (a.tokenStatus == "expired") "Token expirado" else "Conectado",
-                                color = if (a.tokenStatus == "expired") Color(0xFFFF9A9A) else Color(0xFF7BE0A8),
-                                fontSize = 12.sp,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatCard("Seguidores", a.followersCount?.toString() ?: "—", Modifier.weight(1f))
-                        StatCard("Posts", a.mediaCount?.toString() ?: "—", Modifier.weight(1f))
-                        StatCard("Seguindo", a.followsCount?.toString() ?: "—", Modifier.weight(1f))
-                    }
-                }
+                Text("Instagram Local", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    when {
+                        !igInstalled -> "O app oficial do Instagram não está instalado neste aparelho."
+                        accEnabled && accConnected -> "Serviço de acessibilidade ativo · tela: ${localScreen.name}"
+                        accEnabled -> "Serviço ativado nas configurações, aguardando conexão do Android."
+                        else -> "Ative o serviço de acessibilidade na aba Local para começar."
+                    },
+                    color = if (accEnabled && accConnected) Color(0xFF7BE0A8) else MUTED,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Usa a conta já conectada no app oficial do Instagram. Sem OAuth, sem senha, sem servidor.",
+                    color = Color(0xFF6E6E7A), fontSize = 11.sp,
+                )
             }
         }
 
@@ -193,7 +174,7 @@ fun DashboardScreen(vm: AppViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            "Os números acima vêm do banco local do aparelho. Nada é simulado: sem conta conectada, o bot não executa automações.",
+            "Os números acima vêm do banco local do aparelho. Nada é simulado: as tarefas locais só rodam com o Instagram aberto e o serviço de acessibilidade ativo.",
             color = Color(0xFF6E6E7A),
             fontSize = 11.sp,
         )

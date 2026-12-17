@@ -280,6 +280,122 @@ object LocalRunner {
                         delay(1200)
                     }
                 }
+                LocalAction.TOCAR_SEGUIR -> {
+                    val node = LocalBridge.findClickable(listOf("seguir", "follow"))
+                    if (node != null && LocalBridge.click(node)) {
+                        log("Toque em Seguir")
+                        delay(1500)
+                        db.localTasks().setStatus(task.id, LocalTaskStatus.CONCLUIDA.name, null, System.currentTimeMillis())
+                        db.localActionLog().insert(
+                            LocalActionLog(taskId = task.id, action = "FOLLOW", result = "SUCESSO", detail = "Seguiu @${task.targetUsername}"),
+                        )
+                        _status.value = "Tarefa concluída"
+                        _currentTaskId.value = null
+                        return
+                    } else {
+                        log("Botão Seguir não encontrado; aguardando")
+                        delay(1200)
+                    }
+                }
+                LocalAction.TOCAR_DEIXAR_SEGUIR -> {
+                    val node = LocalBridge.findClickable(listOf("seguindo", "following"))
+                    if (node != null && LocalBridge.click(node)) {
+                        log("Toque em Seguindo")
+                        delay(1200)
+                        val confirm = LocalBridge.findClickable(listOf("deixar de seguir", "unfollow"))
+                        if (confirm != null) LocalBridge.click(confirm)
+                        delay(1200)
+                        db.localTasks().setStatus(task.id, LocalTaskStatus.CONCLUIDA.name, null, System.currentTimeMillis())
+                        db.localActionLog().insert(
+                            LocalActionLog(taskId = task.id, action = "UNFOLLOW", result = "SUCESSO", detail = "Deixou de seguir @${task.targetUsername}"),
+                        )
+                        _status.value = "Tarefa concluída"
+                        _currentTaskId.value = null
+                        return
+                    } else {
+                        log("Botão Seguindo não encontrado; aguardando")
+                        delay(1200)
+                    }
+                }
+                LocalAction.TOCAR_PUBLICACAO -> {
+                    val node = LocalBridge.findClickable(listOf("publicações", "posts"))
+                    if (node != null && LocalBridge.click(node)) {
+                        log("Aba de publicações aberta")
+                        delay(1500)
+                    } else {
+                        log("Publicação não encontrada; aguardando")
+                        delay(1200)
+                    }
+                }
+                LocalAction.TOCAR_STORY -> {
+                    val node = LocalBridge.findClickable(listOf("seu story", "your story", "story"))
+                    if (node != null && LocalBridge.click(node)) {
+                        log("Story aberto")
+                        delay(1500)
+                    } else {
+                        log("Story não encontrado; aguardando")
+                        delay(1200)
+                    }
+                }
+                LocalAction.TOCAR_CURTIR -> {
+                    val node = LocalBridge.findClickable(listOf("curtir", "like"))
+                    if (node != null && LocalBridge.click(node)) {
+                        log("Toque em Curtir")
+                        delay(1200)
+                        db.localTasks().setStatus(task.id, LocalTaskStatus.CONCLUIDA.name, null, System.currentTimeMillis())
+                        db.localActionLog().insert(
+                            LocalActionLog(taskId = task.id, action = type.name, result = "SUCESSO", detail = "Curtida registrada na tela"),
+                        )
+                        _status.value = "Tarefa concluída"
+                        _currentTaskId.value = null
+                        return
+                    } else {
+                        log("Botão Curtir não encontrado; aguardando")
+                        delay(1200)
+                    }
+                }
+                LocalAction.TOCAR_COMENTAR -> {
+                    val node = LocalBridge.findClickable(listOf("comentar", "comment"))
+                    if (node != null && LocalBridge.click(node)) {
+                        log("Campo de comentário aberto")
+                        delay(1200)
+                        val field = LocalBridge.findEditable()
+                        if (field != null && task.message.isNotBlank() && LocalBridge.setText(field, task.message)) {
+                            hasMessage = true
+                            log("Comentário preenchido")
+                        }
+                    } else {
+                        log("Botão Comentar não encontrado; aguardando")
+                        delay(1200)
+                    }
+                }
+                LocalAction.DIGITAR_COMENTARIO -> {
+                    val field = LocalBridge.findEditable()
+                    if (field != null && task.message.isNotBlank() && LocalBridge.setText(field, task.message)) {
+                        hasMessage = true
+                        log("Comentário preenchido")
+                        delay(1000)
+                    } else {
+                        delay(1200)
+                    }
+                }
+                LocalAction.TOCAR_PUBLICAR -> {
+                    val node = LocalBridge.findClickable(listOf("publicar", "post", "enviar", "send"))
+                    if (node != null && LocalBridge.click(node)) {
+                        log("Comentário publicado")
+                        delay(1500)
+                        db.localTasks().setStatus(task.id, LocalTaskStatus.CONCLUIDA.name, null, System.currentTimeMillis())
+                        db.localActionLog().insert(
+                            LocalActionLog(taskId = task.id, action = "COMMENT", result = "SUCESSO", detail = "Comentário enviado"),
+                        )
+                        _status.value = "Tarefa concluída"
+                        _currentTaskId.value = null
+                        return
+                    } else {
+                        log("Botão Publicar não encontrado; aguardando")
+                        delay(1200)
+                    }
+                }
                 LocalAction.TOCAR_ENVIAR -> {
                     val node = LocalBridge.findClickable(listOf("enviar", "send"))
                     if (node != null && LocalBridge.click(node)) {

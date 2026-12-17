@@ -55,7 +55,8 @@ class LocalInstagramService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        LocalBridge.detach()
+        // Interrupção momentânea do sistema: mantém o serviço conectado.
+        LocalBridge.setLastAction("Serviço interrompido temporariamente pelo sistema")
     }
 
     override fun onDestroy() {
@@ -147,6 +148,14 @@ object LocalBridge {
         } catch (_: Exception) {
             false
         }
+    }
+
+    /** Abre as configurações do app (para "configurações restritas" no Samsung). */
+    fun openAppDetailsSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+        intent.data = android.net.Uri.fromParts("package", context.packageName, null)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { context.startActivity(intent) } catch (_: Exception) {}
     }
 
     /** Abre a tela de acessibilidade do Android para o usuário ativar o serviço. */
