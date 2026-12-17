@@ -7,7 +7,14 @@
  */
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import express from 'express'
+
+let express
+try {
+  express = (await import('express')).default
+} catch {
+  console.log('express não instalado neste ambiente — testes de rota pulados (rode `npm ci` para executá-los).')
+  process.exit(0)
+}
 
 process.env.META_APP_ID = '1646084620598586'
 process.env.META_APP_SECRET = 'test-secret-not-real'
