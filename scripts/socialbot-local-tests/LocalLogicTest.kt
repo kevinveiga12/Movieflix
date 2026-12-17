@@ -132,6 +132,68 @@ fun main() {
     check("preset conservador", LocalLimitsPresets.byName("conservador").maxPerHour == 10)
     check("preset padrao", LocalLimitsPresets.byName("x").maxPerHour == 20)
 
+    println("== Motor de automações 2.1 ==")
+    val items = listOf(
+        AutomationItem(id = 1, automationId = 1, position = 1, targetUsername = "a", status = ItemStatus.CONCLUIDA),
+        AutomationItem(id = 2, automationId = 1, position = 2, targetUsername = "b", status = ItemStatus.FALHA),
+        AutomationItem(id = 3, automationId = 1, position = 3, targetUsername = "c", status = ItemStatus.PENDENTE),
+    )
+    val prog = AutomationProgressCalculator.compute(items, AutomationState.EXECUTANDO)
+    check("progresso total", prog.total == 3)
+    check("progresso concluidas", prog.done == 1)
+    check("progresso falhas", prog.failed == 1)
+    check("progresso pendentes", prog.pending == 1)
+    check("progresso percentual", prog.percent == 66)
+    check("progresso proximo alvo", prog.currentTarget == "c")
+    check("progresso pausado informa retomar", AutomationProgressCalculator.compute(items, AutomationState.PAUSADA).nextStep.contains("Retomar"))
+
+    check("bloqueio login detectado", ScreenMonitor.detectBlocker(LocalScreen.LOGIN, listOf("Entrar")).kind == BlockerKind.LOGIN)
+    check("bloqueio desafio detectado", ScreenMonitor.detectBlocker(LocalScreen.INICIO, listOf("Confirme que é você")).kind == BlockerKind.DESAFIO_SEGURANCA)
+    check("desafio nao e recuperavel", !ScreenMonitor.detectBlocker(LocalScreen.INICIO, listOf("Captcha")).recoverable)
+    check("sem conexao detectado", ScreenMonitor.detectBlocker(LocalScreen.INICIO, listOf("Sem conexão")).kind == BlockerKind.SEM_CONEXAO)
+    check("sem bloqueio", ScreenMonitor.detectBlocker(LocalScreen.INICIO, listOf("Início")).kind == BlockerKind.NENHUM)
+    check("carregando detectado", ScreenMonitor.isLoading(listOf("Carregando")))
+    check("tela esperada interacao", ScreenMonitor.isExpectedScreen(AutomationType.INTERACT, LocalScreen.PERFIL))
+    check("tela inesperada mensagem", !ScreenMonitor.isExpectedScreen(AutomationType.MESSAGE, LocalScreen.REELS))
+
+    val bLogin = Blocker(BlockerKind.LOGIN, "login", recoverable = false)
+    check("recuperacao pausa em login", RecoveryPolicy.decide(bLogin, 0, LocalScreen.LOGIN).action == RecoveryAction.PAUSAR)
+    val bNet = Blocker(BlockerKind.SEM_CONEXAO, "sem rede", recoverable = true)
+    check("recuperacao volta e tenta", RecoveryPolicy.decide(bNet, 0, LocalScreen.INICIO).action == RecoveryAction.VOLTAR_E_TENTAR)
+    check("recuperacao esgota e falha", RecoveryPolicy.decide(bNet, 2, LocalScreen.INICIO).action == RecoveryAction.FALHAR_ITEM)
+    check("sem bloqueio continua", RecoveryPolicy.decide(Blocker(BlockerKind.NENHUM, "", false), 0, LocalScreen.INICIO).action == RecoveryAction.CONTINUAR)
+
+    check("verifica follow confirmado", ActionVerifier.confirmed(LocalTaskType.FOLLOW, listOf("Seguir"), listOf("Seguindo")))
+    check("verifica follow nao confirmado", !ActionVerifier.confirmed(LocalTaskType.FOLLOW, listOf("Seguir"), listOf("Seguir")))
+    check("verifica curtida confirmada", ActionVerifier.confirmed(LocalTaskType.LIKE_POST, listOf("Curtir"), listOf("Curtido")))
+    check("verifica envio confirmado", ActionVerifier.confirmed(LocalTaskType.SEND_DM, listOf("Oi"), listOf("Enviado")))
+
+    val cfg = AutomationConfig(id = 1, name = "Teste", type = AutomationType.INTERACT)
+    check("planner interacao sem msg curte", AutomationPlanner.taskTypeFor(AutomationType.INTERACT, AutomationItem(automationId = 1, position = 1)) == LocalTaskType.LIKE_POST)
+    check("planner interacao com msg comenta", AutomationPlanner.taskTypeFor(AutomationType.INTERACT, AutomationItem(automationId = 1, position = 1, message = "oi")) == LocalTaskType.COMMENT)
+    check("planner mensagem envia dm", AutomationPlanner.taskTypeFor(AutomationType.MESSAGE, AutomationItem(automationId = 1, position = 1)) == LocalTaskType.SEND_DM)
+    check("planner seguidores abre seguidores", AutomationPlanner.taskTypeFor(AutomationType.FOLLOWERS, AutomationItem(automationId = 1, position = 1)) == LocalTaskType.OPEN_FOLLOWERS)
+    check("planner seguidores following", AutomationPlanner.taskTypeFor(AutomationType.FOLLOWERS, AutomationItem(automationId = 1, position = 1, contentRef = "following")) == LocalTaskType.OPEN_FOLLOWING)
+    check("ordem lista preserva", AutomationPlanner.order(items, "lista").map { it.id } == listOf(1L, 2L, 3L))
+    check("ordem aleatoria mantem itens", AutomationPlanner.order(items, "aleatoria", 42).map { it.id }.toSet() == setOf(1L, 2L, 3L))
+    check("ordem aleatoria deterministica", AutomationPlanner.order(items, "aleatoria", 42).map { it.id } == AutomationPlanner.order(items, "aleatoria", 42).map { it.id })
+
+    val evRows = listOf(
+        AutomationEventRow(1000, 1, "A", "FOLLOW", "SUCESSO", null, 500, 0),
+        AutomationEventRow(2000, 1, "A", "FOLLOW", "ERRO", "falhou", 300, 2),
+        AutomationEventRow(3000, 2, "B", "SEND_DM", "SUCESSO", null, 700, 1),
+    )
+    val rep = AutomationReportBuilder.build(evRows, 0, 5000)
+    check("relatorio total", rep.total == 3)
+    check("relatorio sucessos", rep.success == 2)
+    check("relatorio falhas", rep.failures == 1)
+    check("relatorio taxa", rep.successRate == 66)
+    check("relatorio por automacao", rep.byAutomation["A"] == 2)
+    check("relatorio erros", rep.errors.size == 1)
+    check("relatorio duracao", rep.totalDurationMs == 1500L)
+    check("relatorio recuperacoes", rep.totalRecoveries == 3)
+    check("relatorio texto contem titulo", AutomationReportBuilder.toText(rep, "Relatório", "24h").contains("Relatório"))
+
     println()
     println("$checks verificações, $failures falha(s)")
     if (failures > 0) kotlin.system.exitProcess(1)

@@ -49,6 +49,8 @@ data class LocalProfile(
     val followers: Int? = null,
     val following: Int? = null,
     val posts: Int? = null,
+    val bio: String? = null,
+    val profilePicUrl: String? = null,
     val updatedAt: Long = System.currentTimeMillis(),
 )
 

@@ -117,21 +117,23 @@ private data class Tab(val label: String, val icon: ImageVector)
 /** Destinos fixos da barra inferior — no máximo 5, rótulos curtos de uma linha. */
 private val PRIMARY_TABS = listOf(
     Tab("Início", Icons.Filled.Dashboard),
+    Tab("Meu Instagram", Icons.Filled.AccountCircle),
     Tab("Seguidores", Icons.Filled.People),
     Tab("Mensagens", Icons.Filled.Chat),
-    Tab("Interações", Icons.Filled.Favorite),
     Tab("Mais", Icons.Filled.Menu),
 )
 
 /** Destinos secundários, acessados pela aba "Mais". */
 private val MORE_TABS = listOf(
-    Tab("Instagram Local", Icons.Filled.PhoneAndroid),
-    Tab("Automações", Icons.Filled.Bolt),
-    Tab("Fila de publicação", Icons.Filled.Queue),
-    Tab("Agendamentos", Icons.Filled.Event),
+    Tab("Publicações", Icons.Filled.PhotoLibrary),
+    Tab("Interações", Icons.Filled.Favorite),
+    Tab("Minhas Automações", Icons.Filled.Bolt),
     Tab("Histórico", Icons.Filled.History),
     Tab("Relatórios", Icons.Filled.BarChart),
     Tab("Configurações", Icons.Filled.Settings),
+    Tab("Instagram Local", Icons.Filled.PhoneAndroid),
+    Tab("Agendamentos", Icons.Filled.Event),
+    Tab("Fila de publicação", Icons.Filled.List),
 )
 
 @Composable
@@ -140,9 +142,9 @@ private fun MainShell(vm: AppViewModel) {
     var moreIndex by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(selected, moreIndex) {
         when {
-            selected == 4 && moreIndex == 2 -> vm.refreshQueues()
-            selected == 4 && moreIndex == 3 -> vm.refreshSchedules()
-            selected == 4 && moreIndex == 4 -> vm.refreshRemoteHistory()
+            selected == 4 && moreIndex == 8 -> vm.refreshQueues()
+            selected == 4 && moreIndex == 7 -> vm.refreshSchedules()
+            selected == 4 && moreIndex == 3 -> vm.refreshRemoteHistory()
         }
     }
 
@@ -161,7 +163,7 @@ private fun MainShell(vm: AppViewModel) {
                         label = {
                             Text(
                                 tab.label,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
@@ -177,22 +179,24 @@ private fun MainShell(vm: AppViewModel) {
             Box(Modifier.fillMaxSize()) {
                 when (selected) {
                     0 -> DashboardScreen(vm)
-                    1 -> ProFollowersScreen(vm)
-                    2 -> ProMessagesScreen(vm)
-                    3 -> ProInteractionsScreen(vm)
+                    1 -> MeuInstagramScreen(vm)
+                    2 -> ProFollowersScreen(vm)
+                    3 -> ProMessagesScreen(vm)
                     else -> {
                         val idx = moreIndex
                         if (idx == null) {
                             MoreScreen(onOpen = { moreIndex = it })
                         } else {
                             when (idx) {
-                                0 -> LocalInstagramScreen(vm)
-                                1 -> ProAutomationsScreen(vm)
-                                2 -> PublicationQueueScreen(vm)
-                                3 -> RemoteSchedulesScreen(vm)
-                                4 -> RemoteHistoryScreen(vm)
-                                5 -> ProReportsScreen(vm)
-                                else -> ProSettingsScreen(vm)
+                                0 -> PublicacoesScreen(vm)
+                                1 -> ProInteractionsScreen(vm)
+                                2 -> MinhasAutomacoesScreen(vm)
+                                3 -> HistoricoScreen(vm)
+                                4 -> RelatoriosScreen(vm)
+                                5 -> ProSettingsScreen(vm)
+                                6 -> LocalInstagramScreen(vm)
+                                7 -> RemoteSchedulesScreen(vm)
+                                else -> PublicationQueueScreen(vm)
                             }
                         }
                     }

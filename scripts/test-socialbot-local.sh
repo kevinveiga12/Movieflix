@@ -14,6 +14,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/socialbot-pro/android/app/src/main/java/run/velixir/socialbotpro/local/LocalLogic.kt"
 SRC2="$ROOT/socialbot-pro/android/app/src/main/java/run/velixir/socialbotpro/local/LocalInsights.kt"
+SRC3="$ROOT/socialbot-pro/android/app/src/main/java/run/velixir/socialbotpro/local/AutomationEngine.kt"
 TEST="$ROOT/scripts/socialbot-local-tests/LocalLogicTest.kt"
 OUT="${TMPDIR:-/tmp}/movieflix-socialbot-local-tests"
 
@@ -31,7 +32,7 @@ echo "kotlinc: $($KOTLINC -version 2>&1 | head -1)"
 rm -rf "$OUT" && mkdir -p "$OUT"
 
 echo "Compilando…"
-"$KOTLINC" "$SRC" "$SRC2" "$TEST" -include-runtime -d "$OUT/tests.jar" 2>&1 | grep -v '^warning:' || true
+"$KOTLINC" "$SRC" "$SRC2" "$SRC3" "$TEST" -include-runtime -d "$OUT/tests.jar" 2>&1 | grep -v '^warning:' || true
 
 if [ ! -f "$OUT/tests.jar" ]; then
   echo "FALHOU: a compilação não gerou o jar." >&2

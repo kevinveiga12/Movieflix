@@ -76,10 +76,54 @@ fun DashboardScreen(vm: AppViewModel) {
     val message by vm.message.collectAsStateWithLifecycle()
     val messageTag by vm.messageTag.collectAsStateWithLifecycle()
 
+    val localProfile by vm.localProfile.collectAsStateWithLifecycle()
+    val automationConfigs by vm.automationConfigs.collectAsStateWithLifecycle()
+    val engineState by vm.engineState.collectAsStateWithLifecycle()
+    val engineStatus by vm.engineStatus.collectAsStateWithLifecycle()
+    val engineRunningId by vm.engineRunningId.collectAsStateWithLifecycle()
+
     Column(
         Modifier.fillMaxSize().background(BG).padding(16.dp).verticalScroll(rememberScrollState()),
     ) {
         ScreenTitle("Início", "MovieFlix Social Bot PRO")
+
+        // ── Cartão do perfil (dados reais capturados da tela) ──
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = CARD),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(48.dp).background(Color(0xFF23232E), RoundedCornerShape(24.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.AccountCircle, null, tint = ACCENT, modifier = Modifier.size(36.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            localProfile?.username?.let { "@$it" } ?: "Meu Instagram",
+                            color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            if (localProfile == null) "Toque em Meu Instagram para capturar o perfil"
+                            else "${localProfile!!.followers ?: "—"} seguidores · ${localProfile!!.following ?: "—"} seguindo · ${localProfile!!.posts ?: "—"} posts",
+                            color = MUTED, fontSize = 11.sp,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Automações: ${automationConfigs.size} · Motor: ${engineState.name}" +
+                        (engineRunningId?.let { " · #$it" } ?: "") + " · $engineStatus",
+                    color = if (engineState.name == "EXECUTANDO") Color(0xFF7BE0A8) else MUTED,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
 
         // ── Cartão do Instagram Local ──
         val context = LocalContext.current

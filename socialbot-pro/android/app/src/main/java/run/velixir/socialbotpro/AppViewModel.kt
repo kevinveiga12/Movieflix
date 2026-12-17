@@ -721,6 +721,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     followers = snap.followers,
                     following = snap.following,
                     posts = snap.posts,
+                    bio = snap.bio,
                     updatedAt = System.currentTimeMillis(),
                 ),
             )
@@ -779,5 +780,175 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         run.velixir.socialbotpro.local.LocalRunner.limits =
             run.velixir.socialbotpro.local.LocalLimitsPresets.byName(name)
         setMessage("settings", "Limites: $name.")
+    }
+
+    // ── MOTOR DE AUTOMAÇÕES (2.1) ─────────────────────────────────────────────
+
+    val automationConfigs: StateFlow<List<run.velixir.socialbotpro.local.AutomationConfigEntity>> =
+        db.automationConfigs().all()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val automationEvents: StateFlow<List<run.velixir.socialbotpro.local.AutomationEventEntity>> =
+        db.automationEvents().all()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val engineRunningId: StateFlow<Long?> = run.velixir.socialbotpro.local.AutomationRunner.runningId
+    val engineState: StateFlow<run.velixir.socialbotpro.local.AutomationState> =
+        run.velixir.socialbotpro.local.AutomationRunner.state
+    val engineStatus: StateFlow<String> = run.velixir.socialbotpro.local.AutomationRunner.status
+    val engineStepLog: StateFlow<List<String>> = run.velixir.socialbotpro.local.AutomationRunner.stepLog
+    val engineCurrentItem: StateFlow<String?> = run.velixir.socialbotpro.local.AutomationRunner.currentItem
+
+    fun automationItems(id: Long): StateFlow<List<run.velixir.socialbotpro.local.AutomationItemEntity>> =
+        db.automationItems().byAutomation(id)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun createAutomation(
+        name: String,
+        type: run.velixir.socialbotpro.local.AutomationType,
+        orderMode: String,
+        maxItems: Int,
+        intervalSeconds: Int,
+        maxPerHour: Int,
+        maxPerDay: Int,
+        stopOnError: Boolean,
+        messageTemplate: String,
+    ) {
+        if (name.isBlank()) {
+            setMessage("automations", "Informe um nome para a automação.")
+            return
+        }
+        viewModelScope.launch {
+            db.automationConfigs().upsert(
+                run.velixir.socialbotpro.local.AutomationConfigEntity(
+                    name = name.trim(),
+                    type = type.name,
+                    orderMode = orderMode,
+                    maxItems = maxItems,
+                    intervalSeconds = intervalSeconds,
+                    maxPerHour = maxPerHour,
+                    maxPerDay = maxPerDay,
+                    stopOnError = stopOnError,
+                    messageTemplate = messageTemplate,
+                ),
+            )
+            setMessage("automations", "Automação criada.")
+        }
+    }
+
+    fun updateAutomation(config: run.velixir.socialbotpro.local.AutomationConfigEntity) {
+        viewModelScope.launch {
+            db.automationConfigs().upsert(config.copy(updatedAt = System.currentTimeMillis()))
+            setMessage("automations", "Automação atualizada.")
+        }
+    }
+
+    fun duplicateAutomation(config: run.velixir.socialbotpro.local.AutomationConfigEntity) {
+        viewModelScope.launch {
+            val newId = db.automationConfigs().upsert(
+                config.copy(
+                    id = 0,
+                    name = config.name + " (cópia)",
+                    state = run.velixir.socialbotpro.local.AutomationState.PARADA.name,
+                    currentItemId = 0,
+                    lastError = null,
+                    createdAt = System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+            val items = db.automationItems().byAutomationOnce(config.id)
+            if (items.isNotEmpty()) {
+                db.automationItems().upsertAll(
+                    items.map {
+                        it.copy(
+                            id = 0, automationId = newId,
+                            status = run.velixir.socialbotpro.local.ItemStatus.PENDENTE.name,
+                            result = null, error = null, attempts = 0, startedAt = 0, finishedAt = 0,
+                        )
+                    },
+                )
+            }
+            setMessage("automations", "Automação duplicada.")
+        }
+    }
+
+    fun deleteAutomationConfig(id: Long) {
+        viewModelScope.launch {
+            db.automationItems().deleteByAutomation(id)
+            db.automationConfigs().delete(id)
+            setMessage("automations", "Automação excluída.")
+        }
+    }
+
+    fun addAutomationItem(
+        automationId: Long,
+        targetUsername: String,
+        contentRef: String = "",
+        message: String = "",
+    ) {
+        viewModelScope.launch {
+            val existing = db.automationItems().byAutomationOnce(automationId)
+            db.automationItems().upsert(
+                run.velixir.socialbotpro.local.AutomationItemEntity(
+                    automationId = automationId,
+                    position = (existing.maxOfOrNull { it.position } ?: 0) + 1,
+                    targetUsername = targetUsername.trim().removePrefix("@"),
+                    contentRef = contentRef,
+                    message = message,
+                ),
+            )
+            setMessage("automations", "Item adicionado à fila.")
+        }
+    }
+
+    fun addAutomationItemsBulk(automationId: Long, usernames: List<String>) {
+        viewModelScope.launch {
+            val existing = db.automationItems().byAutomationOnce(automationId)
+            var pos = (existing.maxOfOrNull { it.position } ?: 0)
+            val seen = existing.map { it.targetUsername.lowercase() }.toMutableSet()
+            val toAdd = mutableListOf<run.velixir.socialbotpro.local.AutomationItemEntity>()
+            for (u in usernames) {
+                val clean = u.trim().removePrefix("@")
+                if (clean.isBlank() || !seen.add(clean.lowercase())) continue
+                pos++
+                toAdd.add(
+                    run.velixir.socialbotpro.local.AutomationItemEntity(
+                        automationId = automationId, position = pos, targetUsername = clean,
+                    ),
+                )
+            }
+            if (toAdd.isNotEmpty()) db.automationItems().upsertAll(toAdd)
+            setMessage("automations", "${toAdd.size} itens adicionados à fila.")
+        }
+    }
+
+    fun removeAutomationItem(id: Long) {
+        viewModelScope.launch { db.automationItems().delete(id) }
+    }
+
+    fun resetAutomationFailed(automationId: Long) {
+        viewModelScope.launch {
+            db.automationItems().resetFailed(automationId)
+            setMessage("automations", "Itens com falha reenfileirados.")
+        }
+    }
+
+    fun startAutomation(id: Long) {
+        run.velixir.socialbotpro.local.AutomationRunner.start(getApplication(), id)
+    }
+
+    fun pauseAutomation() {
+        run.velixir.socialbotpro.local.AutomationRunner.pause(getApplication())
+    }
+
+    fun resumeAutomation() {
+        run.velixir.socialbotpro.local.AutomationRunner.resume(getApplication())
+    }
+
+    fun stopAutomation() {
+        run.velixir.socialbotpro.local.AutomationRunner.stop(getApplication())
+    }
+
+    fun clearAutomationEvents() {
+        viewModelScope.launch { db.automationEvents().clear() }
     }
 }

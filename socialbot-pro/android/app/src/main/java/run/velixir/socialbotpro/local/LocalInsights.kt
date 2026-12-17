@@ -81,12 +81,25 @@ object ProfileParser {
                 !n.contains("explorar") && !n.contains("pesquisar") && !n.contains("inicio") &&
                 !n.contains("notificac") && !n.contains("configura")
         }
+        val bio = texts.firstOrNull { t ->
+            val n = LocalText.norm(t)
+            t.length in 8..160 && !t.startsWith("@") &&
+                !n.contains("seguidor") && !n.contains("seguindo") && !n.contains("publicac") &&
+                !n.contains("editar perfil") && !n.contains("compartilhar") && !n.contains("adicionar") &&
+                !n.contains("mensagem") && !n.contains("seguir") && !n.contains("following") &&
+                !n.contains("followers") && !n.contains("posts") && !n.contains("story") &&
+                !n.contains("reels") && !n.contains("explorar") && !n.contains("pesquisar") &&
+                !n.contains("inicio") && !n.contains("notificac") && !n.contains("configura") &&
+                !n.contains("curtir") && !n.contains("comentar") && !n.contains("compartilhar") &&
+                t != fullName
+        }
         return ProfileSnapshot(
             username = username,
             fullName = fullName,
             followers = followers,
             following = following,
             posts = posts,
+            bio = bio,
         )
     }
 }
