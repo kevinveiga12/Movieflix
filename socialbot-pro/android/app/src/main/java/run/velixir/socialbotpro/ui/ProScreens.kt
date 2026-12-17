@@ -630,14 +630,42 @@ fun ProSettingsScreen(vm: AppViewModel) {
 
         Spacer(Modifier.height(8.dp))
         PCard {
+            val eventCount by vm.localEventCount.collectAsStateWithLifecycle()
+            val lastEventAt by vm.localLastEventAt.collectAsStateWithLifecycle()
+            val lastError by vm.localLastError.collectAsStateWithLifecycle()
+            val screen by vm.localScreen.collectAsStateWithLifecycle()
+            val fmt = remember { java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale("pt", "BR")) }
             Text("Diagnóstico", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Text("Instagram instalado: ${if (LocalBridge.isInstagramInstalled(context)) "sim" else "não"}", color = PMUTED, fontSize = 12.sp)
+            Text("Serviço declarado no manifesto: sim", color = PMUTED, fontSize = 12.sp)
             Text("Acessibilidade ativada: ${if (LocalBridge.isEnabledInSettings(context)) "sim" else "não"}", color = PMUTED, fontSize = 12.sp)
-            Text("Serviço conectado: ${if (connected) "sim" else "não"}", color = PMUTED, fontSize = 12.sp)
+            Text("Serviço conectado (instância ativa): ${if (connected) "sim" else "não"}", color = PMUTED, fontSize = 12.sp)
+            Text("Eventos recebidos: $eventCount", color = PMUTED, fontSize = 12.sp)
+            Text("Último evento: ${if (lastEventAt > 0) fmt.format(java.util.Date(lastEventAt)) else "nenhum"}", color = PMUTED, fontSize = 12.sp)
+            Text("Tela detectada: ${screen.name}", color = PMUTED, fontSize = 12.sp)
             Text("Perfil capturado: ${profile?.username?.let { "@$it" } ?: "—"}", color = PMUTED, fontSize = 12.sp)
+            if (!lastError.isNullOrBlank()) {
+                Text("Último erro: $lastError", color = PWARN, fontSize = 11.sp)
+            }
             Spacer(Modifier.height(6.dp))
             OutlinedButton(onClick = { LocalBridge.openAccessibilitySettings(context) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Abrir Acessibilidade do Android", fontSize = 11.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            OutlinedButton(
+                onClick = {
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, "Diagnóstico Social Bot PRO")
+                        putExtra(android.content.Intent.EXTRA_TEXT, vm.diagnosticReport())
+                    }
+                    try {
+                        context.startActivity(android.content.Intent.createChooser(send, "Enviar diagnóstico"))
+                    } catch (_: Exception) {}
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Compartilhar diagnóstico", fontSize = 11.sp)
             }
         }
 

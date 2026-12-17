@@ -77,6 +77,81 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var instance: AppDatabase? = null
 
+        /**
+         * 1 → 2: tabelas remotas (espelho do backend) e conta do Instagram.
+         * Antes da 2.0 o banco usava fallbackToDestructiveMigration(); quem
+         * atualizava de 1.x para 2.x perdia o caminho de migração e o Room
+         * lançava IllegalStateException ao abrir o banco (app fechava na hora).
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ig_account` (" +
+                        "`id` TEXT NOT NULL, `igUserId` TEXT NOT NULL, `username` TEXT NOT NULL, " +
+                        "`name` TEXT, `profilePictureUrl` TEXT, `followersCount` INTEGER, " +
+                        "`followsCount` INTEGER, `mediaCount` INTEGER, `connectedAt` TEXT NOT NULL, " +
+                        "`expiresAt` INTEGER NOT NULL, `tokenStatus` TEXT NOT NULL, " +
+                        "`lastSyncAt` TEXT, `lastSyncError` TEXT, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ig_posts` (" +
+                        "`id` TEXT NOT NULL, `caption` TEXT, `mediaType` TEXT, `mediaUrl` TEXT, " +
+                        "`thumbnailUrl` TEXT, `permalink` TEXT, `timestamp` TEXT, " +
+                        "`likeCount` INTEGER, `commentsCount` INTEGER, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `remote_automations` (" +
+                        "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, " +
+                        "`enabled` INTEGER NOT NULL, `keywords` TEXT NOT NULL, `matchMode` TEXT NOT NULL, " +
+                        "`replyText` TEXT NOT NULL, `privateReplyText` TEXT NOT NULL, " +
+                        "`intervalSeconds` INTEGER NOT NULL, `startTime` TEXT NOT NULL, " +
+                        "`endTime` TEXT NOT NULL, `maxTasks` INTEGER NOT NULL, " +
+                        "`updatedAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `remote_queues` (" +
+                        "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `captionMode` TEXT NOT NULL, " +
+                        "`singleCaption` TEXT NOT NULL, `captionBank` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, `currentIndex` INTEGER NOT NULL, " +
+                        "`itemsJson` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `remote_schedules` (" +
+                        "`id` TEXT NOT NULL, `name` TEXT NOT NULL, `automationId` TEXT, " +
+                        "`queueId` TEXT, `mediaUrl` TEXT, `mediaType` TEXT, `caption` TEXT, " +
+                        "`runAt` INTEGER NOT NULL, `status` TEXT NOT NULL, " +
+                        "`updatedAt` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `remote_history` (" +
+                        "`id` TEXT NOT NULL, `timestamp` TEXT NOT NULL, `account` TEXT NOT NULL, " +
+                        "`operation` TEXT NOT NULL, `result` TEXT NOT NULL, `status` TEXT, " +
+                        "`httpStatus` INTEGER, `metaCode` TEXT, `externalId` TEXT, " +
+                        "`error` TEXT, `detail` TEXT, PRIMARY KEY(`id`))",
+                )
+            }
+        }
+
+        /** 2 → 3: modo INSTAGRAM LOCAL (tarefas e histórico de ações). */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `local_tasks` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, " +
+                        "`targetUsername` TEXT NOT NULL, `message` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, `requiresConfirmation` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `startedAt` INTEGER NOT NULL, " +
+                        "`finishedAt` INTEGER NOT NULL, `error` TEXT, `attempts` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `local_action_log` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `taskId` INTEGER NOT NULL, " +
+                        "`timestamp` INTEGER NOT NULL, `action` TEXT NOT NULL, " +
+                        "`result` TEXT NOT NULL, `detail` TEXT)",
+                )
+            }
+        }
+
         /** 3 → 4: tabelas novas do Social Bot PRO 2.0 (perfil, snapshots, mensagens). */
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -146,7 +221,13 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "socialbot.db",
-                ).addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
+                ).addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                ).build().also { instance = it }
             }
     }
 }

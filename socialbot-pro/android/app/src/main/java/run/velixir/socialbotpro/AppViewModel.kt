@@ -635,6 +635,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val localStepLog: StateFlow<List<String>> = run.velixir.socialbotpro.local.LocalRunner.stepLog
     val localScreen: StateFlow<run.velixir.socialbotpro.local.LocalScreen> = run.velixir.socialbotpro.local.LocalBridge.screen
     val localAccessibilityConnected: StateFlow<Boolean> = run.velixir.socialbotpro.local.LocalBridge.connected
+    val localEventCount: StateFlow<Int> = run.velixir.socialbotpro.local.LocalBridge.eventCount
+    val localLastEventAt: StateFlow<Long> = run.velixir.socialbotpro.local.LocalBridge.lastEventAt
+    val localLastError: StateFlow<String?> = run.velixir.socialbotpro.local.LocalBridge.lastError
+
+    /** Texto de diagnóstico copiável (para o usuário enviar os registros do aparelho). */
+    fun diagnosticReport(): String {
+        val app = getApplication<Application>()
+        val bridge = run.velixir.socialbotpro.local.LocalBridge
+        val fmt = java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss", java.util.Locale("pt", "BR"))
+        val lastAt = bridge.lastEventAt.value
+        val sb = StringBuilder()
+        sb.appendLine("MovieFlix Social Bot PRO — diagnóstico")
+        sb.appendLine("Versão: ${run.velixir.socialbotpro.BuildConfig.VERSION_NAME} (${run.velixir.socialbotpro.BuildConfig.VERSION_CODE})")
+        sb.appendLine("Android: ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT}) · ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+        sb.appendLine("Instagram instalado: ${bridge.isInstagramInstalled(app)}")
+        sb.appendLine("Serviço declarado no manifesto: sim (LocalInstagramService)")
+        sb.appendLine("Acessibilidade ativada nas configurações: ${bridge.isEnabledInSettings(app)}")
+        sb.appendLine("Serviço conectado (instância ativa): ${bridge.isConnected()}")
+        sb.appendLine("Eventos recebidos: ${bridge.eventCount.value}")
+        sb.appendLine("Último evento: ${if (lastAt > 0) fmt.format(java.util.Date(lastAt)) else "nenhum"}")
+        sb.appendLine("Tela detectada: ${bridge.screen.value.name}")
+        sb.appendLine("Textos visíveis lidos: ${bridge.visibleTexts.value.size}")
+        sb.appendLine("Último erro: ${bridge.lastError.value ?: "nenhum"}")
+        sb.appendLine("Motor: ${run.velixir.socialbotpro.local.AutomationRunner.state.value.name} · ${run.velixir.socialbotpro.local.AutomationRunner.status.value}")
+        sb.appendLine("Automação em execução: ${run.velixir.socialbotpro.local.AutomationRunner.runningId.value ?: "nenhuma"}")
+        sb.appendLine("Última ação: ${bridge.lastAction.value.ifBlank { "—" }}")
+        return sb.toString()
+    }
 
     fun addLocalTask(
         type: run.velixir.socialbotpro.local.LocalTaskType,

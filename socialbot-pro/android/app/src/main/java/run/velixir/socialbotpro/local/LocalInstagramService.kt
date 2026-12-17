@@ -49,7 +49,12 @@ class LocalInstagramService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg != LocalBridge.INSTAGRAM_PACKAGE) return
-        val root = rootInActiveWindow ?: return
+        LocalBridge.onEventReceived()
+        val root = rootInActiveWindow
+        if (root == null) {
+            LocalBridge.onEventError("Evento recebido, mas rootInActiveWindow veio nulo (janela do Instagram não acessível).")
+            return
+        }
         val texts = LocalBridge.collectTexts(root)
         LocalBridge.onScreenTexts(texts)
     }
@@ -89,9 +94,20 @@ object LocalBridge {
     private val _lastAction = MutableStateFlow("")
     val lastAction: StateFlow<String> = _lastAction.asStateFlow()
 
+    // ── Diagnóstico (2.1.1): evidência de que o serviço recebe eventos ──
+    private val _eventCount = MutableStateFlow(0)
+    val eventCount: StateFlow<Int> = _eventCount.asStateFlow()
+
+    private val _lastEventAt = MutableStateFlow(0L)
+    val lastEventAt: StateFlow<Long> = _lastEventAt.asStateFlow()
+
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
     fun attach(s: LocalInstagramService) {
         service = s
         _connected.value = true
+        _lastError.value = null
     }
 
     fun detach() {
@@ -99,6 +115,15 @@ object LocalBridge {
         _connected.value = false
         _screen.value = LocalScreen.DESCONHECIDA
         _visibleTexts.value = emptyList()
+    }
+
+    fun onEventReceived() {
+        _eventCount.value = _eventCount.value + 1
+        _lastEventAt.value = System.currentTimeMillis()
+    }
+
+    fun onEventError(message: String) {
+        _lastError.value = message
     }
 
     fun onScreenTexts(texts: List<String>) {
