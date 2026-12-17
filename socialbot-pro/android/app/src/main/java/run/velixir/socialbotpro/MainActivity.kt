@@ -87,9 +87,10 @@ class MainActivity : ComponentActivity() {
         }
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val body = JSONObject().put("ticket", ticket).put("state", state)
-                val session = SocialBotApi.claimOAuth(this@MainActivity, body)
-                SocialBotApi.connectAccount(this@MainActivity, session)
+                val session = run.velixir.socialbotpro.data.SocialBotMetaApi.claimOAuth(
+                    this@MainActivity, ticket, state,
+                )
+                run.velixir.socialbotpro.data.SocialBotMetaApi.connectAccount(this@MainActivity, session)
                 runOnUiThread {
                     vm.clearOAuthError()
                     vm.refreshAccount()

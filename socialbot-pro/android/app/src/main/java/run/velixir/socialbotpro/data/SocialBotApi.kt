@@ -64,11 +64,15 @@ object SocialBotApi {
         }
     }
 
-    /** Troca o ticket de uso único do OAuth pela sessão do Instagram. */
+    /**
+     * Troca o ticket de uso único do OAuth EXCLUSIVO do Social Bot PRO pela
+     * sessão do Instagram. O endpoint é `/api/socialbot/instagram/oauth/claim`
+     * (não usa o callback nem as rotas do MovieFlix).
+     */
     suspend fun claimOAuth(context: Context, body: JSONObject): JSONObject =
         withContext(Dispatchers.IO) {
             val req = Request.Builder()
-                .url("$base/api/instagram/claim")
+                .url("$base/api/socialbot/instagram/oauth/claim")
                 .post(body.toString().toRequestBody(jsonType))
                 .build()
             client.newCall(req).execute().use { res ->
@@ -84,7 +88,7 @@ object SocialBotApi {
     // ── Conta / perfil ───────────────────────────────────────────────────────
 
     suspend fun getAccount(context: Context): JSONObject? {
-        val json = call(context, "GET", "/api/socialbot/instagram/account")
+        val json = call(context, "GET", "/api/socialbot/meta/account")
         return json.optJSONObject("account")
     }
 
@@ -95,25 +99,25 @@ object SocialBotApi {
             .put("username", session.optString("username"))
             .put("profilePictureUrl", session.optString("profilePictureUrl"))
             .put("expiresAtMs", session.optLong("expiresAtMs"))
-        return call(context, "POST", "/api/socialbot/instagram/connect", body).optJSONObject("account")
+        return call(context, "POST", "/api/socialbot/meta/account/connect", body).optJSONObject("account")
             ?: JSONObject()
     }
 
     suspend fun disconnectAccount(context: Context) {
-        call(context, "POST", "/api/socialbot/instagram/disconnect")
+        call(context, "POST", "/api/socialbot/meta/account/disconnect")
     }
 
     suspend fun syncAccount(context: Context): JSONObject {
-        return call(context, "POST", "/api/socialbot/instagram/sync").optJSONObject("account") ?: JSONObject()
+        return call(context, "POST", "/api/socialbot/meta/account/sync").optJSONObject("account") ?: JSONObject()
     }
 
     suspend fun getPosts(context: Context, limit: Int = 12, after: String? = null): JSONObject {
         val q = if (after.isNullOrBlank()) "?limit=$limit" else "?limit=$limit&after=$after"
-        return call(context, "GET", "/api/socialbot/instagram/posts$q")
+        return call(context, "GET", "/api/socialbot/meta/account/posts$q")
     }
 
     suspend fun refreshToken(context: Context): JSONObject {
-        return call(context, "POST", "/api/socialbot/instagram/refresh-token").optJSONObject("account") ?: JSONObject()
+        return call(context, "POST", "/api/socialbot/meta/account/refresh-token").optJSONObject("account") ?: JSONObject()
     }
 
     // ── Automações ───────────────────────────────────────────────────────────

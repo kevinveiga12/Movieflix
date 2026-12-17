@@ -590,6 +590,19 @@ fun ProSettingsScreen(vm: AppViewModel) {
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { granted -> notifGranted = granted }
     var preset by remember { mutableStateOf("padrao") }
+    var showMeta by remember { mutableStateOf(false) }
+
+    if (showMeta) {
+        Column(Modifier.fillMaxSize().background(PBG)) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                OutlinedButton(onClick = { showMeta = false }) { Text("Voltar") }
+                Spacer(Modifier.width(10.dp))
+                Text("Integração Meta", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+            MetaIntegrationScreen(vm)
+        }
+        return
+    }
 
     Column(Modifier.fillMaxSize().background(PBG).padding(16.dp).verticalScroll(rememberScrollState())) {
         PTitle("Configurações", "Conta, permissões, execução e diagnóstico")
@@ -599,6 +612,16 @@ fun ProSettingsScreen(vm: AppViewModel) {
             Text("Versão: ${run.velixir.socialbotpro.BuildConfig.VERSION_NAME} (${run.velixir.socialbotpro.BuildConfig.VERSION_CODE})", color = PMUTED, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             OutlinedButton(onClick = { vm.logout() }) { Text("Sair da conta") }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        PCard {
+            Text("Integração oficial Meta / Instagram", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("OAuth próprio do Social Bot PRO, permissões, webhook e diagnóstico.", color = PMUTED, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            Button(onClick = { showMeta = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Abrir integração Meta / Instagram")
+            }
         }
 
         Spacer(Modifier.height(8.dp))

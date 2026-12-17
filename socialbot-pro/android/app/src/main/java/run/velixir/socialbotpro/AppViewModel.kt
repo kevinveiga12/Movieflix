@@ -365,7 +365,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _oauthInProgress.value = true
         val state = run.velixir.socialbotpro.auth.SocialBotAuth.newOAuthState()
         run.velixir.socialbotpro.auth.SocialBotAuth.savePendingOAuthState(ctx, state)
-        val url = "${run.velixir.socialbotpro.BuildConfig.SERVER_URL.trimEnd('/')}/api/instagram/authorize?state=$state&client=socialbotpro"
+        val url = run.velixir.socialbotpro.data.SocialBotMetaApi.authorizeUrl(state)
         try {
             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
             intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)

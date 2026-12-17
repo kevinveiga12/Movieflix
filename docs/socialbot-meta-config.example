@@ -1,0 +1,49 @@
+# ── INTEGRAÇÃO OFICIAL META / INSTAGRAM — SOCIAL BOT PRO ─────────────────────
+# Copie para o ambiente do servidor (Velixir) e preencha os valores.
+# NUNCA comite este arquivo preenchido. NUNCA coloque segredos no APK.
+#
+# App Meta: Instapublisher · App ID 1646084620598586 · modo Desenvolvimento
+# Produtos: Login do Facebook para Empresas + Instagram
+#
+# O Social Bot PRO tem OAuth PRÓPRIO. NÃO reutilize o callback do MovieFlix
+# (https://movieflix.velixir.run/api/instagram/callback).
+
+# Identificador público do app Meta (pode ficar no APK; aqui é lido pelo servidor).
+META_APP_ID=1646084620598586
+
+# SEGREDO — somente no servidor. Nunca no APK, repositório, logs ou respostas.
+META_APP_SECRET=CONFIGURAR_NO_BACKEND
+
+# Versão da Graph API usada nas chamadas.
+META_GRAPH_VERSION=v21.0
+
+# URL pública do servidor (base dos callbacks abaixo).
+PUBLIC_BASE_URL=https://movieflix.velixir.run
+
+# ── URLs que precisam ser cadastradas no painel Meta ─────────────────────────
+# 1) URI de redirecionamento OAuth válida (Login do Facebook para Empresas):
+#    https://movieflix.velixir.run/api/socialbot/instagram/oauth/callback
+#    (derivada de PUBLIC_BASE_URL; pode ser sobrescrita abaixo)
+# SOCIALBOT_META_REDIRECT_URI=https://movieflix.velixir.run/api/socialbot/instagram/oauth/callback
+
+# 2) URL de desautorização (derivada de PUBLIC_BASE_URL):
+#    https://movieflix.velixir.run/api/socialbot/instagram/deauthorize
+# 3) URL de solicitação de exclusão de dados (derivada de PUBLIC_BASE_URL):
+#    https://movieflix.velixir.run/api/socialbot/instagram/data-deletion
+# 4) URL de callback dos webhooks (derivada de PUBLIC_BASE_URL):
+#    https://movieflix.velixir.run/api/socialbot/instagram/webhook
+# 5) Token de verificação dos webhooks — SEGREDO, somente no servidor:
+META_WEBHOOK_VERIFY_TOKEN=CONFIGURAR_SEGREDO
+
+# 6) URI de retorno nativa do Android (já registrada no AndroidManifest):
+SOCIALBOT_ANDROID_RETURN_URI=run.velixir.socialbotpro://oauth
+
+# 7) Modo do app Meta: development | live
+SOCIALBOT_META_MODE=development
+
+# 8) Chave de cifra dos tokens do Instagram no servidor (opcional; se ausente
+#    usa META_APP_SECRET). Defina uma chave aleatória longa em produção.
+# SOCIALBOT_TOKEN_KEY=CONFIGURAR_SEGREDO
+
+# 9) URL de política de privacidade (exigida pela Meta para ir a Ao vivo):
+# SOCIALBOT_PRIVACY_POLICY_URL=DEFINIR_URL_PUBLICA

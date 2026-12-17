@@ -63,6 +63,11 @@ jobs:
           unzip -q -o /tmp/kotlin.zip -d /opt/kotlinc
           KOTLINC=/opt/kotlinc/kotlinc/bin/kotlinc bash scripts/test-socialbot-local.sh
 
+      - name: Testes da integração oficial Meta / Instagram (Node)
+        run: |
+          node scripts/test-socialbot-meta.mjs
+          node scripts/test-socialbot-meta-routes.mjs
+
       - name: Preparar chave de assinatura
         run: |
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
