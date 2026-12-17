@@ -39,6 +39,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == run.velixir.socialbotpro.v3.InstagramWebViewManager.FILE_CHOOSER_REQUEST) {
+            val uris: Array<android.net.Uri>? = when {
+                data?.clipData != null -> {
+                    val c = data.clipData!!
+                    Array(c.itemCount) { i -> c.getItemAt(i).uri }
+                }
+                data?.data != null -> arrayOf(data.data!!)
+                else -> null
+            }
+            run.velixir.socialbotpro.v3.InstagramWebViewManager.onFileChooserResult(uris)
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

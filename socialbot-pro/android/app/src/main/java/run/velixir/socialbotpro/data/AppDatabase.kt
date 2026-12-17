@@ -20,6 +20,24 @@ import run.velixir.socialbotpro.local.AutomationEventEntity
 import run.velixir.socialbotpro.local.AutomationConfigDao
 import run.velixir.socialbotpro.local.AutomationItemDao
 import run.velixir.socialbotpro.local.AutomationEventDao
+import run.velixir.socialbotpro.v3.InstagramSessionStateEntity
+import run.velixir.socialbotpro.v3.AutomationV3Entity
+import run.velixir.socialbotpro.v3.AutomationTaskV3Entity
+import run.velixir.socialbotpro.v3.AutomationEventV3Entity
+import run.velixir.socialbotpro.v3.MediaItemEntity
+import run.velixir.socialbotpro.v3.PublicationDraftEntity
+import run.velixir.socialbotpro.v3.PublicationQueueEntity
+import run.velixir.socialbotpro.v3.MessageTemplateV3Entity
+import run.velixir.socialbotpro.v3.ProfileCollectionEntity
+import run.velixir.socialbotpro.v3.V3SessionDao
+import run.velixir.socialbotpro.v3.V3AutomationDao
+import run.velixir.socialbotpro.v3.V3TaskDao
+import run.velixir.socialbotpro.v3.V3EventDao
+import run.velixir.socialbotpro.v3.V3MediaDao
+import run.velixir.socialbotpro.v3.V3DraftDao
+import run.velixir.socialbotpro.v3.V3PublicationQueueDao
+import run.velixir.socialbotpro.v3.V3MessageTemplateDao
+import run.velixir.socialbotpro.v3.V3ProfileCollectionDao
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
@@ -46,8 +64,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutomationConfigEntity::class,
         AutomationItemEntity::class,
         AutomationEventEntity::class,
+        InstagramSessionStateEntity::class,
+        AutomationV3Entity::class,
+        AutomationTaskV3Entity::class,
+        AutomationEventV3Entity::class,
+        MediaItemEntity::class,
+        PublicationDraftEntity::class,
+        PublicationQueueEntity::class,
+        MessageTemplateV3Entity::class,
+        ProfileCollectionEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -72,6 +99,15 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun automationConfigs(): AutomationConfigDao
     abstract fun automationItems(): AutomationItemDao
     abstract fun automationEvents(): AutomationEventDao
+    abstract fun v3Session(): V3SessionDao
+    abstract fun v3Automations(): V3AutomationDao
+    abstract fun v3Tasks(): V3TaskDao
+    abstract fun v3Events(): V3EventDao
+    abstract fun v3Media(): V3MediaDao
+    abstract fun v3Drafts(): V3DraftDao
+    abstract fun v3PublicationQueue(): V3PublicationQueueDao
+    abstract fun v3MessageTemplates(): V3MessageTemplateDao
+    abstract fun v3ProfileCollections(): V3ProfileCollectionDao
 
     companion object {
         @Volatile
@@ -215,6 +251,69 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 6 → 7: Social Bot PRO 3.0 (WebView, automações, mídias, relatórios). */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `v3_session_state` (" +
+                        "`id` INTEGER NOT NULL, `state` TEXT NOT NULL, `username` TEXT, " +
+                        "`fullName` TEXT, `profilePicUrl` TEXT, `detail` TEXT, " +
+                        "`lastUpdate` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `v3_automations` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`description` TEXT NOT NULL, `kind` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+                        "`settingsJson` TEXT NOT NULL, `state` TEXT NOT NULL, " +
+                        "`currentTaskId` INTEGER NOT NULL, `lastError` TEXT, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `v3_tasks` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `automationId` INTEGER NOT NULL, " +
+                        "`position` INTEGER NOT NULL, `title` TEXT NOT NULL, `target` TEXT NOT NULL, " +
+                        "`payload` TEXT NOT NULL, `status` TEXT NOT NULL, `result` TEXT, `error` TEXT, " +
+                        "`attempts` INTEGER NOT NULL, `startedAt` INTEGER NOT NULL, `finishedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `v3_events` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestamp` INTEGER NOT NULL, " +
+                        "`automationId` INTEGER NOT NULL, `automationName` TEXT NOT NULL, " +
+                        "`action` TEXT NOT NULL, `result` TEXT NOT NULL, `detail` TEXT, " +
+                        "`durationMs` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `v3_media_items` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uri` TEXT NOT NULL, " +
+                        "`fileName` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `sizeBytes` INTEGER NOT NULL, " +
+                        "`durationMs` INTEGER NOT NULL, `caption` TEXT NOT NULL, `hashtags` TEXT NOT NULL, " +
+                        "`position` INTEGER NOT NULL, `state` TEXT NOT NULL, `result` TEXT, " +
+                        "`createdAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `v3_publication_drafts` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mediaItemId` INTEGER NOT NULL, " +
+                        "`caption` TEXT NOT NULL, `hashtags` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `v3_publication_queue` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `mediaItemId` INTEGER NOT NULL, " +
+                        "`position` INTEGER NOT NULL, `state` TEXT NOT NULL, `result` TEXT, " +
+                        "`updatedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `v3_message_templates` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`body` TEXT NOT NULL, `category` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `v3_profile_collections` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`usernamesJson` TEXT NOT NULL, `note` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)",
+                )
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -227,6 +326,7 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
+                    MIGRATION_6_7,
                 ).build().also { instance = it }
             }
     }

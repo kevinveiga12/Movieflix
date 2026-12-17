@@ -979,4 +979,153 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearAutomationEvents() {
         viewModelScope.launch { db.automationEvents().clear() }
     }
+
+    // ── Social Bot PRO 3.0 ──────────────────────────────────────────────────
+    val v3Session: StateFlow<run.velixir.socialbotpro.v3.SessionSnapshot> =
+        run.velixir.socialbotpro.v3.InstagramSessionManager.snapshot
+    val v3Automations: StateFlow<List<run.velixir.socialbotpro.v3.AutomationV3Entity>> =
+        db.v3Automations().all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val v3Events: StateFlow<List<run.velixir.socialbotpro.v3.AutomationEventV3Entity>> =
+        db.v3Events().all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val v3Media: StateFlow<List<run.velixir.socialbotpro.v3.MediaItemEntity>> =
+        db.v3Media().all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val v3Templates: StateFlow<List<run.velixir.socialbotpro.v3.MessageTemplateV3Entity>> =
+        db.v3MessageTemplates().all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val v3Collections: StateFlow<List<run.velixir.socialbotpro.v3.ProfileCollectionEntity>> =
+        db.v3ProfileCollections().all().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val v3EngineRunningId: StateFlow<Long?> = run.velixir.socialbotpro.v3.AutomationEngineV3.runningId
+    val v3EngineState: StateFlow<run.velixir.socialbotpro.v3.V3AutomationState> =
+        run.velixir.socialbotpro.v3.AutomationEngineV3.state
+    val v3EngineStatus: StateFlow<String> = run.velixir.socialbotpro.v3.AutomationEngineV3.status
+    val v3EngineCurrent: StateFlow<String?> = run.velixir.socialbotpro.v3.AutomationEngineV3.currentTask
+    val v3EngineLog: StateFlow<List<String>> = run.velixir.socialbotpro.v3.AutomationEngineV3.log
+
+    fun v3Tasks(id: Long): StateFlow<List<run.velixir.socialbotpro.v3.AutomationTaskV3Entity>> =
+        db.v3Tasks().byAutomation(id)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun v3CreateAutomation(
+        name: String,
+        description: String,
+        kind: run.velixir.socialbotpro.v3.V3AutomationKind,
+        settings: run.velixir.socialbotpro.v3.V3AutomationSettings,
+    ) {
+        if (name.isBlank()) { setMessage("v3", "Informe um nome para a automação."); return }
+        viewModelScope.launch {
+            db.v3Automations().upsert(
+                run.velixir.socialbotpro.v3.AutomationV3Entity(
+                    name = name.trim(), description = description.trim(), kind = kind.name,
+                    category = kind.label,
+                    settingsJson = run.velixir.socialbotpro.v3.AutomationEngineV3.settingsJson(settings),
+                ),
+            )
+            setMessage("v3", "Automação criada.")
+        }
+    }
+
+    fun v3UpdateAutomation(entity: run.velixir.socialbotpro.v3.AutomationV3Entity) {
+        viewModelScope.launch {
+            db.v3Automations().upsert(entity.copy(updatedAt = System.currentTimeMillis()))
+            setMessage("v3", "Automação atualizada.")
+        }
+    }
+
+    fun v3DeleteAutomation(id: Long) {
+        viewModelScope.launch {
+            db.v3Tasks().deleteByAutomation(id)
+            db.v3Automations().delete(id)
+            setMessage("v3", "Automação excluída.")
+        }
+    }
+
+    fun v3AddTask(automationId: Long, title: String, target: String, payload: String = "") {
+        viewModelScope.launch {
+            val existing = db.v3Tasks().byAutomationOnce(automationId)
+            db.v3Tasks().upsert(
+                run.velixir.socialbotpro.v3.AutomationTaskV3Entity(
+                    automationId = automationId,
+                    position = (existing.maxOfOrNull { it.position } ?: 0) + 1,
+                    title = title.trim(), target = target.trim().removePrefix("@"), payload = payload,
+                ),
+            )
+            setMessage("v3", "Tarefa adicionada à fila.")
+        }
+    }
+
+    fun v3AddTasksBulk(automationId: Long, targets: List<String>) {
+        viewModelScope.launch {
+            val existing = db.v3Tasks().byAutomationOnce(automationId)
+            var pos = existing.maxOfOrNull { it.position } ?: 0
+            val seen = existing.map { it.target.lowercase() }.toMutableSet()
+            val toAdd = mutableListOf<run.velixir.socialbotpro.v3.AutomationTaskV3Entity>()
+            for (t in targets) {
+                val clean = t.trim().removePrefix("@")
+                if (clean.isBlank() || !seen.add(clean.lowercase())) continue
+                pos++
+                toAdd.add(
+                    run.velixir.socialbotpro.v3.AutomationTaskV3Entity(
+                        automationId = automationId, position = pos, title = clean, target = clean,
+                    ),
+                )
+            }
+            if (toAdd.isNotEmpty()) db.v3Tasks().upsertAll(toAdd)
+            setMessage("v3", "${toAdd.size} tarefas adicionadas.")
+        }
+    }
+
+    fun v3RemoveTask(id: Long) { viewModelScope.launch { db.v3Tasks().delete(id) } }
+
+    fun v3ConfirmTask(id: Long) {
+        viewModelScope.launch {
+            db.v3Tasks().setStatus(id, run.velixir.socialbotpro.v3.V3TaskStatus.PENDENTE.name, null, null, 0)
+            setMessage("v3", "Tarefa confirmada.")
+        }
+    }
+
+    fun v3Start(id: Long) { run.velixir.socialbotpro.v3.AutomationEngineV3.start(getApplication(), id) }
+    fun v3Pause() { run.velixir.socialbotpro.v3.AutomationEngineV3.pause(getApplication()) }
+    fun v3Resume() { run.velixir.socialbotpro.v3.AutomationEngineV3.resume(getApplication()) }
+    fun v3Stop() { run.velixir.socialbotpro.v3.AutomationEngineV3.stop(getApplication()) }
+
+    fun v3RefreshSession() { run.velixir.socialbotpro.v3.InstagramSessionManager.refresh(getApplication()) }
+    fun v3CaptureProfile() { run.velixir.socialbotpro.v3.InstagramSessionManager.captureProfileFromPage() }
+    fun v3LogoutInstagram() { run.velixir.socialbotpro.v3.InstagramSessionManager.logout(getApplication()) }
+
+    fun v3AddMedia(items: List<run.velixir.socialbotpro.v3.MediaQueueItem>) {
+        run.velixir.socialbotpro.v3.MediaQueueManager.addMedia(getApplication(), items)
+    }
+    fun v3UpdateMediaCaption(id: Long, caption: String, hashtags: String) {
+        run.velixir.socialbotpro.v3.MediaQueueManager.updateCaption(getApplication(), id, caption, hashtags)
+    }
+    fun v3RemoveMedia(id: Long) { run.velixir.socialbotpro.v3.MediaQueueManager.remove(getApplication(), id) }
+    fun v3ClearMedia() { run.velixir.socialbotpro.v3.MediaQueueManager.clear(getApplication()) }
+    fun v3PrepareNextMedia() { run.velixir.socialbotpro.v3.MediaQueueManager.prepareNext(getApplication()) }
+    fun v3ConfirmPublished(id: Long) { run.velixir.socialbotpro.v3.MediaQueueManager.confirmPublished(getApplication(), id) }
+    fun v3MarkUnconfirmed(id: Long) { run.velixir.socialbotpro.v3.MediaQueueManager.markUnconfirmed(getApplication(), id) }
+
+    fun v3SaveTemplate(name: String, body: String, category: String) {
+        if (name.isBlank() || body.isBlank()) { setMessage("v3", "Informe nome e texto do modelo."); return }
+        viewModelScope.launch {
+            db.v3MessageTemplates().upsert(
+                run.velixir.socialbotpro.v3.MessageTemplateV3Entity(name = name.trim(), body = body, category = category),
+            )
+            setMessage("v3", "Modelo salvo.")
+        }
+    }
+    fun v3DeleteTemplate(id: Long) { viewModelScope.launch { db.v3MessageTemplates().delete(id) } }
+
+    fun v3SaveCollection(name: String, usernames: List<String>, note: String) {
+        if (name.isBlank()) { setMessage("v3", "Informe um nome para a lista."); return }
+        viewModelScope.launch {
+            db.v3ProfileCollections().upsert(
+                run.velixir.socialbotpro.v3.ProfileCollectionEntity(
+                    name = name.trim(),
+                    usernamesJson = org.json.JSONArray(usernames.map { it.trim().removePrefix("@") }).toString(),
+                    note = note,
+                ),
+            )
+            setMessage("v3", "Lista salva.")
+        }
+    }
+    fun v3DeleteCollection(id: Long) { viewModelScope.launch { db.v3ProfileCollections().delete(id) } }
 }
