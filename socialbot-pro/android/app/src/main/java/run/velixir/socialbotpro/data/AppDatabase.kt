@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import run.velixir.socialbotpro.local.LocalTask
+import run.velixir.socialbotpro.local.LocalActionLog
+import run.velixir.socialbotpro.local.LocalTaskDao
+import run.velixir.socialbotpro.local.LocalActionLogDao
 
 @Database(
     entities = [
@@ -20,8 +24,10 @@ import androidx.room.RoomDatabase
         RemoteQueue::class,
         RemoteSchedule::class,
         RemoteHistory::class,
+        LocalTask::class,
+        LocalActionLog::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -38,6 +44,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun remoteQueues(): RemoteQueueDao
     abstract fun remoteSchedules(): RemoteScheduleDao
     abstract fun remoteHistory(): RemoteHistoryDao
+    abstract fun localTasks(): LocalTaskDao
+    abstract fun localActionLog(): LocalActionLogDao
 
     companion object {
         @Volatile

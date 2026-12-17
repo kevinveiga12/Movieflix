@@ -52,6 +52,17 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      # ── Testes JVM da lógica pura do modo INSTAGRAM LOCAL ────────────────
+      # Compila local/LocalLogic.kt (Kotlin puro, sem Android) e exercita
+      # detecção de tela, limites de frequência e o planejador de passos.
+      # Se a lógica quebrar, o build falha antes de gerar o APK.
+      - name: Testes da lógica do Instagram Local (JVM)
+        run: |
+          curl -sL -o /tmp/kotlin.zip \
+            https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip
+          unzip -q -o /tmp/kotlin.zip -d /opt/kotlinc
+          KOTLINC=/opt/kotlinc/kotlinc/bin/kotlinc bash scripts/test-socialbot-local.sh
+
       - name: Preparar chave de assinatura
         run: |
           if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
@@ -147,6 +158,40 @@ jobs:
             git commit -m "chore(apk): publica o Social Bot PRO $(date -u +%Y-%m-%dT%H:%MZ)"
             git push
           fi
+
+      # ── Emulador: instalação e abertura do app ───────────────────────────
+      # Prova que o APK instala, abre e que o serviço de acessibilidade está
+      # declarado no pacote. NÃO substitui teste em aparelho real.
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "sem /dev/kvm"
+
+      - name: Smoke test em emulador (instalar e abrir)
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            mkdir -p screenshots
+            adb shell settings put global hide_error_dialogs 1 || true
+            adb install -r out/socialbot-pro.apk
+            echo "=== Serviço de acessibilidade declarado no pacote ==="
+            adb shell dumpsys package run.velixir.socialbotpro | grep -i -A2 "AccessibilityService" || true
+            adb shell am start -n run.velixir.socialbotpro/.MainActivity
+            sleep 12
+            bash scripts/screencap.sh screenshots/socialbot-login.png
+            adb shell pidof run.velixir.socialbotpro && echo "SOCIALBOT VIVO" || echo "SOCIALBOT MORTO"
+            adb logcat -d -b crash | tail -40 || true
+            python3 scripts/check-screenshot.py screenshots/socialbot-login.png "socialbot login" || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

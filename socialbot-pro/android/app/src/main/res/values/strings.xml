@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MovieFlix Social Bot PRO</string>
+    <string name="accessibility_service_description">O modo Instagram Local usa este serviço para ler apenas os textos visíveis da tela do Instagram e tocar em elementos visíveis. Ele não pede senha, não lê cookies, tokens ou sessão interna, e só funciona com o Instagram aberto na tela. Ative somente se quiser usar este modo.</string>
 </resources>

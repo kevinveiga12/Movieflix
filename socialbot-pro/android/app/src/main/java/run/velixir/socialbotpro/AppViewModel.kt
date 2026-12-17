@@ -645,4 +645,69 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (_: Exception) {}
         }
     }
+
+    // ── Modo INSTAGRAM LOCAL ────────────────────────────────────────────────
+
+    val localTasks: StateFlow<List<run.velixir.socialbotpro.local.LocalTask>> = db.localTasks().all()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val localLogs: StateFlow<List<run.velixir.socialbotpro.local.LocalActionLog>> = db.localActionLog().all()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val localRunning: StateFlow<Boolean> = run.velixir.socialbotpro.local.LocalRunner.running
+    val localPaused: StateFlow<Boolean> = run.velixir.socialbotpro.local.LocalRunner.paused
+    val localStatus: StateFlow<String> = run.velixir.socialbotpro.local.LocalRunner.status
+    val localStepLog: StateFlow<List<String>> = run.velixir.socialbotpro.local.LocalRunner.stepLog
+    val localScreen: StateFlow<run.velixir.socialbotpro.local.LocalScreen> = run.velixir.socialbotpro.local.LocalBridge.screen
+    val localAccessibilityConnected: StateFlow<Boolean> = run.velixir.socialbotpro.local.LocalBridge.connected
+
+    fun addLocalTask(
+        type: run.velixir.socialbotpro.local.LocalTaskType,
+        targetUsername: String,
+        message: String,
+        requiresConfirmation: Boolean = true,
+    ) {
+        viewModelScope.launch {
+            db.localTasks().upsert(
+                run.velixir.socialbotpro.local.LocalTask(
+                    type = type.name,
+                    targetUsername = targetUsername.trim(),
+                    message = message,
+                    requiresConfirmation = requiresConfirmation,
+                ),
+            )
+            setMessage("local", "Tarefa adicionada ao painel.")
+        }
+    }
+
+    fun confirmLocalTask(id: Long) {
+        run.velixir.socialbotpro.local.LocalRunner.confirm(getApplication(), id)
+    }
+
+    fun cancelLocalTask(id: Long) {
+        run.velixir.socialbotpro.local.LocalRunner.cancelTask(getApplication(), id)
+    }
+
+    fun deleteLocalTask(id: Long) {
+        viewModelScope.launch { db.localTasks().delete(id) }
+    }
+
+    fun startLocalRunner() {
+        run.velixir.socialbotpro.local.LocalRunner.start(getApplication())
+    }
+
+    fun pauseLocalRunner() {
+        run.velixir.socialbotpro.local.LocalRunner.pause()
+    }
+
+    fun resumeLocalRunner() {
+        run.velixir.socialbotpro.local.LocalRunner.resume()
+    }
+
+    fun stopLocalRunner() {
+        run.velixir.socialbotpro.local.LocalRunner.stop(getApplication())
+    }
+
+    fun clearLocalLogs() {
+        viewModelScope.launch { db.localActionLog().clear() }
+    }
 }

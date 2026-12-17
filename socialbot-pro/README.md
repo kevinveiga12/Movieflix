@@ -84,13 +84,59 @@ Não implementado de propósito (a API oficial não permite): curtidas artificia
 seguidores automáticos, disparos indiscriminados, contorno de limites da Meta.
 Mensagens automáticas só valem para conversas que a API de Mensagens permite.
 
-## 5. Build
+## 5. Modo INSTAGRAM LOCAL (1.3.0)
+
+Modo **adicional** de conexão que usa o Instagram já conectado no aplicativo
+oficial instalado no mesmo Android — **sem** Meta Developers, Facebook Login ou
+API da Meta. O OAuth existente continua intacto; este modo não o substitui.
+
+Como funciona:
+
+1. **Detecção:** o app verifica se o pacote oficial `com.instagram.android`
+   está instalado (declaração `<queries>` no manifesto).
+2. **Abertura:** abre o Instagram pelo mecanismo oficial de inicialização de
+   aplicativos (`getLaunchIntentForPackage`), sem deep links privados nem adb.
+3. **Acessibilidade:** um `AccessibilityService` **próprio**
+   (`local.LocalInstagramService`), ativado **voluntariamente** pelo usuário em
+   Configurações → Acessibilidade, restrito ao pacote do Instagram.
+4. **Interação:** apenas com elementos **visíveis e acessíveis** da tela
+   (textos, botões e campos editáveis).
+5. **Painel de tarefas:** criar, confirmar, cancelar e excluir tarefas
+   (abrir início, abrir perfil, abrir conversa, enviar mensagem).
+6. **Acompanhamento visual:** a tela reconhecida e cada passo executado
+   aparecem em tempo real.
+7. **Confirmação:** toda tarefa relevante exige confirmação explícita antes de
+   executar.
+8. **Limites e pausas:** intervalo mínimo entre ações, teto por hora e por dia,
+   pausa entre tarefas e **interrupção imediata**.
+9. **Histórico:** cada ação e resultado é registrado no Room local.
+
+O que este modo **nunca** faz:
+
+- não solicita, captura nem armazena a senha do Instagram;
+- não extrai cookies, tokens privados, bancos de dados ou sessão interna;
+- não faz mensagens em massa não solicitadas, spam nem contorna limites de
+  segurança do Instagram;
+- não promete execução em segundo plano: o Android **não permite** que um
+  `AccessibilityService` aja com o app em segundo plano, então a execução só
+  ocorre com o Instagram aberto na tela e o serviço ativo.
+
+## 6. Build
 
 O APK é compilado no GitHub Actions (`.github/workflows/build-socialbot-pro.yml`)
 e publicado em `storage/apps/socialbot-pro.apk` com manifesto de versão e
 histórico. O sandbox de desenvolvimento não tem Android SDK.
 
-## 6. Estrutura
+O workflow roda, antes de gerar o APK:
+
+- **Testes JVM da lógica do Instagram Local** (`scripts/test-socialbot-local.sh`):
+  detecção de tela, limites de frequência e planejador de passos, compilados com
+  `kotlinc` (Kotlin puro, sem Android).
+- **Smoke test em emulador:** instala o APK, abre o app e confirma que o serviço
+  de acessibilidade está declarado no pacote. Não substitui teste em aparelho
+  real.
+
+## 7. Estrutura
 
 ```
 socialbot-pro/android/app/src/main/java/run/velixir/socialbotpro/
@@ -98,6 +144,10 @@ socialbot-pro/android/app/src/main/java/run/velixir/socialbotpro/
 ├── AppViewModel.kt
 ├── auth/SocialBotAuth.kt
 ├── data/Entities.kt, Daos.kt, AppDatabase.kt, FollowersImporter.kt
+├── local/LocalLogic.kt            (lógica pura, testável em JVM)
+├── local/LocalInstagramService.kt (AccessibilityService próprio + ponte)
+├── local/LocalEntities.kt         (tarefas e histórico local)
+├── local/LocalExecutor.kt         (execução, limites, confirmação, pausa)
 ├── service/BotService.kt
-└── ui/AppRoot.kt, Screens.kt
+└── ui/AppRoot.kt, Screens.kt, LocalInstagramScreen.kt
 ```

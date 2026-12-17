@@ -130,6 +130,7 @@ private val MORE_TABS = listOf(
     Tab("Automações", Icons.Filled.Bolt),
     Tab("Agendamentos", Icons.Filled.Event),
     Tab("Histórico", Icons.Filled.History),
+    Tab("Instagram Local", Icons.Filled.PhoneAndroid),
     Tab("Configurações", Icons.Filled.Settings),
 )
 
@@ -205,6 +206,7 @@ private fun MainShell(vm: AppViewModel) {
                                 2 -> RemoteAutomationsScreen(vm)
                                 3 -> RemoteSchedulesScreen(vm)
                                 4 -> RemoteHistoryScreen(vm)
+                                5 -> LocalInstagramScreen(vm)
                                 else -> SettingsScreen(vm)
                             }
                         }
