@@ -1,8 +1,10 @@
 package run.velixir.socialbotpro.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -12,13 +14,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.velixir.socialbotpro.AppViewModel
+
+private val MF_BG = Color(0xFF0B0B0F)
+private val MF_SURFACE = Color(0xFF15151C)
+private val MF_ACCENT = Color(0xFFE1306C)
+private val MF_MUTED = Color(0xFF9A9AA8)
+private val MF_OK = Color(0xFF7BE0A8)
+private val MF_ERR = Color(0xFFFF9A9A)
 
 @Composable
 fun AppRoot(vm: AppViewModel) {
@@ -42,11 +53,11 @@ private fun LoginScreen(vm: AppViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B0B0F))
+            .background(MF_BG)
             .padding(24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("MOVIEFLIX", color = Color(0xFFE1306C), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("MOVIEFLIX", color = MF_ACCENT, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Text("SOCIAL BOT PRO", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(28.dp))
 
@@ -76,11 +87,11 @@ private fun LoginScreen(vm: AppViewModel) {
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = remember, onCheckedChange = { remember = it })
-            Text("Lembrar usuário", color = Color(0xFF9A9AA8))
+            Text("Lembrar usuário", color = MF_MUTED)
         }
 
         if (error != null) {
-            Text(error!!, color = Color(0xFFFF9A9A), fontSize = 13.sp)
+            Text(error!!, color = MF_ERR, fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
         }
 
@@ -88,6 +99,7 @@ private fun LoginScreen(vm: AppViewModel) {
             onClick = { vm.login(username, password, remember) },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(12.dp),
         ) {
             Text(if (busy) "Entrando…" else "ENTRAR", fontWeight = FontWeight.Bold)
         }
@@ -100,61 +112,159 @@ private fun LoginScreen(vm: AppViewModel) {
     }
 }
 
-private data class Tab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private data class Tab(val label: String, val icon: ImageVector)
+
+/** Destinos fixos da barra inferior — no máximo 5, rótulos curtos de uma linha. */
+private val PRIMARY_TABS = listOf(
+    Tab("Início", Icons.Filled.Dashboard),
+    Tab("Perfil", Icons.Filled.AccountCircle),
+    Tab("Posts", Icons.Filled.PhotoLibrary),
+    Tab("Fila", Icons.Filled.Queue),
+    Tab("Mais", Icons.Filled.Menu),
+)
+
+/** Destinos secundários, acessados pela aba "Mais". */
+private val MORE_TABS = listOf(
+    Tab("Seguidores", Icons.Filled.People),
+    Tab("Mensagens", Icons.Filled.Chat),
+    Tab("Automações", Icons.Filled.Bolt),
+    Tab("Agendamentos", Icons.Filled.Event),
+    Tab("Histórico", Icons.Filled.History),
+    Tab("Configurações", Icons.Filled.Settings),
+)
 
 @Composable
 private fun MainShell(vm: AppViewModel) {
-    val tabs = listOf(
-        Tab("Início", Icons.Filled.Dashboard),
-        Tab("Perfil", Icons.Filled.AccountCircle),
-        Tab("Posts", Icons.Filled.PhotoLibrary),
-        Tab("Seguidores", Icons.Filled.People),
-        Tab("Mensagens", Icons.Filled.Chat),
-        Tab("Automações", Icons.Filled.Bolt),
-        Tab("Fila", Icons.Filled.Queue),
-        Tab("Agenda", Icons.Filled.Event),
-        Tab("Histórico", Icons.Filled.History),
-        Tab("Ajustes", Icons.Filled.Settings),
-    )
     var selected by remember { mutableStateOf(0) }
-    LaunchedEffect(selected) {
-        when (selected) {
-            1 -> vm.refreshAccount()
-            2 -> vm.loadPosts()
-            5 -> vm.refreshRemoteAutomations()
-            6 -> vm.refreshQueues()
-            7 -> vm.refreshSchedules()
-            8 -> vm.refreshRemoteHistory()
+    var moreIndex by remember { mutableStateOf<Int?>(null) }
+    val oauthError by vm.oauthError.collectAsStateWithLifecycle()
+    val oauthInProgress by vm.oauthInProgress.collectAsStateWithLifecycle()
+
+    LaunchedEffect(selected, moreIndex) {
+        when {
+            selected == 1 -> vm.refreshAccount()
+            selected == 2 -> vm.loadPosts()
+            selected == 3 -> vm.refreshQueues()
+            selected == 4 && moreIndex == 0 -> vm.refreshAccount()
+            selected == 4 && moreIndex == 2 -> vm.refreshRemoteAutomations()
+            selected == 4 && moreIndex == 3 -> vm.refreshSchedules()
+            selected == 4 && moreIndex == 4 -> vm.refreshRemoteHistory()
         }
     }
 
     Scaffold(
-        containerColor = Color(0xFF0B0B0F),
+        containerColor = MF_BG,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF15151C)) {
-                tabs.forEachIndexed { i, tab ->
+            NavigationBar(containerColor = MF_SURFACE, tonalElevation = 0.dp) {
+                PRIMARY_TABS.forEachIndexed { i, tab ->
                     NavigationBarItem(
                         selected = selected == i,
-                        onClick = { selected = i },
+                        onClick = {
+                            selected = i
+                            if (i != 4) moreIndex = null
+                        },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, fontSize = 10.sp) },
+                        label = {
+                            Text(
+                                tab.label,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        alwaysShowLabel = true,
                     )
                 }
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (selected) {
-                0 -> DashboardScreen(vm)
-                1 -> InstagramProfileScreen(vm)
-                2 -> InstagramPostsScreen(vm)
-                3 -> FollowersScreen(vm)
-                4 -> MessagesScreen(vm)
-                5 -> RemoteAutomationsScreen(vm)
-                6 -> PublicationQueueScreen(vm)
-                7 -> RemoteSchedulesScreen(vm)
-                8 -> RemoteHistoryScreen(vm)
-                else -> SettingsScreen(vm)
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            if (oauthError != null) {
+                OAuthErrorBanner(
+                    message = oauthError!!,
+                    busy = oauthInProgress,
+                    onRetry = { vm.retryInstagramOAuth() },
+                    onDismiss = { vm.clearOAuthError() },
+                )
+            }
+            Box(Modifier.fillMaxSize()) {
+                when (selected) {
+                    0 -> DashboardScreen(vm)
+                    1 -> InstagramProfileScreen(vm)
+                    2 -> InstagramPostsScreen(vm)
+                    3 -> PublicationQueueScreen(vm)
+                    else -> {
+                        val idx = moreIndex
+                        if (idx == null) {
+                            MoreScreen(onOpen = { moreIndex = it })
+                        } else {
+                            when (idx) {
+                                0 -> FollowersScreen(vm)
+                                1 -> MessagesScreen(vm)
+                                2 -> RemoteAutomationsScreen(vm)
+                                3 -> RemoteSchedulesScreen(vm)
+                                4 -> RemoteHistoryScreen(vm)
+                                else -> SettingsScreen(vm)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OAuthErrorBanner(
+    message: String,
+    busy: Boolean,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF2A1418)),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text("Conexão com o Instagram", color = MF_ERR, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(message, color = Color(0xFFE8C9CC), fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onRetry, enabled = !busy) {
+                    Text(if (busy) "Abrindo…" else "Tentar novamente")
+                }
+                TextButton(onClick = onDismiss) { Text("Fechar") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreScreen(onOpen: (Int) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(MF_BG).padding(16.dp).verticalScroll(rememberScrollState()),
+    ) {
+        Text("Mais", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Todas as ferramentas do Social Bot PRO", color = MF_MUTED, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        MORE_TABS.forEachIndexed { i, tab ->
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onOpen(i) },
+                colors = CardDefaults.cardColors(containerColor = MF_SURFACE),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Row(
+                    Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(tab.icon, contentDescription = tab.label, tint = MF_ACCENT)
+                    Spacer(Modifier.width(12.dp))
+                    Text(tab.label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MF_MUTED)
+                }
             }
         }
     }

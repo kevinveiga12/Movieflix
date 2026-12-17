@@ -68,30 +68,83 @@ fun DashboardScreen(vm: AppViewModel) {
     val pending by vm.pendingSchedules.collectAsStateWithLifecycle()
     val success by vm.successCount.collectAsStateWithLifecycle()
     val errors by vm.errorCount.collectAsStateWithLifecycle()
-    val account by vm.activeAccount.collectAsStateWithLifecycle()
+    val igAccount by vm.igAccount.collectAsStateWithLifecycle()
+    val remoteHistory by vm.remoteHistory.collectAsStateWithLifecycle()
     val running by vm.running.collectAsStateWithLifecycle()
     val paused by vm.paused.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val messageTag by vm.messageTag.collectAsStateWithLifecycle()
+    val oauthInProgress by vm.oauthInProgress.collectAsStateWithLifecycle()
 
     Column(
         Modifier.fillMaxSize().background(BG).padding(16.dp).verticalScroll(rememberScrollState()),
     ) {
-        ScreenTitle("Dashboard", "MovieFlix Social Bot PRO")
-        Text(
-            if (account != null) "Conta: @${account!!.username}" else "Nenhuma conta do Instagram conectada",
-            color = if (account != null) Color(0xFF7BE0A8) else MUTED,
-            fontSize = 13.sp,
-        )
+        ScreenTitle("Início", "MovieFlix Social Bot PRO")
+
+        // ── Cartão da conta Instagram conectada ──
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = CARD),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                if (igAccount == null) {
+                    Text("Instagram não conectado", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (oauthInProgress) "Abrindo a autorização oficial da Meta…"
+                        else "Conecte sua conta profissional para publicar e automatizar.",
+                        color = MUTED, fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { vm.startInstagramOAuth() },
+                        enabled = !oauthInProgress,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    ) { Text(if (oauthInProgress) "AGUARDE…" else "CONECTAR INSTAGRAM") }
+                } else {
+                    val a = igAccount!!
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(48.dp).background(ACCENT.copy(alpha = 0.18f), RoundedCornerShape(24.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                (a.username.take(1).ifBlank { "?" }).uppercase(),
+                                color = ACCENT, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("@${a.username}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(
+                                if (a.tokenStatus == "expired") "Token expirado" else "Conectado",
+                                color = if (a.tokenStatus == "expired") Color(0xFFFF9A9A) else Color(0xFF7BE0A8),
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatCard("Seguidores", a.followersCount?.toString() ?: "—", Modifier.weight(1f))
+                        StatCard("Posts", a.mediaCount?.toString() ?: "—", Modifier.weight(1f))
+                        StatCard("Seguindo", a.followsCount?.toString() ?: "—", Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
         val stateLabel = if (paused) "PAUSADO" else if (running) "EXECUTANDO" else "PARADO"
         val detail = status.trim()
         Text(
-            if (detail.isEmpty() || detail.equals(stateLabel, ignoreCase = true)) "Status: $stateLabel"
-            else "Status: $stateLabel · $detail",
+            if (detail.isEmpty() || detail.equals(stateLabel, ignoreCase = true)) "Automações: $stateLabel"
+            else "Automações: $stateLabel · $detail",
             color = MUTED, fontSize = 12.sp,
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard("Seguidores importados", contacts.toString(), Modifier.weight(1f))
@@ -100,30 +153,45 @@ fun DashboardScreen(vm: AppViewModel) {
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard("Tarefas concluídas", success.toString(), Modifier.weight(1f))
-            StatCard("Tarefas pendentes", pending.toString(), Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard("Erros", errors.toString(), Modifier.weight(1f))
-            StatCard("Agendamentos", pending.toString(), Modifier.weight(1f))
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { vm.startBot() }, modifier = Modifier.weight(1f)) { Text("INICIAR") }
-            OutlinedButton(onClick = { vm.pauseBot() }, modifier = Modifier.weight(1f)) { Text("PAUSAR") }
+            Button(onClick = { vm.startBot() }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("INICIAR") }
+            OutlinedButton(onClick = { vm.pauseBot() }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("PAUSAR") }
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { vm.resumeBot() }, modifier = Modifier.weight(1f)) { Text("RETOMAR") }
-            OutlinedButton(onClick = { vm.stopBot() }, modifier = Modifier.weight(1f)) { Text("ENCERRAR") }
+            OutlinedButton(onClick = { vm.resumeBot() }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("RETOMAR") }
+            OutlinedButton(onClick = { vm.stopBot() }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("ENCERRAR") }
         }
 
         if (message != null && messageTag == "dashboard") {
             Spacer(Modifier.height(12.dp))
             Text(message!!, color = Color(0xFF7BE0A8), fontSize = 12.sp)
         }
-        Spacer(Modifier.height(12.dp))
+
+        Spacer(Modifier.height(16.dp))
+        Text("Histórico recente", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Spacer(Modifier.height(6.dp))
+        if (remoteHistory.isEmpty()) {
+            Text("Nenhuma operação registrada ainda.", color = MUTED, fontSize = 12.sp)
+        } else {
+            remoteHistory.take(5).forEach { h ->
+                Card(
+                    Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    colors = CardDefaults.cardColors(containerColor = CARD),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Column(Modifier.padding(10.dp)) {
+                        Text("${h.operation} — ${h.result}", color = Color.White, fontSize = 12.sp)
+                        Text(h.timestamp, color = MUTED, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         Text(
             "Os números acima vêm do banco local do aparelho. Nada é simulado: sem conta conectada, o bot não executa automações.",
             color = Color(0xFF6E6E7A),

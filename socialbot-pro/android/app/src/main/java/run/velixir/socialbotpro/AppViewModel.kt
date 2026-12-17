@@ -93,6 +93,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _igBusy = MutableStateFlow(false)
     val igBusy: StateFlow<Boolean> = _igBusy.asStateFlow()
 
+    /** Erro do fluxo OAuth (cancelamento, falha de rede, app Meta mal configurado). */
+    private val _oauthError = MutableStateFlow<String?>(null)
+    val oauthError: StateFlow<String?> = _oauthError.asStateFlow()
+
+    /** True enquanto o app está conduzindo o usuário ao login do Instagram. */
+    private val _oauthInProgress = MutableStateFlow(false)
+    val oauthInProgress: StateFlow<Boolean> = _oauthInProgress.asStateFlow()
+
+    /** Garante que o login automático aconteça uma única vez por sessão. */
+    private var autoConnectTried = false
+
     val running: StateFlow<Boolean> = BotRuntime.running
     val paused: StateFlow<Boolean> = BotRuntime.paused
     val status: StateFlow<String> = BotRuntime.status
@@ -126,6 +137,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val u = SocialBotAuth.login(getApplication(), username, password, remember)
                 _user.value = u
+                autoConnectTried = false
+                ensureInstagramConnected()
             } catch (e: Exception) {
                 _authError.value = e.message ?: "Não foi possível entrar."
             } finally {
@@ -138,6 +151,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             SocialBotAuth.logout(getApplication())
             _user.value = null
+            autoConnectTried = false
+            _oauthError.value = null
+            _oauthInProgress.value = false
         }
     }
 
@@ -311,6 +327,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Chamado logo depois do login próprio. Se já existe conta conectada e o
+     * token está válido, não faz nada. Se o token expirou, tenta renovar pelo
+     * endpoint oficial antes de pedir nova autorização. Se não há conta, abre
+     * o OAuth oficial automaticamente (uma vez por sessão).
+     */
+    fun ensureInstagramConnected() {
+        if (autoConnectTried) return
+        autoConnectTried = true
+        viewModelScope.launch {
+            try {
+                val acc = SocialBotApi.getAccount(getApplication())
+                if (acc != null) {
+                    val mapped = mapAccount(acc)
+                    db.igAccount().upsert(mapped)
+                    if (mapped.tokenStatus == "expired") {
+                        try {
+                            val refreshed = SocialBotApi.refreshToken(getApplication())
+                            db.igAccount().upsert(mapAccount(refreshed))
+                            return@launch
+                        } catch (_: Exception) {
+                            // renovação não suportada/recusada: pede nova autorização
+                        }
+                        _oauthError.value = "A autorização do Instagram expirou. Autorize novamente para continuar."
+                        startInstagramOAuth()
+                    }
+                    return@launch
+                }
+            } catch (_: Exception) {
+                // sem conta ou falha de rede: segue para o OAuth
+            }
+            startInstagramOAuth()
+        }
+    }
+
+    /** Mensagem de erro vinda do retorno do OAuth (deep link). */
+    fun reportOAuthError(message: String) {
+        _oauthInProgress.value = false
+        _oauthError.value = message
+    }
+
+    fun clearOAuthError() {
+        _oauthError.value = null
+    }
+
+    fun retryInstagramOAuth() {
+        _oauthError.value = null
+        startInstagramOAuth()
+    }
+
     fun startInstagramOAuth() {
         // Abre o fluxo oficial no navegador do aparelho. O retorno chega pelo
         // deep link run.velixir.socialbotpro://oauth e é tratado em MainActivity.
@@ -319,6 +385,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // ticket. Sem isso o callback devolvia o link do Publicador de Reels
         // (run.velixir.igpublisher://oauth), que este app não escuta.
         val ctx = getApplication<Application>()
+        _oauthError.value = null
+        _oauthInProgress.value = true
         val state = run.velixir.socialbotpro.auth.SocialBotAuth.newOAuthState()
         run.velixir.socialbotpro.auth.SocialBotAuth.savePendingOAuthState(ctx, state)
         val url = "${run.velixir.socialbotpro.BuildConfig.SERVER_URL.trimEnd('/')}/api/instagram/authorize?state=$state&client=socialbotpro"
@@ -327,6 +395,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(intent)
         } catch (e: Exception) {
+            _oauthInProgress.value = false
+            _oauthError.value = "Não foi possível abrir o navegador: ${e.message}"
             setMessage("profile", "Não foi possível abrir o navegador: ${e.message}")
         }
     }

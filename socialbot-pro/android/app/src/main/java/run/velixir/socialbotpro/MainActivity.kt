@@ -52,18 +52,39 @@ class MainActivity : ComponentActivity() {
     private fun handleOAuthIntent(intent: Intent?) {
         val data = intent?.data ?: return
         if (data.scheme != "run.velixir.socialbotpro" || data.host != "oauth") return
+        // A Meta pode devolver error=access_denied quando o usuário cancela.
+        val oauthError = data.getQueryParameter("error")
+        if (!oauthError.isNullOrBlank()) {
+            val msg = if (oauthError == "access_denied") {
+                "A autorização do Instagram foi cancelada. Toque em Tentar novamente para conectar."
+            } else {
+                "O Instagram recusou a autorização ($oauthError). Verifique a configuração do app Meta e tente novamente."
+            }
+            runOnUiThread { vm.reportOAuthError(msg) }
+            return
+        }
         val ticket = data.getQueryParameter("ticket") ?: return
         val state = data.getQueryParameter("state") ?: return
         // O state precisa ser o mesmo que este app gerou ao abrir o login.
-        if (!run.velixir.socialbotpro.auth.SocialBotAuth.consumePendingOAuthState(this, state)) return
+        if (!run.velixir.socialbotpro.auth.SocialBotAuth.consumePendingOAuthState(this, state)) {
+            runOnUiThread { vm.reportOAuthError("Retorno de autorização inválido. Tente conectar novamente.") }
+            return
+        }
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val body = JSONObject().put("ticket", ticket).put("state", state)
                 val session = SocialBotApi.claimOAuth(this@MainActivity, body)
                 SocialBotApi.connectAccount(this@MainActivity, session)
-                runOnUiThread { vm.refreshAccount() }
-            } catch (_: Exception) {
-                // O erro aparece na tela de Perfil ao atualizar.
+                runOnUiThread {
+                    vm.clearOAuthError()
+                    vm.refreshAccount()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    vm.reportOAuthError(
+                        "Não foi possível concluir a conexão com o Instagram: ${e.message ?: "erro desconhecido"}",
+                    )
+                }
             }
         }
     }
