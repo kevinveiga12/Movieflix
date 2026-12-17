@@ -11,11 +11,13 @@
     <!-- Notificação persistente (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Leitura de arquivos de seguidores (TXT/CSV/JSON) via seletor do sistema -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
+    <!--
+      A importacao de seguidores usa o seletor do sistema (SAF / OpenDocument),
+      que concede acesso somente ao arquivo escolhido pelo usuario. Por isso o
+      app NAO declara READ_MEDIA_IMAGES nem READ_EXTERNAL_STORAGE: essas
+      permissoes nao eram usadas em nenhum ponto do codigo e ampliavam o
+      escopo de acesso a midia sem necessidade.
+    -->
 
     <!--
       Modo INSTAGRAM LOCAL: permite detectar e abrir o app oficial do Instagram
