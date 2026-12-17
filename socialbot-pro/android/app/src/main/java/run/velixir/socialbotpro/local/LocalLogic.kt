@@ -161,8 +161,8 @@ object LocalScreenDetector {
         val joined = texts.joinToString(" | ")
         if (joined.isBlank()) return LocalScreen.DESCONHECIDA
         if (LocalText.containsAny(joined, LOGIN)) return LocalScreen.LOGIN
-        if (LocalText.containsAny(joined, CONVERSA)) return LocalScreen.CONVERSA
         if (LocalText.containsAny(joined, STORY)) return LocalScreen.STORY
+        if (LocalText.containsAny(joined, CONVERSA)) return LocalScreen.CONVERSA
         if (LocalText.containsAny(joined, PUBLICACAO)) return LocalScreen.PUBLICACAO
         if (LocalText.containsAny(joined, PERFIL)) return LocalScreen.PERFIL
         if (LocalText.containsAny(joined, LISTA_MENSAGENS)) return LocalScreen.LISTA_MENSAGENS
