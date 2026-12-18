@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Olho / visão: anel externo ciano, íris roxa, pupila escura -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M54,30 C36,30 22,42 16,54 C22,66 36,78 54,78 C72,78 86,66 92,54 C86,42 72,30 54,30 Z M54,70 C45,70 38,63 38,54 C38,45 45,38 54,38 C63,38 70,45 70,54 C70,63 63,70 54,70 Z" />
+    <path
+        android:fillColor="#8B5CF6"
+        android:pathData="M54,42 A12,12 0 1 0 54,66 A12,12 0 1 0 54,42 Z" />
+    <path
+        android:fillColor="#070A12"
+        android:pathData="M54,48 A6,6 0 1 0 54,60 A6,6 0 1 0 54,48 Z" />
+    <path
+        android:fillColor="#F472B6"
+        android:pathData="M70,36 A3,3 0 1 0 70,42 A3,3 0 1 0 70,36 Z" />
+</vector>

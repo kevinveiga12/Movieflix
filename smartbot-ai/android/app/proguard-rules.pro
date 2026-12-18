@@ -1,0 +1,5 @@
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-keepattributes *Annotation*
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

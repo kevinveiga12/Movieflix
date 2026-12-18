@@ -669,6 +669,8 @@ function AppsTab({ token }: { token?: string }) {
 
       <SocialBotCard token={token} />
 
+      <SmartBotAiCard token={token} />
+
       <div className="panel">
         <div className="panel-title">Aplicativos públicos</div>
         <p className="panel-sub" style={{ marginBottom: 0 }}>
@@ -1112,6 +1114,110 @@ function SocialBotCard({ token }: { token?: string }) {
         <Link to="/admin/socialbot" className="btn btn--outline">
           <KeyIcon size={17} /> Configurar acesso do Social Bot
         </Link>
+      </div>
+
+      <p className="muted" style={{ marginTop: 12, marginBottom: 0, fontSize: '0.78rem' }}>
+        Download restrito: o arquivo não tem endereço estático e cada download passa pela
+        verificação de administrador no servidor.
+      </p>
+    </div>
+  )
+}
+
+
+/**
+ * CARD DO SMART BOT AI INSTAGRAM.
+ *
+ * App Android independente (agente de automação visual). O MovieFlix é apenas
+ * o distribuidor do APK; o download passa por
+ * `/api/admin/apps/smartbot-ai/download`, que exige `requireAdmin`.
+ */
+function SmartBotAiCard({ token }: { token?: string }) {
+  const [info, setInfo] = useState<SocialBotAppInfo | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!token) return
+    fetch('/api/admin/apps/smartbot-ai', {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(d.error ?? `Erro ${r.status}`)
+        setInfo(d as SocialBotAppInfo)
+      })
+      .catch((e) => setError((e as Error).message))
+  }, [token])
+
+  async function download() {
+    if (!token) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/admin/apps/smartbot-ai/download', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}))
+        throw new Error(d.error ?? `Erro ${res.status}`)
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'Smart-Bot-AI-Instagram.apk'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const size = info?.sizeBytes
+    ? `${(info.sizeBytes / 1048576).toFixed(1).replace('.', ',')} MB`
+    : null
+  const blocked = info ? !info.available : false
+
+  return (
+    <div className="panel">
+      <div className="row-between">
+        <div>
+          <div className="panel-title">🧠 Smart Bot AI Instagram</div>
+          <p className="panel-sub" style={{ marginBottom: 6 }}>
+            Agente de automação visual para Android: Smart Vision Engine, central de tarefas,
+            Smart Reply AI, mensagens, marketing e conteúdo. App independente do MovieFlix.
+          </p>
+          <p className="muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+            {info
+              ? `Versão ${info.version}${size ? ` · ${size}` : ''}${
+                  info.updatedAt
+                    ? ` · atualizado em ${new Date(info.updatedAt).toLocaleString('pt-BR')}`
+                    : ''
+                }`
+              : 'Carregando informações do arquivo…'}
+          </p>
+        </div>
+        <span className={`badge ${info?.available ? 'badge--outline' : 'badge--red'}`}>
+          {info ? (info.available ? 'Disponível' : 'Arquivo ausente') : '—'}
+        </span>
+      </div>
+
+      {error && (
+        <div className="alert alert--error" style={{ marginTop: 12 }}>
+          {error}
+        </div>
+      )}
+
+      <div className="inline" style={{ marginTop: 14 }}>
+        <button className="btn btn--primary" onClick={() => void download()} disabled={busy || blocked}>
+          <DownloadIcon size={17} /> {busy ? 'Preparando…' : 'Baixar APK do Smart Bot AI'}
+        </button>
       </div>
 
       <p className="muted" style={{ marginTop: 12, marginBottom: 0, fontSize: '0.78rem' }}>

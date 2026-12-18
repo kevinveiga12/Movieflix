@@ -532,4 +532,72 @@ router.get('/socialbot/download', requireAdmin, (req, res, next) => {
   })
 })
 
+
+/* ──────────────────────────────────────────────────────────────────────────────
+ * SMART BOT AI INSTAGRAM — APK privado, só para administrador
+ *
+ * App Android independente (agente de automação visual). O MovieFlix é apenas
+ * o distribuidor do APK: arquivo em `storage/apps/`, rota com `requireAdmin`.
+ * ────────────────────────────────────────────────────────────────────────────── */
+const SMARTBOT_AI_APK = path.join(PRIVATE_APPS_DIR, 'smartbot-ai.apk')
+
+function smartbotAiVersion() {
+  try {
+    const m = JSON.parse(
+      fs.readFileSync(path.join(PRIVATE_APPS_DIR, 'smartbot-ai-version.json'), 'utf8'),
+    )
+    return { version: m.version ?? '1.0.0', versionCode: Number(m.versionCode ?? 1) }
+  } catch {
+    return { version: '1.0.0', versionCode: 1 }
+  }
+}
+
+function smartbotAiHistory() {
+  const historyFile = path.join(PRIVATE_APPS_DIR, 'smartbot-ai-history.json')
+  try {
+    const list = JSON.parse(fs.readFileSync(historyFile, 'utf8'))
+    if (Array.isArray(list) && list.length > 0) return list
+  } catch {
+    /* cai no fallback */
+  }
+  const v = smartbotAiVersion()
+  const info = fileInfo(SMARTBOT_AI_APK)
+  return [{ version: v.version, versionCode: v.versionCode, publishedAt: info.updatedAt, sizeBytes: info.sizeBytes }]
+}
+
+/** GET /api/admin/apps/smartbot-ai — metadados (somente admin). */
+router.get('/smartbot-ai', requireAdmin, (_req, res) => {
+  const info = fileInfo(SMARTBOT_AI_APK)
+  const v = smartbotAiVersion()
+  res.set('Cache-Control', 'no-store')
+  res.json({
+    name: 'Smart Bot AI Instagram',
+    version: v.version,
+    versionCode: v.versionCode,
+    available: info.exists,
+    sizeBytes: info.sizeBytes,
+    updatedAt: info.updatedAt,
+    downloadUrl: '/api/admin/apps/smartbot-ai/download',
+    history: smartbotAiHistory(),
+  })
+})
+
+/** GET /api/admin/apps/smartbot-ai/download — entrega o APK (somente admin). */
+router.get('/smartbot-ai/download', requireAdmin, (req, res, next) => {
+  if (!fs.existsSync(SMARTBOT_AI_APK)) {
+    return res.status(404).json({
+      error:
+        'APK do Smart Bot AI ainda não publicado no servidor (storage/apps/smartbot-ai.apk). ' +
+        'Gere o APK pelo workflow "Build Smart Bot AI Instagram" e ele será publicado aqui.',
+    })
+  }
+  console.log(
+    `[MovieFlix] APK do Smart Bot AI baixado por ${req.user?.email ?? req.user?.id ?? 'admin'}`,
+  )
+  res.type('application/vnd.android.package-archive')
+  res.download(SMARTBOT_AI_APK, `Smart-Bot-AI-Instagram-${smartbotAiVersion().version}.apk`, (err) => {
+    if (err && !res.headersSent) next(err)
+  })
+})
+
 export { router as appsRouter, publicRouter as publicAppsRouter }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Smart Bot AI Instagram</string>
+    <string name="accessibility_service_description">O Smart Vision Engine usa este serviço para ler apenas os textos e elementos visíveis da tela do Instagram e executar as tarefas que você autorizar. Ele não pede senha, não lê cookies nem sessão interna, e só funciona com o Instagram aberto na tela.</string>
+</resources>
