@@ -130,7 +130,7 @@ object ScreenDetector {
     private val LOGIN = listOf("entrar", "log in", "login", "senha", "password", "criar nova conta", "create new account")
     private val CHALLENGE = listOf("confirme que e voce", "confirm it's you", "verificacao de seguranca", "security check", "captcha", "tente novamente mais tarde")
     private val CHAT = listOf("mensagem...", "message...", "digite uma mensagem", "type a message", "enviar", "send")
-    private val POST = listOf("curtir", "like", "comentar", "comment", "compartilhar", "share")
+    private val POST = listOf("curtir", "like", "comentar", "comment")
     private val COMPOSER = listOf("nova publicacao", "new post", "selecionar", "select", "proximo", "next", "avancar", "next")
     private val SHARE_SHEET = listOf("compartilhar com", "share to", "compartilhar", "share")
     private val PROFILE_STRONG = listOf("publicacoes", "publicações", "posts", "editar perfil", "edit profile", "compartilhar perfil", "share profile")
@@ -151,8 +151,9 @@ object ScreenDetector {
         if (VisionText.containsAny(joined, CHALLENGE)) return ScreenKind.LOGIN
         if (VisionText.containsAny(joined, CHAT)) return ScreenKind.CHAT
         if (VisionText.containsAny(joined, COMPOSER)) return ScreenKind.COMPOSER
-        if (VisionText.containsAny(joined, POST)) return ScreenKind.POST
         if (VisionText.containsAny(joined, PROFILE_STRONG)) return ScreenKind.PROFILE
+        if (VisionText.containsAny(joined, SHARE_SHEET)) return ScreenKind.SHARE_SHEET
+        if (VisionText.containsAny(joined, POST)) return ScreenKind.POST
         if (VisionText.containsAny(joined, FOLLOWERS)) return ScreenKind.FOLLOWERS
         if (VisionText.containsAny(joined, FOLLOWING)) return ScreenKind.FOLLOWING
         if (VisionText.containsAny(joined, ACTIVITY)) return ScreenKind.ACTIVITY
@@ -190,6 +191,8 @@ object Planner {
         hasMessage: Boolean = false,
         attempts: Int = 0,
         limits: Limits = Limits(),
+        commented: Boolean = false,
+        sent: Boolean = false,
     ): Action {
         if (attempts > limits.maxAttempts) return Action.FAIL
         if (screen == ScreenKind.LOGIN) return Action.FAIL
@@ -216,7 +219,11 @@ object Planner {
                 else -> Action.BACK
             }
             TaskKind.SEND_DM -> when (screen) {
-                ScreenKind.CHAT -> if (!hasMessage) Action.TYPE_MESSAGE else Action.TAP_SEND
+                ScreenKind.CHAT -> when {
+                    !hasMessage -> Action.TYPE_MESSAGE
+                    !sent -> Action.TAP_SEND
+                    else -> Action.DONE
+                }
                 ScreenKind.PROFILE -> Action.TAP_MESSAGE
                 ScreenKind.SEARCH -> if (hasTarget) Action.TAP_PROFILE else Action.TYPE_TARGET
                 ScreenKind.HOME -> Action.TAP_SEARCH
@@ -234,7 +241,7 @@ object Planner {
             TaskKind.OPEN_ACTIVITY -> when (screen) {
                 ScreenKind.ACTIVITY -> Action.DONE
                 ScreenKind.PROFILE -> Action.TAP_ACTIVITY
-                ScreenKind.HOME -> Action.TAP_SEARCH
+                ScreenKind.HOME -> Action.TAP_ACTIVITY
                 ScreenKind.UNKNOWN -> Action.OPEN_APP
                 else -> Action.BACK
             }
@@ -251,7 +258,11 @@ object Planner {
                 else -> Action.BACK
             }
             TaskKind.PREPARE_COMMENT -> when (screen) {
-                ScreenKind.POST -> if (!hasMessage) Action.TAP_COMMENT else Action.TYPE_MESSAGE
+                ScreenKind.POST -> when {
+                    !commented -> Action.TAP_COMMENT
+                    !hasMessage -> Action.TYPE_MESSAGE
+                    else -> Action.DONE
+                }
                 ScreenKind.PROFILE -> Action.TAP_POST
                 ScreenKind.SEARCH -> if (hasTarget) Action.TAP_PROFILE else Action.TYPE_TARGET
                 ScreenKind.HOME -> Action.TAP_SEARCH

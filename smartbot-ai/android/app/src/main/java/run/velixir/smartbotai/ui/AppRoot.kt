@@ -300,7 +300,7 @@ fun ReplyScreen(vm: AppViewModel) {
     var install by remember(kb) { mutableStateOf(kb.installInstructions) }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        CardBox("Simular mensagem recebida") {
+        CardBox("Mensagem recebida (teste de sugestão)") {
             OutlinedTextField(incoming, { incoming = it }, label = { Text("Mensagem do seguidor") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             Spacer(Modifier.height(8.dp))
             Button(onClick = { suggestion = SmartReplyEngine.suggest(incoming, kb) }, modifier = Modifier.fillMaxWidth()) {
@@ -435,7 +435,7 @@ fun SettingsScreen(vm: AppViewModel) {
             OutlinedButton(onClick = { vm.openInstagram() }, modifier = Modifier.fillMaxWidth()) { Text("Abrir Instagram") }
         }
         CardBox("Sobre") {
-            Text("Smart Bot AI Instagram 1.0.0", fontWeight = FontWeight.Medium)
+            Text("Smart Bot AI Instagram 1.0.1", fontWeight = FontWeight.Medium)
             Text("Agente de automação visual para Android com Smart Vision Engine, central de tarefas, Smart Reply AI e módulos de conteúdo.", fontSize = 12.sp)
         }
     }

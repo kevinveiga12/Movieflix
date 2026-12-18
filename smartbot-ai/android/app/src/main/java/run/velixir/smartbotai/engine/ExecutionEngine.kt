@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import run.velixir.smartbotai.data.HistoryEntry
 import run.velixir.smartbotai.data.Store
 import run.velixir.smartbotai.data.TaskConfig
+import run.velixir.smartbotai.service.ExecutionService
 import run.velixir.smartbotai.service.VisionBridge
 import java.util.UUID
 
@@ -50,6 +51,7 @@ class ExecutionEngine(
         paused = false
         stopped = false
         _status.value = RunStatus(RunState.RUNNING, task.name, "Iniciando", "", 0, task.quantity.coerceAtLeast(1))
+        ExecutionService.start(context)
         job = scope.launch(Dispatchers.IO) { runTask(task) }
     }
 
@@ -72,15 +74,18 @@ class ExecutionEngine(
         paused = false
         job?.cancel()
         _status.value = _status.value.copy(state = RunState.STOPPED, step = "Parado pelo usuário")
+        ExecutionService.stop(context)
         record(_status.value.taskName, "STOP", "Execução interrompida pelo usuário", "PARADO")
     }
 
     private suspend fun runTask(task: TaskConfig) {
         val limits = Limits()
-        val recent = ArrayList<Long>()
+        val recent = ArrayList<Long>(store.recentActions())
         var attempts = 0
         var hasTarget = false
         var hasMessage = false
+        var commented = false
+        var sent = false
         val total = task.quantity.coerceAtLeast(1)
         var done = 0
 
@@ -118,7 +123,7 @@ class ExecutionEngine(
                     continue
                 }
 
-                val action = Planner.next(task.kind, screen, hasTarget, hasMessage, attempts, limits)
+                val action = Planner.next(task.kind, screen, hasTarget, hasMessage, attempts, limits, commented, sent)
                 _status.value = _status.value.copy(
                     lastScreen = screen.label, action = action.name, attempts = attempts,
                     progress = done, total = total,
@@ -141,12 +146,20 @@ class ExecutionEngine(
                         if (r) hasMessage = true
                         r
                     }
-                    Action.TAP_SEND -> VisionBridge.findClickable(listOf("enviar", "send"))?.let { VisionBridge.click(it) } ?: false
+                    Action.TAP_SEND -> {
+                        val r = VisionBridge.findClickable(listOf("enviar", "send"))?.let { VisionBridge.click(it) } ?: false
+                        if (r) sent = true
+                        r
+                    }
                     Action.TAP_FOLLOWERS -> VisionBridge.findClickable(listOf("seguidores", "followers"))?.let { VisionBridge.click(it) } ?: false
                     Action.TAP_ACTIVITY -> VisionBridge.findClickable(listOf("atividade", "activity"))?.let { VisionBridge.click(it) } ?: false
                     Action.TAP_REELS -> VisionBridge.findClickable(listOf("reels", "clipes"))?.let { VisionBridge.click(it) } ?: false
                     Action.TAP_POST -> VisionBridge.findClickable(listOf("publicacao", "publicação", "post"))?.let { VisionBridge.click(it) } ?: false
-                    Action.TAP_COMMENT -> VisionBridge.findClickable(listOf("comentar", "comment"))?.let { VisionBridge.click(it) } ?: false
+                    Action.TAP_COMMENT -> {
+                        val r = VisionBridge.findClickable(listOf("comentar", "comment"))?.let { VisionBridge.click(it) } ?: false
+                        if (r) commented = true
+                        r
+                    }
                     Action.TAP_COMPOSER -> VisionBridge.findClickable(listOf("criar", "create", "nova publicacao", "new post", "+"))?.let { VisionBridge.click(it) } ?: false
                     Action.BACK -> VisionBridge.pressBack()
                     Action.WAIT -> true
@@ -154,6 +167,8 @@ class ExecutionEngine(
                         done++
                         hasTarget = false
                         hasMessage = false
+                        commented = false
+                        sent = false
                         attempts = 0
                         _status.value = _status.value.copy(progress = done, step = "Etapa concluída ($done/$total)")
                         record(task.name, "OK", "Tarefa concluída: ${task.kind.label}", "CONCLUIDA")
@@ -170,6 +185,7 @@ class ExecutionEngine(
 
                 if (ok) {
                     recent.add(System.currentTimeMillis())
+                    store.saveRecentActions(recent)
                     VisionBridge.setLastAction("${action.name} em ${screen.label}")
                     attempts = 0
                 } else {
@@ -181,7 +197,9 @@ class ExecutionEngine(
             if (!stopped) {
                 _status.value = _status.value.copy(state = RunState.DONE, step = "Tarefa concluída", progress = done)
             }
+            ExecutionService.stop(context)
         } catch (e: Exception) {
+            ExecutionService.stop(context)
             if (!stopped) {
                 _status.value = _status.value.copy(state = RunState.ERROR, lastError = e.message ?: "Erro desconhecido")
                 record(task.name, "ERROR", e.message ?: "Erro desconhecido", "ERRO")

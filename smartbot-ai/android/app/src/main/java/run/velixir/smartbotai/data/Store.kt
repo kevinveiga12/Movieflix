@@ -103,6 +103,19 @@ class Store(context: Context) {
 
     fun clearHistory() { prefs.edit().putString("history", "[]").apply() }
 
+    /** Timestamps das ações recentes (para o Guard valer entre execuções). */
+    fun recentActions(): List<Long> {
+        val arr = JSONArray(prefs.getString("recent_actions", "[]"))
+        return (0 until arr.length()).map { arr.optLong(it, 0L) }.filter { it > 0L }
+    }
+
+    fun saveRecentActions(list: List<Long>) {
+        val cutoff = System.currentTimeMillis() - 86_400_000L
+        val arr = JSONArray()
+        list.filter { it >= cutoff }.takeLast(200).forEach { arr.put(it) }
+        prefs.edit().putString("recent_actions", arr.toString()).apply()
+    }
+
     fun knowledge(): KnowledgeBase {
         val o = JSONObject(prefs.getString("kb", "{}"))
         val faqArr = o.optJSONArray("faq") ?: JSONArray()
