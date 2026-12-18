@@ -312,6 +312,34 @@ await test('23. config pública nunca expõe o App Secret', () => {
   assert.ok(!('appSecret' in pub))
 })
 
+await test('24. insights de conta não pedem métricas descontinuadas (impressions/profile_views)', async () => {
+  let seenUrl = ''
+  const fetchImpl = async (url) => {
+    seenUrl = String(url)
+    return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  await meta.getAccountInsights('17841400000000001', 'tok', { fetchImpl })
+  const metric = new URL(seenUrl).searchParams.get('metric')
+  assert.ok(metric.includes('views'), `esperava views, veio: ${metric}`)
+  assert.ok(!metric.includes('impressions'), `impressions foi descontinuada: ${metric}`)
+  assert.ok(!metric.includes('profile_views'), `profile_views foi descontinuada: ${metric}`)
+})
+
+await test('25. insights de mídia não pedem impressions e caem no padrão se a métrica for recusada', async () => {
+  const urls = []
+  const fetchImpl = async (url) => {
+    urls.push(String(url))
+    if (urls.length === 1) {
+      return new Response(JSON.stringify({ error: { code: 100, message: 'metric deprecated' } }), { status: 400 })
+    }
+    return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  await meta.getMediaInsights('123', 'tok', { metric: 'impressions', fetchImpl })
+  assert.equal(urls.length, 2, 'deve tentar de novo com o padrão')
+  const fallback = new URL(urls[1]).searchParams.get('metric')
+  assert.ok(fallback.includes('views') && !fallback.includes('impressions'))
+})
+
 console.log(`\n${passed} passed, ${failed} failed`)
 if (failed > 0) {
   for (const f of failures) console.error(`\n${f.name}\n${f.error?.stack ?? f.error}`)

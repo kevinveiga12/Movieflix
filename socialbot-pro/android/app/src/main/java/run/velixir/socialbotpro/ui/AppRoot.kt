@@ -177,6 +177,16 @@ private fun MainShell(vm: AppViewModel) {
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
+            val oauthError by vm.oauthError.collectAsStateWithLifecycle()
+            val oauthBusy by vm.oauthInProgress.collectAsStateWithLifecycle()
+            if (oauthError != null) {
+                OAuthErrorBanner(
+                    message = oauthError!!,
+                    busy = oauthBusy,
+                    onRetry = { vm.retryInstagramOAuth() },
+                    onDismiss = { vm.clearOAuthError() },
+                )
+            }
             Box(Modifier.fillMaxSize()) {
                 when (selected) {
                     0 -> DashboardScreen(vm)

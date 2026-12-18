@@ -1,20 +1,22 @@
 /**
- * ── TESTE DO LOGIN AUTOMÁTICO DO INSTAGRAM (Social Bot PRO 1.2.3) ─────────────
+ * ── TESTE DO FLUXO DE CONEXÃO DO INSTAGRAM (Social Bot PRO 3.1.1) ────────────
  *
  * Valida estaticamente o fluxo Kotlin do app Android (o sandbox não tem Android
  * SDK, então o teste lê o código-fonte, como `test-socialbot-ui-fixes.mjs`):
  *
- *   1. após o login próprio, `ensureInstagramConnected()` é chamado;
- *   2. se já existe conta conectada, NÃO abre o OAuth de novo;
- *   3. se o token expirou, tenta renovar antes de pedir autorização;
- *   4. se não há conta, abre o OAuth oficial uma única vez por sessão;
- *   5. o retorno OAuth (deep link) troca o ticket, valida o state e salva a conta;
- *   6. erro/cancelamento do OAuth vira mensagem com "Tentar novamente";
- *   7. a senha do MovieFlix nunca é enviada ao Instagram.
+ *   1. após o login próprio, a conta é reconsultada no backend;
+ *   2. `ensureInstagramConnected()` apenas atualiza o estado — NÃO abre o OAuth
+ *      sozinho (o Instagram Local não usa OAuth da Meta);
+ *   3. o botão "Conectar Instagram" abre o fluxo EXCLUSIVO do Social Bot PRO
+ *      (`/api/socialbot/instagram/oauth/authorize?state=…`);
+ *   4. o state é gerado e salvo antes de abrir o navegador;
+ *   5. o retorno OAuth (deep link) valida o state antes de trocar o ticket;
+ *   6. o retorno troca o ticket, salva a conta e atualiza o painel;
+ *   7. erro/cancelamento do OAuth vira mensagem com "Tentar novamente";
+ *   8. a senha do MovieFlix nunca é enviada ao Instagram.
  *
  * Isto é um teste automatizado de código-fonte. NÃO é um teste real contra a
- * Meta: a autorização de verdade só pode ser validada no aparelho, depois que o
- * app Meta tiver o produto Login do Facebook ativo (ver docs/socialbot-1.2.3-relatorio.md).
+ * Meta: a autorização de verdade só pode ser validada no aparelho.
  *
  * Uso: node scripts/test-socialbot-auto-login.mjs
  */
@@ -30,7 +32,7 @@ const SRC = path.join(ROOT, 'socialbot-pro/android/app/src/main/java/run/velixir
 const vm = fs.readFileSync(path.join(SRC, 'AppViewModel.kt'), 'utf8')
 const activity = fs.readFileSync(path.join(SRC, 'MainActivity.kt'), 'utf8')
 const root = fs.readFileSync(path.join(SRC, 'ui/AppRoot.kt'), 'utf8')
-const auth = fs.readFileSync(path.join(SRC, 'auth/SocialBotAuth.kt'), 'utf8')
+const metaApi = fs.readFileSync(path.join(SRC, 'data/SocialBotMetaApi.kt'), 'utf8')
 
 let pass = 0
 let fail = 0
@@ -45,49 +47,29 @@ function check(name, fn) {
   }
 }
 
-console.log('\n=== Login automático do Instagram (Social Bot PRO 1.2.3) ===\n')
+console.log('\n=== Fluxo de conexão do Instagram (Social Bot PRO 3.1.1) ===\n')
 
-check('login próprio chama ensureInstagramConnected()', () => {
+check('login próprio reconsulta a conta no backend', () => {
   const loginBlock = vm.slice(vm.indexOf('fun login('), vm.indexOf('fun logout('))
-  assert.match(loginBlock, /ensureInstagramConnected\(\)/)
+  assert.match(loginBlock, /refreshAccount\(\)/)
 })
 
-check('ensureInstagramConnected roda uma única vez por sessão', () => {
-  assert.match(vm, /private var autoConnectTried = false/)
+check('ensureInstagramConnected apenas atualiza o estado (não abre OAuth sozinho)', () => {
   const fn = vm.slice(vm.indexOf('fun ensureInstagramConnected()'), vm.indexOf('fun reportOAuthError('))
-  assert.match(fn, /if \(autoConnectTried\) return/)
-  assert.match(fn, /autoConnectTried = true/)
+  assert.match(fn, /refreshAccount\(\)/)
+  assert.doesNotMatch(fn, /startInstagramOAuth\(\)/)
 })
 
-check('conta já conectada não abre o OAuth novamente', () => {
-  const fn = vm.slice(vm.indexOf('fun ensureInstagramConnected()'), vm.indexOf('fun reportOAuthError('))
-  // o caminho de conta existente retorna antes de startInstagramOAuth()
-  const accIdx = fn.indexOf('SocialBotApi.getAccount')
-  const retIdx = fn.indexOf('return@launch', accIdx)
-  const oauthIdx = fn.indexOf('startInstagramOAuth()', accIdx)
-  assert.ok(accIdx > -1 && retIdx > -1, 'deve consultar a conta e retornar')
-  assert.ok(oauthIdx > retIdx, 'startInstagramOAuth só deve ocorrer depois do retorno')
-})
-
-check('token expirado tenta refresh antes de pedir nova autorização', () => {
-  const fn = vm.slice(vm.indexOf('fun ensureInstagramConnected()'), vm.indexOf('fun reportOAuthError('))
-  assert.match(fn, /tokenStatus == "expired"/)
-  assert.match(fn, /SocialBotApi\.refreshToken/)
-})
-
-check('sem conta conectada inicia o OAuth oficial', () => {
-  const fn = vm.slice(vm.indexOf('fun ensureInstagramConnected()'), vm.indexOf('fun reportOAuthError('))
-  assert.match(fn, /startInstagramOAuth\(\)/)
-})
-
-check('OAuth usa o endpoint do servidor com client=socialbotpro', () => {
-  assert.match(vm, /\/api\/instagram\/authorize\?state=\$state&client=socialbotpro/)
+check('OAuth usa a rota exclusiva do Social Bot PRO', () => {
+  assert.match(metaApi, /\/api\/socialbot\/instagram\/oauth\/authorize\?state=\$state/)
+  assert.doesNotMatch(metaApi, /\/api\/instagram\/authorize/)
 })
 
 check('state do OAuth é gerado e salvo antes de abrir o navegador', () => {
   const fn = vm.slice(vm.indexOf('fun startInstagramOAuth()'), vm.indexOf('// ── Automações remotas'))
   assert.match(fn, /newOAuthState\(\)/)
   assert.match(fn, /savePendingOAuthState\(ctx, state\)/)
+  assert.match(fn, /SocialBotMetaApi\.authorizeUrl\(state\)/)
 })
 
 check('retorno OAuth valida o state antes de trocar o ticket', () => {
@@ -100,7 +82,7 @@ check('retorno OAuth valida o state antes de trocar o ticket', () => {
 
 check('retorno OAuth salva a conta e atualiza o painel', () => {
   const fn = activity.slice(activity.indexOf('private fun handleOAuthIntent'), activity.length)
-  assert.match(fn, /SocialBotApi\.connectAccount/)
+  assert.match(fn, /SocialBotMetaApi\.connectAccount/)
   assert.match(fn, /vm\.refreshAccount\(\)/)
 })
 
@@ -116,7 +98,7 @@ check('senha do MovieFlix nunca é enviada ao Instagram', () => {
   assert.doesNotMatch(activity, /password/i)
 })
 
-check('logout limpa o estado do OAuth e permite novo login automático', () => {
+check('logout limpa o estado do OAuth e permite novo login', () => {
   const fn = vm.slice(vm.indexOf('fun logout()'), vm.indexOf('// ── Importação de seguidores'))
   assert.match(fn, /autoConnectTried = false/)
   assert.match(fn, /_oauthError\.value = null/)

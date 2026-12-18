@@ -80,7 +80,7 @@ object InstagramWebViewManager {
             allowFileAccess = false
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString = userAgentString + " MovieFlixSocialBotPRO/3.1.1"
+            userAgentString = userAgentString + " MovieFlixSocialBotPRO/3.1.2"
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)

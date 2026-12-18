@@ -77,6 +77,10 @@ object SocialBotAuth {
         prefs(context)?.edit()?.putString(KEY_OAUTH_STATE, state)?.apply()
     }
 
+    /** True enquanto o app espera o retorno do navegador (state ainda não consumido). */
+    fun hasPendingOAuthState(context: Context): Boolean =
+        !prefs(context)?.getString(KEY_OAUTH_STATE, null).isNullOrBlank()
+
     fun consumePendingOAuthState(context: Context, given: String): Boolean {
         val p = prefs(context) ?: return false
         val expected = p.getString(KEY_OAUTH_STATE, null) ?: return false

@@ -794,16 +794,37 @@ export async function publishContainer(igUserId, accessToken, containerId, { fet
   return { mediaId: String(json.id) }
 }
 
+/**
+ * Métricas padrão de conta. `impressions` e `profile_views` foram descontinuadas
+ * pela Meta (erro em todas as versões desde 21/04/2025); `views` é a substituta.
+ */
+export const DEFAULT_ACCOUNT_METRICS = 'reach,views'
+export const DEFAULT_MEDIA_METRICS = 'reach,views,likes,comments,shares,saved'
+
 export async function getAccountInsights(
   igUserId,
   accessToken,
-  { metric = 'reach,impressions,profile_views', period = 'day', fetchImpl } = {},
+  { metric = DEFAULT_ACCOUNT_METRICS, period = 'day', fetchImpl } = {},
 ) {
-  const json = await graphRequest('GET', `/${igUserId}/insights`, {
-    params: { metric, period },
-    accessToken,
-    fetchImpl,
-  })
+  let json
+  try {
+    json = await graphRequest('GET', `/${igUserId}/insights`, {
+      params: { metric, period },
+      accessToken,
+      fetchImpl,
+    })
+  } catch (e) {
+    // Métrica pedida explicitamente pode ter sido descontinuada: cai no padrão.
+    if (e instanceof MetaError && e.metaCode === 100 && metric !== DEFAULT_ACCOUNT_METRICS) {
+      json = await graphRequest('GET', `/${igUserId}/insights`, {
+        params: { metric: DEFAULT_ACCOUNT_METRICS, period },
+        accessToken,
+        fetchImpl,
+      })
+    } else {
+      throw e
+    }
+  }
   return {
     data: (json.data ?? []).map((d) => ({
       name: d.name ?? null,
@@ -817,13 +838,26 @@ export async function getAccountInsights(
 export async function getMediaInsights(
   mediaId,
   accessToken,
-  { metric = 'reach,impressions,likes,comments,shares,saved', fetchImpl } = {},
+  { metric = DEFAULT_MEDIA_METRICS, fetchImpl } = {},
 ) {
-  const json = await graphRequest('GET', `/${mediaId}/insights`, {
-    params: { metric },
-    accessToken,
-    fetchImpl,
-  })
+  let json
+  try {
+    json = await graphRequest('GET', `/${mediaId}/insights`, {
+      params: { metric },
+      accessToken,
+      fetchImpl,
+    })
+  } catch (e) {
+    if (e instanceof MetaError && e.metaCode === 100 && metric !== DEFAULT_MEDIA_METRICS) {
+      json = await graphRequest('GET', `/${mediaId}/insights`, {
+        params: { metric: DEFAULT_MEDIA_METRICS },
+        accessToken,
+        fetchImpl,
+      })
+    } else {
+      throw e
+    }
+  }
   return {
     data: (json.data ?? []).map((d) => ({
       name: d.name ?? null,

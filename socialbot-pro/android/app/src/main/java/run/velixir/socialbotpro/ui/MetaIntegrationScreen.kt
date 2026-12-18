@@ -78,6 +78,13 @@ fun MetaIntegrationScreen(vm: AppViewModel) {
                 Column(Modifier.padding(12.dp)) {
                     Text("Conexão com o Instagram", color = MERR, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     Text(oauthError!!, color = Color(0xFFE8C9CC), fontSize = 12.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.retryInstagramOAuth() }, enabled = !oauthInProgress) {
+                            Text(if (oauthInProgress) "Abrindo…" else "Tentar novamente")
+                        }
+                        TextButton(onClick = { vm.clearOAuthError() }) { Text("Fechar") }
+                    }
                 }
             }
         }

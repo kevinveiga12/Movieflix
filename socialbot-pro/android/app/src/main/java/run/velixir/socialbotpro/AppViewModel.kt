@@ -348,6 +348,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _oauthError.value = null
     }
 
+    /**
+     * Chamado quando a Activity volta ao primeiro plano. Se o usuário fechou o
+     * navegador sem concluir (botão Voltar), o estado "Abrindo…" ficaria preso
+     * e o botão de conectar continuaria desabilitado. O retorno real chega pelo
+     * deep link e é tratado em MainActivity.
+     */
+    fun onReturnedToApp() {
+        if (_oauthInProgress.value) _oauthInProgress.value = false
+    }
+
     fun retryInstagramOAuth() {
         _oauthError.value = null
         startInstagramOAuth()
