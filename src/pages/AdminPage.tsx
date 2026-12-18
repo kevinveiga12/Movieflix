@@ -633,6 +633,8 @@ function AppsTab({ token }: { token?: string }) {
 
       {error && <div className="alert alert--error">{error}</div>}
 
+      <SmartBotAiCard token={token} />
+
       <div className="panel">
         <div className="row-between">
           <div>
@@ -668,8 +670,6 @@ function AppsTab({ token }: { token?: string }) {
       <InstagramPublisherCard token={token} />
 
       <SocialBotCard token={token} />
-
-      <SmartBotAiCard token={token} />
 
       <div className="panel">
         <div className="panel-title">Aplicativos públicos</div>
@@ -1185,7 +1185,13 @@ function SmartBotAiCard({ token }: { token?: string }) {
   const blocked = info ? !info.available : false
 
   return (
-    <div className="panel">
+    <div
+      className="panel"
+      style={{
+        borderColor: 'var(--mf-purple)',
+        boxShadow: '0 0 0 1px var(--mf-purple), 0 10px 32px rgba(139,92,246,.25)',
+      }}
+    >
       <div className="row-between">
         <div>
           <div className="panel-title">🧠 Smart Bot AI Instagram</div>
