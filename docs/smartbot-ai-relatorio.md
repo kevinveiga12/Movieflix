@@ -105,3 +105,18 @@ modelos de mensagem, rascunhos de conteúdo. Nada sai do aparelho.
   segundo plano.
 - Publicação de Reels é assistida (rascunho + fluxo oficial), não automatizada.
 - Sem API da Meta; sem contorno de limites, CAPTCHA ou bloqueios.
+
+## 7. Estado do deploy (verificado ao final da execução)
+
+- Push na `main` confirmado: `aa34bc0`, `178e0d5`, `dc476c3`, `0fce8ac`.
+- Workflow `Build Smart Bot AI Instagram` no commit `178e0d5`: **success**.
+  APK publicado em `storage/apps/smartbot-ai.apk` (2.063.189 bytes, SHA-256
+  `b02e64b15439a7b73f13ed7d46a5afe964e28793fd18669ce237dcec79eaa4c7`).
+- Deploy da Velixir para `0fce8ac`: status `velixir/movieflix` ainda
+  **pending / Building** (release `bd9567b8-61b4-480f-8998-1e9a6e21cfaa`) ao
+  final desta execução. Produção ainda serve o bundle anterior
+  (`AdminPage-CdDV3sxZ.js`, sem o card do Smart Bot AI) e
+  `/api/admin/apps/smartbot-ai` ainda não existe em produção (401 é o
+  middleware de auth, que responde antes do roteamento).
+- Assim que o deploy concluir, o card aparece na aba Aplicativos do painel e o
+  download passa a funcionar.
