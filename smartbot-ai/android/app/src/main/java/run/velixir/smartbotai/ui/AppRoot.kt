@@ -185,6 +185,7 @@ fun VisionScreen(vm: AppViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TasksScreen(vm: AppViewModel, status: RunStatus) {
     val tasks by vm.tasks.collectAsState()
