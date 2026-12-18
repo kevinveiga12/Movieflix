@@ -1,0 +1,168 @@
+name: Deploy to Velixir
+
+# Publica o commit atual na Velixir.
+#
+# Por que existe: o auto-deploy por push da Velixir cria o release, mas o
+# build pode ficar em `Queued` (fila sem worker) ou falhar por retencao de
+# fonte (docs/DEPLOY_VELIXIR.md). Este workflow:
+#   1. valida o build localmente (npm ci, tsc, build);
+#   2. localiza o release do commit atual (ou dispara o deploy do GitHub);
+#   3. aguarda o build terminar e FALHA se nao for `Succeeded`;
+#   4. ativa o release em production (POST /deployments);
+#   5. confirma que os pods trocaram (/api/health com startedAt novo).
+#
+# Requer o secret VELIXIR_API_KEY (chave de API da conta Velixir).
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Versao do release a publicar (vazio = release do commit atual)'
+        required: false
+        default: ''
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-velixir
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      VELIXIR_API_KEY: ${{ secrets.VELIXIR_API_KEY }}
+      VELIXIR_BASE: https://velixir.net/api/v1
+      VELIXIR_APP: ff356224-47e9-44d4-b54b-499c4fe1f990
+      SITE: https://movieflix.velixir.run
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci --include=dev
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: NODE_OPTIONS=--max-old-space-size=1024 npm run build
+
+      - name: Verificar secret VELIXIR_API_KEY
+        run: |
+          if [ -z "$VELIXIR_API_KEY" ]; then
+            echo "::error::Secret VELIXIR_API_KEY nao configurado no repositorio."
+            exit 1
+          fi
+
+      - name: Aguardar build do release e publicar
+        run: |
+          set -euo pipefail
+          SHA="$(git rev-parse HEAD)"
+          echo "commit=$SHA"
+
+          api() { curl -sS -H "X-API-Key: $VELIXIR_API_KEY" "$@"; }
+
+          # Localiza o release do commit atual (o mais novo com esse commitSha).
+          find_release() {
+            api "$VELIXIR_BASE/apps/$VELIXIR_APP/releases" > /tmp/releases.json
+            python3 - "$SHA" "${RELEASE_VERSION:-}" <<'PY'
+          import json, sys
+          sha, ver = sys.argv[1], sys.argv[2]
+          rels = json.load(open('/tmp/releases.json'))
+          if ver:
+              hit = [r for r in rels if str(r.get('version')) == ver]
+          else:
+              hit = [r for r in rels if (r.get('commitSha') or '').startswith(sha[:7])]
+          print(json.dumps(hit[0]) if hit else '{}')
+          PY
+          }
+
+          REL="$(find_release)"
+          RID="$(printf '%s' "$REL" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')"
+
+          if [ -z "$RID" ]; then
+            echo "Nenhum release para o commit $SHA; disparando deploy do GitHub..."
+            api -H "Content-Type: application/json" -X POST \
+              "$VELIXIR_BASE/apps/$VELIXIR_APP/github/deploy" | head -c 400 || true
+            echo
+            sleep 15
+            REL="$(find_release)"
+            RID="$(printf '%s' "$REL" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')"
+          fi
+
+          if [ -z "$RID" ]; then
+            echo "::error::Nenhum release encontrado para o commit $SHA."
+            exit 1
+          fi
+
+          VER="$(printf '%s' "$REL" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("version",""))')"
+          ST="$(printf '%s' "$REL" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("buildStatus",""))')"
+          echo "release v$VER ($RID) status=$ST"
+
+          # Aguarda sair de Queued/Building/Uploading (ate 15 min).
+          for _ in $(seq 1 90); do
+            case "$ST" in
+              Succeeded|Failed|Cancelled) break ;;
+            esac
+            sleep 10
+            REL="$(find_release)"
+            ST="$(printf '%s' "$REL" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("buildStatus",""))')"
+            echo "  ... ${ST:-aguardando}"
+          done
+
+          if [ "$ST" != "Succeeded" ]; then
+            echo "::error::Build do release v$VER nao concluiu (status=$ST). Nada foi publicado."
+            api "$VELIXIR_BASE/releases/$RID/build-log" | head -c 1200 || true
+            echo
+            exit 1
+          fi
+
+          echo "Publicando v$VER em production..."
+          api -H "Content-Type: application/json" -X POST \
+            -d "{\"releaseId\":\"$RID\"}" \
+            "$VELIXIR_BASE/apps/$VELIXIR_APP/deployments" | head -c 400
+          echo
+
+          # Confirma troca real de pods: status ok e uptime baixo.
+          for _ in $(seq 1 30); do
+            H="$(curl -sS "$SITE/api/health" || true)"
+            OK="$(printf '%s' "$H" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)"
+            UP="$(printf '%s' "$H" | python3 -c 'import json,sys; print(int(json.load(sys.stdin).get("uptimeSeconds",9999)))' 2>/dev/null || echo 9999)"
+            INI="$(printf '%s' "$H" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("startedAt",""))' 2>/dev/null || true)"
+            if [ "$OK" = "ok" ] && [ "$UP" -lt 180 ]; then
+              echo "healthy: status=$OK startedAt=$INI uptime=${UP}s"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Deploy enviado, mas o health nao mostrou pods novos."
+          exit 1
+        env:
+          RELEASE_VERSION: ${{ inputs.release_version }}
+
+      - name: Verificar producao
+        run: |
+          set -euo pipefail
+          echo "== /api/health"
+          curl -sS "$SITE/api/health" | head -c 500; echo
+          echo "== /api/admin/apps/smartbot-ai (sem sessao, deve ser 401)"
+          curl -sS -o /dev/null -w '%{http_code}\n' "$SITE/api/admin/apps/smartbot-ai"
+          echo "== bundle contem smartbot-ai?"
+          curl -sS "$SITE/" | grep -o 'assets/index-[^"]*\.js' | head -1 > /tmp/bundle.txt || true
+          B="$(cat /tmp/bundle.txt || true)"
+          if [ -n "$B" ]; then
+            curl -sS "$SITE/$B" | grep -c 'smartbot-ai' || true
+          fi
