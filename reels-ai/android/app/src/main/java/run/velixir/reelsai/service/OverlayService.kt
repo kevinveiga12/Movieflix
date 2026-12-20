@@ -106,10 +106,10 @@ class OverlayService : Service() {
             val cx = w / 2f; val cy = h / 2f; val s = r * 0.55f
             val path = android.graphics.Path().apply {
                 moveTo(cx, cy - s)
-                quadraticTo(cx + s * 0.18f, cy - s * 0.18f, cx + s, cy)
-                quadraticTo(cx + s * 0.18f, cy + s * 0.18f, cx, cy + s)
-                quadraticTo(cx - s * 0.18f, cy + s * 0.18f, cx - s, cy)
-                quadraticTo(cx - s * 0.18f, cy - s * 0.18f, cx, cy - s)
+                quadTo(cx + s * 0.18f, cy - s * 0.18f, cx + s, cy)
+                quadTo(cx + s * 0.18f, cy + s * 0.18f, cx, cy + s)
+                quadTo(cx - s * 0.18f, cy + s * 0.18f, cx - s, cy)
+                quadTo(cx - s * 0.18f, cy - s * 0.18f, cx, cy - s)
                 close()
             }
             paint.color = Color.WHITE
@@ -122,7 +122,7 @@ class OverlayService : Service() {
                 paused -> Color.parseColor("#F59E0B")
                 else -> Color.parseColor("#22C55E")
             }
-            canvas.drawCircle(w - dp(7), dp(7), dp(4).toFloat(), paint)
+            canvas.drawCircle(w - dp(7), dp(7).toFloat(), dp(4).toFloat(), paint)
         }
     }
 
