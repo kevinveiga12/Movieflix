@@ -249,6 +249,20 @@ fun main() {
         assert(d is BrainAction.Done) { "veio $d" }
     }
 
+    check("IA: prompt com visao inclui image_url base64") {
+        val s = snap(node("Avan\u00e7ar"))
+        val msg = AiBrain.buildMessages(s, BrainContext(caption = "x"), Stage.EDIT_NEXT, "QUJD", listOf("EDIT_NEXT:TapNode"))
+        assert(msg.contains("image_url")) { "sem image_url" }
+        assert(msg.contains("data:image/jpeg;base64,QUJD")) { "sem base64" }
+        assert(msg.contains("HISTORICO_RECENTE")) { "sem historico" }
+    }
+
+    check("IA: prompt sem visao continua string simples") {
+        val s = snap(node("Avan\u00e7ar"))
+        val msg = AiBrain.buildMessages(s, BrainContext(caption = "x"), Stage.EDIT_NEXT)
+        assert(!msg.contains("image_url")) { "nao deveria ter imagem" }
+    }
+
     println("\nResultado: $pass ok, $fail falhas")
     if (fail > 0) kotlin.system.exitProcess(1)
 }

@@ -17,8 +17,18 @@ object AiBrain {
     /** Acoes que o modelo pode propor. */
     private val ALLOWED = setOf("tap", "type", "wait", "pause", "done")
 
-    /** Monta o prompt de sistema + usuario (formato Chat Completions). */
-    fun buildMessages(s: ScreenSnapshot, ctx: BrainContext, stage: Stage): String {
+    /**
+     * Monta o prompt de sistema + usuario (formato Chat Completions).
+     * Quando [imageBase64] e informado, envia a captura de tela como parte
+     * multimodal (visao) junto com a arvore de acessibilidade.
+     */
+    fun buildMessages(
+        s: ScreenSnapshot,
+        ctx: BrainContext,
+        stage: Stage,
+        imageBase64: String? = null,
+        history: List<String> = emptyList(),
+    ): String {
         val nodes = s.nodes.take(120).mapIndexed { i, n ->
             val flags = buildString {
                 if (n.clickable) append("clickable ")
@@ -38,6 +48,14 @@ object AiBrain {
             append("PACOTE: ${s.packageName}\n")
             append("TELA: ${s.width}x${s.height}\n")
             append("ELEMENTOS: [$nodes]\n")
+            if (history.isNotEmpty()) {
+                append("HISTORICO_RECENTE: [")
+                append(history.takeLast(8).joinToString(" | ") { it.replace("\"", "'").take(120) })
+                append("]\n")
+            }
+            if (!imageBase64.isNullOrBlank()) {
+                append("IMAGEM: a captura de tela atual foi anexada. Use-a para confirmar o contexto visual.\n")
+            }
             append("Responda SOMENTE com JSON: {\"action\":\"tap|type|wait|pause|done\",\"i\":<indice>,\"text\":\"...\",\"ms\":<numero>,\"reason\":\"...\"}.\n")
             append("Regras: nunca use ferramentas de legenda automatica, voz, transcricao, edicao, filtros ou audio; ")
             append("nunca contorne CAPTCHA/verificacao de seguranca (responda pause); ")
@@ -46,9 +64,15 @@ object AiBrain {
         val system = "Voce e o cerebro de automacao visual do Reels IA. Voce recebe a arvore de acessibilidade " +
             "da tela do Instagram e decide a proxima acao para concluir a publicacao de um Reel. " +
             "Voce nao tem acesso a senhas, tokens ou cookies. Responda apenas JSON valido."
+        val userContent = if (imageBase64.isNullOrBlank()) {
+            "\"${escape(user)}\""
+        } else {
+            "[{\"type\":\"text\",\"text\":\"${escape(user)}\"}," +
+                "{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,${escape(imageBase64)}\"}}]"
+        }
         return "{\"model\":\"__MODEL__\",\"temperature\":0,\"messages\":[" +
             "{\"role\":\"system\",\"content\":\"${escape(system)}\"}," +
-            "{\"role\":\"user\",\"content\":\"${escape(user)}\"}]}"
+            "{\"role\":\"user\",\"content\":$userContent}]}"
     }
 
     private fun escape(v: String): String = v

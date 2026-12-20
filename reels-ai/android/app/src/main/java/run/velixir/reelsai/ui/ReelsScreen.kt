@@ -410,6 +410,7 @@ private fun SettingsTab(settings: ReelSettings, onSave: (ReelSettings) -> Unit, 
     var aiEndpoint by remember(settings) { mutableStateOf(settings.aiEndpoint) }
     var aiModel by remember(settings) { mutableStateOf(settings.aiModel) }
     var aiApiKey by remember(settings) { mutableStateOf(settings.aiApiKey) }
+    var aiVision by remember(settings) { mutableStateOf(settings.aiVision) }
     var savedMsg by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -480,6 +481,11 @@ private fun SettingsTab(settings: ReelSettings, onSave: (ReelSettings) -> Unit, 
             label = { Text("Chave da API") },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
         )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Enviar captura de tela (visao)", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = aiVision, onCheckedChange = { aiVision = it })
+        }
+        Text("Ultimo status da IA: ${run.velixir.reelsai.brain.AiClient.lastStatus}", color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(12.dp))
 
         Button(
@@ -495,6 +501,7 @@ private fun SettingsTab(settings: ReelSettings, onSave: (ReelSettings) -> Unit, 
                         aiEndpoint = aiEndpoint.trim(),
                         aiModel = aiModel.trim(),
                         aiApiKey = aiApiKey.trim(),
+                        aiVision = aiVision,
                     ),
                 )
                 savedMsg = if (defaultCaption.isBlank()) "Salvo. Atencao: legenda padrao vazia."

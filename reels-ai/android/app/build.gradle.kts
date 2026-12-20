@@ -12,8 +12,12 @@ android {
         applicationId = "run.velixir.reelsai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
+        // Chave da OpenAI injetada no build (GitHub Secret OPENAI_API_KEY).
+        // Nunca fica no repositorio; o usuario pode trocar em Configuracoes.
+        val openAiKey = System.getenv("OPENAI_API_KEY") ?: ""
+        buildConfigField("String", "OPENAI_API_KEY", "\"$openAiKey\"")
     }
 
     buildFeatures {

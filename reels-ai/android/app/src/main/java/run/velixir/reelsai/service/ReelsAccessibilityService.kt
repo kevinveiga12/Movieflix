@@ -2,13 +2,19 @@ package run.velixir.reelsai.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
+import android.util.Base64
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import kotlinx.coroutines.suspendCancellableCoroutine
 import run.velixir.reelsai.brain.NodeInfo
 import run.velixir.reelsai.brain.ScreenSnapshot
+import java.io.ByteArrayOutputStream
+import kotlin.coroutines.resume
 
 /**
  * Servico de acessibilidade: le a arvore da tela e executa toques/texto.
@@ -121,6 +127,44 @@ class ReelsAccessibilityService : AccessibilityService() {
         // Fallback: foca o campo e usa ACTION_PASTE via clipboard
         target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         return false
+    }
+
+    /**
+     * Captura a tela atual (Android 11+) e devolve JPEG em base64, reduzido
+     * para caber no payload de visao. Retorna null se indisponivel.
+     */
+    suspend fun captureScreenshotBase64(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return try {
+            suspendCancellableCoroutine { cont ->
+                takeScreenshot(
+                    android.view.Display.DEFAULT_DISPLAY,
+                    java.util.concurrent.Executors.newSingleThreadExecutor(),
+                    object : TakeScreenshotCallback {
+                        override fun onSuccess(result: ScreenshotResult) {
+                            try {
+                                val hw = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
+                                val bmp = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                                result.hardwareBuffer.close()
+                                if (bmp == null) { cont.resume(null); return }
+                                val scale = 720f / bmp.width.coerceAtLeast(1)
+                                val small = if (scale < 1f) Bitmap.createScaledBitmap(
+                                    bmp, 720, (bmp.height * scale).toInt().coerceAtLeast(1), true,
+                                ) else bmp
+                                val out = ByteArrayOutputStream()
+                                small.compress(Bitmap.CompressFormat.JPEG, 60, out)
+                                cont.resume(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
+                            } catch (_: Exception) {
+                                cont.resume(null)
+                            }
+                        }
+                        override fun onFailure(errorCode: Int) { cont.resume(null) }
+                    },
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     companion object {

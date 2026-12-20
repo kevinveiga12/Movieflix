@@ -65,6 +65,7 @@ jobs:
           MF_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'movieflix2026' }}
           MF_KEY_ALIAS: movieflix
           MF_KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'movieflix2026' }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Coletar APK
@@ -128,3 +129,21 @@ jobs:
           name: reels-ai-apk
           path: out/reels-ai.apk
           if-no-files-found: error
+
+      - name: Publicar GitHub Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          BADGING="$("$BT"/aapt dump badging out/reels-ai.apk | head -1)"
+          VNAME="$(printf '%s' "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
+          TAG="reels-ai-v${VNAME}"
+          cp out/reels-ai.apk "out/reels-ai-${VNAME}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "out/reels-ai-${VNAME}.apk" --clobber
+          else
+            gh release create "$TAG" "out/reels-ai-${VNAME}.apk" \
+              --title "Reels IA ${VNAME}" \
+              --notes "APK do Reels IA ${VNAME} (cerebro OpenAI + visao)."
+          fi

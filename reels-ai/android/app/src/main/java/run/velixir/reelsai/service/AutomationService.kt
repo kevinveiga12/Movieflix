@@ -228,6 +228,7 @@ class AutomationService : Service() {
         var attempts = 0
         var steps = 0
         val maxSteps = 60
+        val history = ArrayList<String>()
         while (steps < maxSteps) {
             if (!AutomationState.running.value) return PublishResult.Failed("Automacao interrompida")
             while (AutomationState.paused.value) delay(500)
@@ -238,10 +239,16 @@ class AutomationService : Service() {
                 stage = stage, caption = caption, captionTyped = captionTyped,
                 shareTapped = shareTapped, attempts = attempts,
             )
-            // Cerebro de IA (LLM) quando configurado; validado contra a tela.
-            // Sem chave, sem rede ou resposta invalida -> cerebro local (ScreenBrain).
-            val aiAction = if (settings.aiEnabled) AiClient.decide(snap, ctx, stage, settings) else null
+            // Cerebro de IA (OpenAI) quando configurado; validado contra a tela.
+            // Envia a captura de tela (visao) quando habilitado e disponivel.
+            // Sem chave, sem creditos, sem rede ou resposta invalida -> cerebro local.
+            val shot = if (settings.aiEnabled && settings.aiVision) svc.captureScreenshotBase64() else null
+            val aiAction = if (settings.aiEnabled) {
+                AiClient.decide(snap, ctx, stage, settings, shot, history)
+            } else null
             val action = aiAction ?: ScreenBrain.decide(snap, ctx)
+            history.add("${stage.name}:${action.javaClass.simpleName}")
+            if (history.size > 12) history.removeAt(0)
             steps++
 
             when (action) {

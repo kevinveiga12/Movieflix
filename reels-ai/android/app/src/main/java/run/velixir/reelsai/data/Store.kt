@@ -2,6 +2,7 @@ package run.velixir.reelsai.data
 
 import android.content.Context
 import org.json.JSONArray
+import run.velixir.reelsai.BuildConfig
 import org.json.JSONObject
 
 /** Persistencia local da fila, configuracoes e historico. */
@@ -71,10 +72,11 @@ object Store {
                 pauseOnUnknown = o.optBoolean("pauseOnUnknown", true),
                 notifications = o.optBoolean("notifications", true),
                 defaultCaption = o.optString("defaultCaption", ""),
-                aiEnabled = o.optBoolean("aiEnabled", false),
+                aiEnabled = o.optBoolean("aiEnabled", true),
                 aiEndpoint = o.optString("aiEndpoint", "https://api.openai.com/v1/chat/completions"),
                 aiModel = o.optString("aiModel", "gpt-4o-mini"),
-                aiApiKey = o.optString("aiApiKey", ""),
+                aiApiKey = o.optString("aiApiKey", "").ifBlank { BuildConfig.OPENAI_API_KEY },
+                aiVision = o.optBoolean("aiVision", true),
             )
         } catch (_: Exception) {
             ReelSettings()
@@ -93,6 +95,7 @@ object Store {
             .put("aiEndpoint", s.aiEndpoint)
             .put("aiModel", s.aiModel)
             .put("aiApiKey", s.aiApiKey)
+            .put("aiVision", s.aiVision)
         prefs(c).edit().putString(KEY_SETTINGS, o.toString()).commit()
     }
 
