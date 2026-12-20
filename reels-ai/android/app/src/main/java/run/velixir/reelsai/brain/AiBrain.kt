@@ -15,7 +15,7 @@ package run.velixir.reelsai.brain
 object AiBrain {
 
     /** Acoes que o modelo pode propor. */
-    private val ALLOWED = setOf("tap", "type", "wait", "pause", "done")
+    private val ALLOWED = setOf("tap", "type", "wait", "pause", "done", "back", "open_app")
 
     /**
      * Monta o prompt de sistema + usuario (formato Chat Completions).
@@ -40,7 +40,14 @@ object AiBrain {
         val caption = ctx.caption.replace("\"", "'").replace("\n", " ").take(300)
         val user = buildString {
             append("OBJETIVO: publicar um Reel no Instagram Android.\n")
+            append("FLUXO_REAL: 1) Perfil do Instagram -> botao Criar novo (+) -> escolher Reel. ")
+            append("2) Camera de Reels -> abrir Galeria -> selecionar o video atual da fila -> confirmar. ")
+            append("3) Previa/Edicao -> tocar Avancar (nao usar edicao, audio, texto, figurinhas, efeitos). ")
+            append("4) Compartilhamento -> tocar no campo de descricao e digitar a LEGENDA salva -> Avancar/Compartilhar. ")
+            append("5) Publicacao -> tocar Compartilhar UMA vez -> aguardar -> confirmar sucesso. ")
+            append("6) Proximo video: voltar a Criar novo -> Reel.\n")
             append("ETAPA_ATUAL: ${stage.name}\n")
+            append("VIDEO_ATUAL: \"${ctx.videoName.replace("\"", "'").take(120)}\" (${ctx.queuePosition}/${ctx.queueTotal})\n")
             append("LEGENDA: \"$caption\"\n")
             append("LEGENDA_JA_DIGITADA: ${ctx.captionTyped}\n")
             append("COMPARTILHAR_JA_TOCADO: ${ctx.shareTapped}\n")
@@ -56,7 +63,9 @@ object AiBrain {
             if (!imageBase64.isNullOrBlank()) {
                 append("IMAGEM: a captura de tela atual foi anexada. Use-a para confirmar o contexto visual.\n")
             }
-            append("Responda SOMENTE com JSON: {\"action\":\"tap|type|wait|pause|done\",\"i\":<indice>,\"text\":\"...\",\"ms\":<numero>,\"reason\":\"...\"}.\n")
+            append("Responda SOMENTE com JSON: {\"action\":\"tap|type|wait|pause|done|back|open_app\",\"i\":<indice>,\"text\":\"...\",\"ms\":<numero>,\"reason\":\"...\"}.\n")
+            append("Use back para voltar uma tela e open_app para abrir o Instagram (com.instagram.android) se estiver em outro app. ")
+            append("Se estiver no perfil e aparecer 'Compartilhar perfil', NAO toque: o objetivo e publicar um Reel.\n")
             append("Regras: nunca use ferramentas de legenda automatica, voz, transcricao, edicao, filtros ou audio; ")
             append("nunca contorne CAPTCHA/verificacao de seguranca (responda pause); ")
             append("nao toque em Compartilhar duas vezes; se a legenda estiver vazia, responda pause.")
@@ -184,6 +193,8 @@ object AiBrain {
             )
             "pause" -> BrainAction.Pause("IA: $reason")
             "done" -> BrainAction.Done("IA: $reason")
+            "back" -> BrainAction.Back("IA: $reason")
+            "open_app" -> BrainAction.OpenApp(ScreenBrain.IG_PACKAGE, "IA: $reason")
             else -> null
         }
     }

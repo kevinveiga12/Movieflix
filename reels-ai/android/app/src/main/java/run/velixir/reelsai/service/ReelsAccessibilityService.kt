@@ -108,6 +108,9 @@ class ReelsAccessibilityService : AccessibilityService() {
         return null
     }
 
+    /** Volta uma tela (botao Voltar do Android). */
+    fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
+
     fun tap(x: Float, y: Float): Boolean {
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()

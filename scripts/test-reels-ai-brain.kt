@@ -263,6 +263,38 @@ fun main() {
         assert(!msg.contains("image_url")) { "nao deveria ter imagem" }
     }
 
+    check("fluxo real: outro app vira OPEN_IG e decide abrir Instagram") {
+        val s = snap(node("WhatsApp"), pkg = "com.whatsapp")
+        assertEq(Stage.OPEN_IG, ScreenBrain.classify(s))
+        val a = ScreenBrain.decide(s, BrainContext())
+        assert(a is BrainAction.OpenApp && a.packageName == ScreenBrain.IG_PACKAGE) { "veio $a" }
+    }
+
+    check("fluxo real: menu de criacao escolhe Reel") {
+        val s = snap(node("Reel"), node("Post"), node("Story"), node("Ao vivo"))
+        assertEq(Stage.REEL_OPTION, ScreenBrain.classify(s))
+        val a = ScreenBrain.decide(s, BrainContext())
+        assert(a is BrainAction.TapNode && a.node.text == "Reel") { "veio $a" }
+    }
+
+    check("fluxo real: galeria seleciona o video da fila pelo nome") {
+        val s = snap(node("Galeria"), node("reel_05.mp4"), node("reel_06.mp4"))
+        val a = ScreenBrain.decide(s, BrainContext(videoName = "reel_05.mp4"))
+        assert(a is BrainAction.TapNode && a.node.text == "reel_05.mp4") { "veio $a" }
+    }
+
+    check("IA: aceita back e open_app e inclui fluxo real no prompt") {
+        val s = snap(node("Perfil"), node("Compartilhar perfil"))
+        val b = AiBrain.parseDecision("{\"choices\":[{\"message\":{\"content\":\"{\\\"action\\\":\\\"back\\\",\\\"reason\\\":\\\"voltar\\\"}\"}}]}", s, BrainContext())
+        assert(b is BrainAction.Back) { "veio $b" }
+        val o = AiBrain.parseDecision("{\"choices\":[{\"message\":{\"content\":\"{\\\"action\\\":\\\"open_app\\\",\\\"reason\\\":\\\"abrir\\\"}\"}}]}", s, BrainContext())
+        assert(o is BrainAction.OpenApp) { "veio $o" }
+        val msg = AiBrain.buildMessages(s, BrainContext(caption = "x", videoName = "reel_05.mp4", queuePosition = 5, queueTotal = 10), Stage.OPEN_CREATE)
+        assert(msg.contains("FLUXO_REAL")) { "sem fluxo" }
+        assert(msg.contains("reel_05.mp4")) { "sem video" }
+        assert(msg.contains("5/10")) { "sem posicao" }
+    }
+
     println("\nResultado: $pass ok, $fail falhas")
     if (fail > 0) kotlin.system.exitProcess(1)
 }

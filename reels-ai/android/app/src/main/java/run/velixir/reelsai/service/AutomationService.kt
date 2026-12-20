@@ -134,8 +134,19 @@ class AutomationService : Service() {
                     AutomationState.addLog("Incerto em ${item.name}: ${result.reason}")
                 }
                 is PublishResult.Failed -> {
-                    AutomationState.queue.value = ReelQueue.markError(cur, idx, result.reason)
-                    AutomationState.addLog("Erro em ${item.name}: ${result.reason}")
+                    val failed = ReelQueue.markError(cur, idx, result.reason)
+                    val attempts = failed.getOrNull(idx)?.attempts ?: 0
+                    if (attempts < 3) {
+                        // Recuperacao automatica: reinicia SOMENTE este video do inicio do fluxo
+                        AutomationState.queue.value = ReelQueue.markProgress(
+                            failed, idx, ReelStatus.QUEUED, "", false, false,
+                            "recuperando (tentativa ${attempts + 1}): ${result.reason}",
+                        )
+                        AutomationState.addLog("Recuperando ${item.name} (tentativa ${attempts + 1}): ${result.reason}")
+                    } else {
+                        AutomationState.queue.value = failed
+                        AutomationState.addLog("Erro em ${item.name}: ${result.reason}")
+                    }
                 }
                 is PublishResult.Paused -> {
                     // Mantem o item pausado com o progresso salvo; retoma do mesmo ponto
@@ -206,20 +217,17 @@ class AutomationService : Service() {
         // 1) Se o item ainda nao foi iniciado, abre o compositor do Instagram com o video.
         //    Se ja tem etapa salva (retomada), nao reenvia o video: continua da tela atual.
         if (item.stage.isBlank()) {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "video/*"
-                putExtra(Intent.EXTRA_STREAM, Uri.parse(item.uri))
-                if (caption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, caption)
-                setPackage(ScreenBrain.IG_PACKAGE)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            // Fluxo real: abre o Instagram e a IA navega Perfil -> Criar (+) -> Reel -> Galeria -> video
+            val launch = packageManager.getLaunchIntentForPackage(ScreenBrain.IG_PACKAGE)
+                ?: return PublishResult.Failed("Instagram nao instalado neste aparelho")
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             try {
-                startActivity(send)
+                startActivity(launch)
             } catch (e: Exception) {
-                return PublishResult.Failed("Instagram nao encontrado ou nao aceitou o video: ${e.message}")
+                return PublishResult.Failed("Nao foi possivel abrir o Instagram: ${e.message}")
             }
             delay(if (speed == 2) 1500L else 2500L)
-            saveProgress(index, ReelStatus.PREPARING, "LAUNCHED", false, false, "video enviado ao Instagram")
+            saveProgress(index, ReelStatus.PREPARING, "LAUNCHED", false, false, "Instagram aberto")
         }
 
         // 2) Loop do cerebro ate concluir, pausar ou esgotar tentativas
@@ -238,6 +246,9 @@ class AutomationService : Service() {
             val ctx = BrainContext(
                 stage = stage, caption = caption, captionTyped = captionTyped,
                 shareTapped = shareTapped, attempts = attempts,
+                videoName = item.name,
+                queuePosition = index + 1,
+                queueTotal = AutomationState.queue.value.size,
             )
             // Cerebro de IA (OpenAI) quando configurado; validado contra a tela.
             // Envia a captura de tela (visao) quando habilitado e disponivel.
@@ -284,6 +295,18 @@ class AutomationService : Service() {
                     captionTyped = true
                     saveProgress(index, ReelStatus.CAPTION_INSERTED, Stage.CAPTION.name, true, shareTapped, "legenda inserida")
                     delay(800)
+                }
+                is BrainAction.Back -> {
+                    svc.pressBack()
+                    delay(if (speed == 2) 600L else 1000L)
+                }
+                is BrainAction.OpenApp -> {
+                    val launch = packageManager.getLaunchIntentForPackage(action.packageName)
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(launch)
+                    }
+                    delay(if (speed == 2) 1200L else 2000L)
                 }
                 is BrainAction.Swipe -> delay(600)
                 is BrainAction.Wait -> {

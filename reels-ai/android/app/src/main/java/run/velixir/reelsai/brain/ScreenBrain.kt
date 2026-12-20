@@ -76,11 +76,15 @@ sealed class BrainAction {
     data class Wait(val ms: Long, val reason: String) : BrainAction()
     data class Pause(val reason: String) : BrainAction()
     data class Done(val reason: String) : BrainAction()
+    data class Back(val reason: String) : BrainAction()
+    data class OpenApp(val packageName: String, val reason: String) : BrainAction()
 }
 
 /** Etapas do fluxo de publicacao de um Reel. */
 enum class Stage {
+    OPEN_IG,
     OPEN_CREATE,
+    REEL_OPTION,
     PICK_MEDIA,
     EDIT_NEXT,
     CAPTION,
@@ -96,6 +100,11 @@ data class BrainContext(
     val shareTapped: Boolean = false,
     val attempts: Int = 0,
     val strict: Boolean = false,
+    /** Nome do video atual da fila (para a IA escolher o video certo). */
+    val videoName: String = "",
+    /** Posicao na fila (1-based) e total. */
+    val queuePosition: Int = 0,
+    val queueTotal: Int = 0,
 )
 
 object ScreenBrain {
@@ -127,11 +136,12 @@ object ScreenBrain {
     )
 
     private val PICK_LABELS = arrayOf("Galeria", "Gallery", "Selecionar", "Select", "Álbuns", "Albums", "Recentes", "Recent", "Vídeos", "Videos")
+    private val REEL_OPTION_LABELS = arrayOf("Post", "Publicação", "Story", "Stories", "Ao vivo", "Live", "Publicar")
 
     /** Classifica a tela atual. */
     fun classify(s: ScreenSnapshot): Stage {
         if (s.packageName.isNotBlank() && s.packageName != IG_PACKAGE) {
-            return Stage.UNKNOWN
+            return Stage.OPEN_IG
         }
         if (s.hasText(*DONE_LABELS)) return Stage.VERIFY
         if (s.hasText(*SECURITY_LABELS)) return Stage.UNKNOWN
@@ -147,7 +157,9 @@ object ScreenBrain {
         if (s.hasText(*NEXT_LABELS) && s.hasText("Escreva uma legenda", "Adicionar legenda", "Adicione uma legenda", "Escreva uma legenda...")) return Stage.CAPTION
         // Tela de edicao sem rotulos de edicao (apenas Avancar)
         if (s.hasText(*NEXT_LABELS) && !s.hasEditable()) return Stage.EDIT_NEXT
-        // Seletor de midia
+        // Menu de criacao: opcoes Reel / Post / Story
+        if (s.hasText("Reel", "Reels") && s.hasText(*REEL_OPTION_LABELS)) return Stage.REEL_OPTION
+        // Seletor de midia / camera de Reels
         if (s.hasText(*PICK_LABELS)) return Stage.PICK_MEDIA
         // Tela inicial do Instagram
         if (s.hasText(*CREATE_LABELS) && s.hasText("Pesquisar", "Search", "Início", "Inicio", "Home", "Perfil", "Profile")) {
@@ -188,6 +200,12 @@ object ScreenBrain {
         }
 
         return when (stage) {
+            Stage.OPEN_IG -> BrainAction.OpenApp(IG_PACKAGE, "abrir Instagram")
+            Stage.REEL_OPTION -> {
+                val reel = s.find("Reel", "Reels")
+                    ?: return BrainAction.Pause("Opcao Reel nao encontrada no menu de criacao")
+                BrainAction.TapNode(reel, "escolher Reel")
+            }
             Stage.OPEN_CREATE -> {
                 val create = s.find(*CREATE_LABELS)
                     ?: return BrainAction.Pause("Botao de criar nao encontrado")
@@ -196,7 +214,19 @@ object ScreenBrain {
             Stage.PICK_MEDIA -> {
                 val next = s.find(*NEXT_LABELS)
                 if (next != null) BrainAction.TapNode(next, "avancar selecao")
-                else BrainAction.Wait(1000, "aguardando seletor de midia")
+                else {
+                    val gallery = s.find("Galeria", "Gallery")
+                    if (gallery != null) BrainAction.TapNode(gallery, "abrir galeria")
+                    else {
+                        // Seleciona o video atual da fila pelo nome (sem extensao)
+                        val base = ctx.videoName.substringBeforeLast('.').trim()
+                        val match = if (base.isNotBlank()) s.nodes.firstOrNull {
+                            it.label.contains(base, ignoreCase = true) && !s.isForbidden(it)
+                        } else null
+                        if (match != null) BrainAction.TapNode(match, "selecionar video da fila")
+                        else BrainAction.Wait(1000, "aguardando selecao do video na galeria")
+                    }
+                }
             }
             Stage.EDIT_NEXT -> {
                 val next = s.find(*NEXT_LABELS)
