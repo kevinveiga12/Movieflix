@@ -116,7 +116,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
                         )
                     } catch (_: Exception) {}
-                    val name: String
+                    var name: String = uri.lastPathSegment ?: "video"
                     var size = 0L
                     var duration = 0L
                     try {
@@ -124,11 +124,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             if (c.moveToFirst()) {
                                 val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                                 val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                                if (ni >= 0) name = c.getString(ni) ?: "video"
-                                else name = uri.lastPathSegment ?: "video"
+                                if (ni >= 0) c.getString(ni)?.let { name = it }
                                 if (si >= 0) size = c.getLong(si)
-                            } else name = uri.lastPathSegment ?: "video"
-                        } ?: run { name = uri.lastPathSegment ?: "video" }
+                            }
+                        }
                     } catch (_: Exception) {
                         return@mapNotNull null
                     }
