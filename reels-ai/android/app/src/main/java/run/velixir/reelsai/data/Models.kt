@@ -6,12 +6,18 @@ package run.velixir.reelsai.data
  */
 
 enum class ReelStatus {
-    QUEUED,      // Na fila
-    PUBLISHING,  // Publicando
-    PUBLISHED,   // Publicado
-    PAUSED,      // Pausado
-    ERROR,       // Erro
-    SKIPPED,     // Ignorado
+    QUEUED,            // Na fila
+    PREPARING,         // Preparando (abrindo o Instagram)
+    SELECTED,          // Video selecionado no Instagram
+    EDITING,           // Na tela de edicao
+    CAPTION_INSERTED,  // Legenda inserida
+    READY_TO_PUBLISH,  // Pronto para publicar
+    PUBLISHING,        // Publicando
+    PUBLISHED,         // Publicado
+    PAUSED,            // Pausado
+    ERROR,             // Erro
+    SKIPPED,           // Ignorado
+    UNCERTAIN,         // Publicacao incerta (nao confirmada, nao repetir)
 }
 
 data class ReelItem(
@@ -21,6 +27,16 @@ data class ReelItem(
     val status: ReelStatus = ReelStatus.QUEUED,
     val error: String? = null,
     val publishedAtMs: Long = 0L,
+    /** Ultima etapa concluida (nome do Stage do cerebro). */
+    val stage: String = "",
+    /** Legenda ja digitada no campo do Instagram. */
+    val captionTyped: Boolean = false,
+    /** Botao Compartilhar ja foi tocado (evita publicar duas vezes). */
+    val shareTapped: Boolean = false,
+    /** Tentativas de publicacao. */
+    val attempts: Int = 0,
+    /** Ultima acao executada (diagnostico). */
+    val lastAction: String = "",
 )
 
 data class ReelSettings(
@@ -59,13 +75,13 @@ fun List<ReelItem>.stats(): QueueStats {
     forEachIndexed { i, item ->
         when (item.status) {
             ReelStatus.PUBLISHED -> published++
-            ReelStatus.ERROR -> errors++
+            ReelStatus.ERROR, ReelStatus.UNCERTAIN -> errors++
             ReelStatus.SKIPPED -> skipped++
-            ReelStatus.QUEUED, ReelStatus.PAUSED -> pending++
             ReelStatus.PUBLISHING -> {
                 pending++
                 if (current < 0) current = i
             }
+            else -> pending++
         }
     }
     return QueueStats(size, published, pending, errors, skipped, current)
@@ -82,25 +98,72 @@ object ReelQueue {
 
     fun markPublished(items: List<ReelItem>, index: Int, nowMs: Long): List<ReelItem> =
         update(items, index) {
-            it.copy(status = ReelStatus.PUBLISHED, error = null, publishedAtMs = nowMs)
+            it.copy(
+                status = ReelStatus.PUBLISHED, error = null, publishedAtMs = nowMs,
+                shareTapped = false, captionTyped = false, stage = "",
+            )
         }
 
     fun markError(items: List<ReelItem>, index: Int, reason: String): List<ReelItem> =
         update(items, index) {
-            it.copy(status = ReelStatus.ERROR, error = reason.ifBlank { "Erro desconhecido" })
+            it.copy(
+                status = ReelStatus.ERROR,
+                error = reason.ifBlank { "Erro desconhecido" },
+                attempts = it.attempts + 1,
+            )
+        }
+
+    fun markUncertain(items: List<ReelItem>, index: Int, reason: String): List<ReelItem> =
+        update(items, index) {
+            it.copy(
+                status = ReelStatus.UNCERTAIN,
+                error = reason.ifBlank { "Publicacao nao confirmada" },
+                attempts = it.attempts + 1,
+            )
         }
 
     fun markSkipped(items: List<ReelItem>, index: Int): List<ReelItem> =
         update(items, index) { it.copy(status = ReelStatus.SKIPPED, error = null) }
 
+    /** Salva o progresso da etapa atual do item (para retomada). */
+    fun markProgress(
+        items: List<ReelItem>,
+        index: Int,
+        status: ReelStatus,
+        stage: String,
+        captionTyped: Boolean,
+        shareTapped: Boolean,
+        lastAction: String,
+    ): List<ReelItem> = update(items, index) {
+        it.copy(
+            status = status,
+            stage = stage,
+            captionTyped = captionTyped,
+            shareTapped = shareTapped,
+            lastAction = lastAction,
+        )
+    }
+
     fun pauseAll(items: List<ReelItem>): List<ReelItem> =
         items.map {
-            if (it.status == ReelStatus.PUBLISHING) it.copy(status = ReelStatus.PAUSED) else it
+            if (it.status == ReelStatus.PUBLISHING || it.status == ReelStatus.PREPARING ||
+                it.status == ReelStatus.SELECTED || it.status == ReelStatus.EDITING ||
+                it.status == ReelStatus.CAPTION_INSERTED || it.status == ReelStatus.READY_TO_PUBLISH
+            ) it.copy(status = ReelStatus.PAUSED) else it
         }
 
     fun resumePaused(items: List<ReelItem>): List<ReelItem> =
         items.map {
             if (it.status == ReelStatus.PAUSED) it.copy(status = ReelStatus.QUEUED) else it
+        }
+
+    /** Recupera itens que ficaram "em andamento" quando o app fechou. */
+    fun recover(items: List<ReelItem>): List<ReelItem> =
+        items.map {
+            if (it.status == ReelStatus.PUBLISHING || it.status == ReelStatus.PREPARING ||
+                it.status == ReelStatus.SELECTED || it.status == ReelStatus.EDITING ||
+                it.status == ReelStatus.CAPTION_INSERTED || it.status == ReelStatus.READY_TO_PUBLISH
+            ) it.copy(status = ReelStatus.PAUSED) else it
         }
 
     /** Devolve para a fila somente os itens com erro (nunca os ja publicados). */
@@ -113,7 +176,10 @@ object ReelQueue {
     fun resetQueue(items: List<ReelItem>): List<ReelItem> =
         items.map {
             if (it.status == ReelStatus.PUBLISHED) it
-            else it.copy(status = ReelStatus.QUEUED, error = null)
+            else it.copy(
+                status = ReelStatus.QUEUED, error = null, stage = "",
+                captionTyped = false, shareTapped = false,
+            )
         }
 
     fun captionFor(item: ReelItem, defaultCaption: String): String =
@@ -121,6 +187,6 @@ object ReelQueue {
 
     private fun update(items: List<ReelItem>, index: Int, f: (ReelItem) -> ReelItem): List<ReelItem> {
         if (index !in items.indices) return items
-        return items.mapIndexed { i, item -> if (i == index) f(item) else item }
+        return items.mapIndexed { i, item -> if (i == index) f(item) else it }
     }
 }

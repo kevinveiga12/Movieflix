@@ -50,6 +50,13 @@ data class ScreenSnapshot(
     }
     fun findId(fragment: String): NodeInfo? =
         nodes.firstOrNull { it.viewId.contains(fragment, ignoreCase = true) }
+
+    /** Campo editavel (texto ou hint de legenda). */
+    fun findEditable(vararg needles: String): NodeInfo? {
+        nodes.firstOrNull { it.editable && (needles.isEmpty() || needles.any { n -> it.label.contains(n, ignoreCase = true) }) }?.let { return it }
+        nodes.firstOrNull { it.editable }?.let { return it }
+        return find(*needles)
+    }
 }
 
 sealed class BrainAction {
@@ -77,6 +84,7 @@ data class BrainContext(
     val stage: Stage = Stage.OPEN_CREATE,
     val caption: String = "",
     val captionTyped: Boolean = false,
+    val shareTapped: Boolean = false,
     val attempts: Int = 0,
     val strict: Boolean = false,
 )
@@ -87,27 +95,44 @@ object ScreenBrain {
 
     private val CREATE_LABELS = arrayOf("Criar", "Create", "Novo post", "New post", "+")
     private val REEL_LABELS = arrayOf("Reel", "Reels", "Vídeo", "Video")
-    private val NEXT_LABELS = arrayOf("Avançar", "Next", "Próximo", "Proximo")
-    private val CAPTION_LABELS = arrayOf("Legenda", "Caption", "Escreva uma legenda", "Adicionar legenda")
+    private val NEXT_LABELS = arrayOf("Avançar", "Avancar", "Next", "Próximo", "Proximo")
+    private val CAPTION_LABELS = arrayOf("Legenda", "Caption", "Escreva uma legenda", "Adicionar legenda", "Escreva uma legenda...")
     private val SHARE_LABELS = arrayOf("Compartilhar", "Share", "Publicar", "Post")
-    private val DONE_LABELS = arrayOf("Seu reel foi compartilhado", "Reel compartilhado", "Your reel has been shared", "Compartilhado", "Publicado")
-    private val SECURITY_LABELS = arrayOf("Confirme que é você", "Verifique", "Verificação de segurança", "Security check", "CAPTCHA", "Desafio")
+    private val DONE_LABELS = arrayOf(
+        "Seu reel foi compartilhado", "Reel compartilhado", "Your reel has been shared",
+        "Reel publicado", "Reel posted", "Publicado com sucesso", "Compartilhado com sucesso",
+    )
+    private val SECURITY_LABELS = arrayOf(
+        "Confirme que é você", "Confirme que e voce", "Verificação de segurança", "Verificacao de seguranca",
+        "Security check", "CAPTCHA", "Desafio de segurança", "Desafio de seguranca",
+    )
     private val ALLOW_LABELS = arrayOf("Permitir", "Allow", "Permitir acesso", "While using the app", "Durante o uso do app")
+    private val EDIT_LABELS = arrayOf("Cortar", "Trim", "Capa", "Cover", "Editar", "Edit", "Filtro", "Filter", "Áudio", "Audio")
+    private val PICK_LABELS = arrayOf("Galeria", "Gallery", "Selecionar", "Select", "Álbuns", "Albums", "Recentes", "Recent", "Vídeos", "Videos")
 
     /** Classifica a tela atual. */
     fun classify(s: ScreenSnapshot): Stage {
         if (s.packageName.isNotBlank() && s.packageName != IG_PACKAGE) {
-            // Dialogo de permissao do Android por cima do Instagram
-            if (s.find(*ALLOW_LABELS) != null) return Stage.UNKNOWN
             return Stage.UNKNOWN
         }
         if (s.hasText(*DONE_LABELS)) return Stage.VERIFY
         if (s.hasText(*SECURITY_LABELS)) return Stage.UNKNOWN
-        if (s.hasText(*SHARE_LABELS) && (s.hasText("Legenda", "Caption") || s.hasText("Capa", "Cover"))) return Stage.SHARE
+        // Tela final de publicacao: botao Compartilhar/Publicar presente
+        if (s.hasText(*SHARE_LABELS) && (s.hasText(*CAPTION_LABELS) || s.hasText(*EDIT_LABELS) || s.hasText("Capa", "Cover"))) {
+            return Stage.SHARE
+        }
+        // Tela de legenda: campo de legenda + Avancar
         if (s.hasText(*CAPTION_LABELS) && s.hasText(*NEXT_LABELS)) return Stage.CAPTION
-        if (s.hasText(*NEXT_LABELS) && (s.hasText("Cortar", "Trim", "Capa", "Cover", "Editar", "Edit"))) return Stage.EDIT_NEXT
-        if (s.hasText("Galeria", "Gallery", "Selecionar", "Select", "Álbuns", "Albums", "Recentes", "Recent")) return Stage.PICK_MEDIA
-        if (s.hasText(*CREATE_LABELS) && s.hasText("Pesquisar", "Search", "Início", "Home", "Perfil", "Profile")) return Stage.OPEN_CREATE
+        // Tela de edicao: Avancar + controles de edicao
+        if (s.hasText(*NEXT_LABELS) && s.hasText(*EDIT_LABELS)) return Stage.EDIT_NEXT
+        // Tela de edicao sem rotulos de edicao (apenas Avancar)
+        if (s.hasText(*NEXT_LABELS) && !s.hasText(*CAPTION_LABELS)) return Stage.EDIT_NEXT
+        // Seletor de midia
+        if (s.hasText(*PICK_LABELS)) return Stage.PICK_MEDIA
+        // Tela inicial do Instagram
+        if (s.hasText(*CREATE_LABELS) && s.hasText("Pesquisar", "Search", "Início", "Inicio", "Home", "Perfil", "Profile")) {
+            return Stage.OPEN_CREATE
+        }
         return Stage.UNKNOWN
     }
 
@@ -137,8 +162,6 @@ object ScreenBrain {
                 BrainAction.TapNode(create, "abrir criacao")
             }
             Stage.PICK_MEDIA -> {
-                // O seletor de midia e alimentado pelo app via intent; se a tela
-                // de selecao do Instagram aparecer, avancar para o proximo.
                 val next = s.find(*NEXT_LABELS)
                 if (next != null) BrainAction.TapNode(next, "avancar selecao")
                 else BrainAction.Wait(1000, "aguardando seletor de midia")
@@ -150,7 +173,7 @@ object ScreenBrain {
             }
             Stage.CAPTION -> {
                 if (!ctx.captionTyped) {
-                    val field = s.find(*CAPTION_LABELS)
+                    val field = s.findEditable(*CAPTION_LABELS)
                         ?: return BrainAction.Pause("Campo de legenda nao encontrado")
                     BrainAction.TypeText(field, ctx.caption)
                 } else {
@@ -160,6 +183,10 @@ object ScreenBrain {
                 }
             }
             Stage.SHARE -> {
+                if (ctx.shareTapped) {
+                    // Ja tocamos em Compartilhar: nao repetir; aguardar confirmacao
+                    return BrainAction.Wait(1500, "aguardando confirmacao da publicacao")
+                }
                 val share = s.find(*SHARE_LABELS)
                     ?: return BrainAction.Pause("Botao Compartilhar nao encontrado")
                 BrainAction.TapNode(share, "publicar reel")

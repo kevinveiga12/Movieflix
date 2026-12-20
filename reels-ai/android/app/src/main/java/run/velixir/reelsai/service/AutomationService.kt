@@ -32,10 +32,9 @@ import run.velixir.reelsai.data.Store
 /**
  * Servico em primeiro plano que executa a fila de Reels.
  *
- * Para cada video: envia o arquivo ao Instagram oficial via intent de
- * compartilhamento (abre o compositor de Reel com o video), depois usa o
- * cerebro (acessibilidade + reconhecimento de tela) para avancar edicao,
- * legenda e publicacao, e so marca como PUBLICADO quando a tela confirma.
+ * Estado de cada item (etapa, legenda digitada, compartilhar tocado) e
+ * persistido na fila, permitindo pausar/retomar sem reiniciar a publicacao
+ * e sem publicar o mesmo Reel duas vezes.
  */
 class AutomationService : Service() {
 
@@ -79,6 +78,7 @@ class AutomationService : Service() {
         AutomationState.paused.value = false
         AutomationState.statusText.value = "Retomando..."
         AutomationState.addLog("Automacao retomada")
+        updateNotification("Retomando...")
     }
 
     private fun stopAll() {
@@ -119,16 +119,44 @@ class AutomationService : Service() {
             AutomationState.statusText.value = "Publicando ${idx + 1}/${q.size}: ${item.name}"
             updateNotification(AutomationState.statusText.value)
 
-            val result = publishOne(item, settings.defaultCaption, settings.speed)
+            val result = publishOne(idx, item, settings.defaultCaption, settings.speed)
             val now = System.currentTimeMillis()
             val cur = AutomationState.queue.value
-            if (result == null) {
-                AutomationState.queue.value = ReelQueue.markPublished(cur, idx, now)
-                Store.addHistory(this, item.copy(publishedAtMs = now))
-                AutomationState.addLog("Publicado: ${item.name}")
-            } else {
-                AutomationState.queue.value = ReelQueue.markError(cur, idx, result)
-                AutomationState.addLog("Erro em ${item.name}: $result")
+            when (result) {
+                null -> {
+                    AutomationState.queue.value = ReelQueue.markPublished(cur, idx, now)
+                    Store.addHistory(this, item.copy(publishedAtMs = now))
+                    AutomationState.addLog("Publicado: ${item.name}")
+                }
+                is PublishResult.Uncertain -> {
+                    AutomationState.queue.value = ReelQueue.markUncertain(cur, idx, result.reason)
+                    AutomationState.addLog("Incerto em ${item.name}: ${result.reason}")
+                }
+                is PublishResult.Failed -> {
+                    AutomationState.queue.value = ReelQueue.markError(cur, idx, result.reason)
+                    AutomationState.addLog("Erro em ${item.name}: ${result.reason}")
+                }
+                is PublishResult.Paused -> {
+                    // Mantem o item pausado com o progresso salvo; retoma do mesmo ponto
+                    AutomationState.queue.value = ReelQueue.markProgress(
+                        cur, idx, ReelStatus.PAUSED, result.stage, result.captionTyped,
+                        result.shareTapped, result.reason,
+                    )
+                    AutomationState.addLog("Pausado em ${item.name}: ${result.reason}")
+                    AutomationState.paused.value = true
+                    AutomationState.statusText.value = "Pausado — ${result.reason}"
+                    updateNotification("Pausado — ${result.reason}")
+                    // Espera o usuario retomar ou parar
+                    while (AutomationState.running.value && AutomationState.paused.value) delay(500)
+                    if (!AutomationState.running.value) break
+                    // Retoma o mesmo item a partir do estado salvo
+                    AutomationState.queue.value = ReelQueue.markProgress(
+                        AutomationState.queue.value, idx, ReelStatus.PUBLISHING, result.stage,
+                        result.captionTyped, result.shareTapped, "retomando",
+                    )
+                    Store.saveQueue(this, AutomationState.queue.value)
+                    continue
+                }
             }
             Store.saveQueue(this, AutomationState.queue.value)
 
@@ -150,41 +178,78 @@ class AutomationService : Service() {
         stopSelf()
     }
 
-    /** Retorna null em sucesso, ou a mensagem de erro. */
-    private suspend fun publishOne(item: ReelItem, defaultCaption: String, speed: Int): String? {
+    private sealed class PublishResult {
+        data class Failed(val reason: String) : PublishResult()
+        data class Uncertain(val reason: String) : PublishResult()
+        data class Paused(
+            val reason: String, val stage: String,
+            val captionTyped: Boolean, val shareTapped: Boolean,
+        ) : PublishResult()
+    }
+
+    /** Retorna null em sucesso, ou o resultado de falha/incerteza/pausa. */
+    private suspend fun publishOne(
+        index: Int, item: ReelItem, defaultCaption: String, speed: Int,
+    ): PublishResult? {
         val svc = ReelsAccessibilityService.instance
-            ?: return "Servico de acessibilidade nao esta ativo"
+            ?: return PublishResult.Failed("Servico de acessibilidade nao esta ativo")
         val caption = ReelQueue.captionFor(item, defaultCaption)
 
-        // 1) Abre o compositor do Instagram com o video (intent oficial)
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "video/*"
-            putExtra(Intent.EXTRA_STREAM, Uri.parse(item.uri))
-            if (caption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, caption)
-            setPackage(ScreenBrain.IG_PACKAGE)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        // 1) Se o item ainda nao foi iniciado, abre o compositor do Instagram com o video.
+        //    Se ja tem etapa salva (retomada), nao reenvia o video: continua da tela atual.
+        if (item.stage.isBlank()) {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "video/*"
+                putExtra(Intent.EXTRA_STREAM, Uri.parse(item.uri))
+                if (caption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, caption)
+                setPackage(ScreenBrain.IG_PACKAGE)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                startActivity(send)
+            } catch (e: Exception) {
+                return PublishResult.Failed("Instagram nao encontrado ou nao aceitou o video: ${e.message}")
+            }
+            delay(if (speed == 2) 1500L else 2500L)
+            saveProgress(index, ReelStatus.PREPARING, "LAUNCHED", false, false, "video enviado ao Instagram")
         }
-        try {
-            startActivity(send)
-        } catch (e: Exception) {
-            return "Instagram nao encontrado ou nao aceitou o video: ${e.message}"
-        }
-        delay(if (speed == 2) 1500L else 2500L)
 
         // 2) Loop do cerebro ate concluir, pausar ou esgotar tentativas
-        var ctx = BrainContext(stage = Stage.EDIT_NEXT, caption = caption, captionTyped = false)
+        var captionTyped = item.captionTyped
+        var shareTapped = item.shareTapped
+        var attempts = 0
         var steps = 0
-        val maxSteps = 40
+        val maxSteps = 60
         while (steps < maxSteps) {
-            if (!AutomationState.running.value) return "Automacao interrompida"
+            if (!AutomationState.running.value) return PublishResult.Failed("Automacao interrompida")
             while (AutomationState.paused.value) delay(500)
 
             val snap = svc.snapshot()
+            val stage = ScreenBrain.classify(snap)
+            val ctx = BrainContext(
+                stage = stage, caption = caption, captionTyped = captionTyped,
+                shareTapped = shareTapped, attempts = attempts,
+            )
             val action = ScreenBrain.decide(snap, ctx)
             steps++
+
             when (action) {
                 is BrainAction.TapNode -> {
                     svc.tapNode(action.node)
+                    val isShare = stage == Stage.SHARE && action.reason.contains("publicar")
+                    if (isShare) {
+                        shareTapped = true
+                        saveProgress(index, ReelStatus.PUBLISHING, stage.name, captionTyped, true, action.reason)
+                    } else {
+                        val st = when (stage) {
+                            Stage.EDIT_NEXT -> ReelStatus.EDITING
+                            Stage.CAPTION -> if (captionTyped) ReelStatus.CAPTION_INSERTED else ReelStatus.EDITING
+                            Stage.SHARE -> ReelStatus.READY_TO_PUBLISH
+                            Stage.PICK_MEDIA -> ReelStatus.SELECTED
+                            else -> ReelStatus.PREPARING
+                        }
+                        saveProgress(index, st, stage.name, captionTyped, shareTapped, action.reason)
+                    }
                     delay(if (speed == 2) 700L else 1200L)
                 }
                 is BrainAction.Tap -> {
@@ -194,24 +259,50 @@ class AutomationService : Service() {
                 is BrainAction.TypeText -> {
                     val ok = svc.typeText(action.node, action.text)
                     if (!ok) {
-                        // fallback: toca o campo e tenta de novo
                         svc.tapNode(action.node)
                         delay(500)
                         svc.typeText(action.node, action.text)
                     }
-                    ctx = ctx.copy(captionTyped = true)
+                    captionTyped = true
+                    saveProgress(index, ReelStatus.CAPTION_INSERTED, Stage.CAPTION.name, true, shareTapped, "legenda inserida")
                     delay(800)
                 }
                 is BrainAction.Swipe -> delay(600)
                 is BrainAction.Wait -> {
-                    ctx = ctx.copy(attempts = ctx.attempts + 1)
+                    attempts++
+                    // Se ja tocamos em Compartilhar e a tela nao confirma, nao repetir:
+                    // apos algumas tentativas, marcar como incerto.
+                    if (shareTapped && attempts >= 6) {
+                        return PublishResult.Uncertain(
+                            "Publicacao nao confirmada apos tocar em Compartilhar — verifique manualmente",
+                        )
+                    }
                     delay(action.ms)
                 }
-                is BrainAction.Pause -> return action.reason
+                is BrainAction.Pause -> {
+                    return PublishResult.Paused(
+                        action.reason, stage.name, captionTyped, shareTapped,
+                    )
+                }
                 is BrainAction.Done -> return null
             }
         }
-        return "Nao foi possivel confirmar a publicacao (limite de passos)"
+        return if (shareTapped) {
+            PublishResult.Uncertain("Publicacao nao confirmada (limite de passos) — verifique manualmente")
+        } else {
+            PublishResult.Failed("Nao foi possivel confirmar a publicacao (limite de passos)")
+        }
+    }
+
+    private fun saveProgress(
+        index: Int, status: ReelStatus, stage: String,
+        captionTyped: Boolean, shareTapped: Boolean, lastAction: String,
+    ) {
+        val q = AutomationState.queue.value
+        AutomationState.queue.value = ReelQueue.markProgress(
+            q, index, status, stage, captionTyped, shareTapped, lastAction,
+        )
+        Store.saveQueue(this, AutomationState.queue.value)
     }
 
     private fun createChannel() {

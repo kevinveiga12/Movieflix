@@ -127,6 +127,41 @@ fun main() {
         assertEq("padrao", ReelQueue.captionFor(ReelItem("u2", "b.mp4"), "padrao"))
     }
 
+    check("retomada: progresso salvo e recuperado apos fechar") {
+        var q = listOf(ReelItem("u1", "a.mp4"), ReelItem("u2", "b.mp4"))
+        q = ReelQueue.markProgress(q, 0, ReelStatus.EDITING, "EDIT_NEXT", false, false, "avancar edicao")
+        q = ReelQueue.recover(q)
+        assertEq(ReelStatus.PAUSED, q[0].status)
+        assertEq("EDIT_NEXT", q[0].stage)
+        assertEq(0, ReelQueue.nextIndex(q))
+    }
+
+    check("retomada: nao repete legenda ja digitada") {
+        val s = snap(node("Legenda"), node("Avançar"))
+        val a = ScreenBrain.decide(s, BrainContext(caption = "x", captionTyped = true))
+        assert(a is BrainAction.TapNode && a.node.text == "Avançar") { "veio $a" }
+    }
+
+    check("nao toca Compartilhar duas vezes") {
+        val s = snap(node("Legenda"), node("Capa"), node("Compartilhar"))
+        val a = ScreenBrain.decide(s, BrainContext(shareTapped = true))
+        assert(a is BrainAction.Wait) { "veio $a" }
+    }
+
+    check("incerto nao e publicado e nao volta para fila") {
+        var q = listOf(ReelItem("u1", "a.mp4"), ReelItem("u2", "b.mp4"))
+        q = ReelQueue.markUncertain(q, 0, "nao confirmado")
+        assertEq(ReelStatus.UNCERTAIN, q[0].status)
+        assertEq(1, ReelQueue.nextIndex(q))
+        assertEq(1, q.stats().errors)
+        assertEq(0, q.stats().published)
+    }
+
+    check("classifica edicao so com Avancar") {
+        val s = snap(node("Avançar"))
+        assertEq(Stage.EDIT_NEXT, ScreenBrain.classify(s))
+    }
+
     println("\nResultado: $pass ok, $fail falhas")
     if (fail > 0) kotlin.system.exitProcess(1)
 }

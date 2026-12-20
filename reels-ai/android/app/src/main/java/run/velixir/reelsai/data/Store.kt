@@ -27,6 +27,11 @@ object Store {
                         .getOrDefault(ReelStatus.QUEUED),
                     error = o.optString("error").ifBlank { null },
                     publishedAtMs = o.optLong("publishedAtMs"),
+                    stage = o.optString("stage"),
+                    captionTyped = o.optBoolean("captionTyped", false),
+                    shareTapped = o.optBoolean("shareTapped", false),
+                    attempts = o.optInt("attempts", 0),
+                    lastAction = o.optString("lastAction"),
                 )
             }
         } catch (_: Exception) {
@@ -44,7 +49,12 @@ object Store {
                     .put("caption", it.caption)
                     .put("status", it.status.name)
                     .put("error", it.error ?: "")
-                    .put("publishedAtMs", it.publishedAtMs),
+                    .put("publishedAtMs", it.publishedAtMs)
+                    .put("stage", it.stage)
+                    .put("captionTyped", it.captionTyped)
+                    .put("shareTapped", it.shareTapped)
+                    .put("attempts", it.attempts)
+                    .put("lastAction", it.lastAction),
             )
         }
         prefs(c).edit().putString(KEY_QUEUE, arr.toString()).apply()

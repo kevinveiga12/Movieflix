@@ -17,6 +17,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import run.velixir.reelsai.data.ReelItem
+import run.velixir.reelsai.data.ReelQueue
 import run.velixir.reelsai.data.ReelSettings
 import run.velixir.reelsai.data.Store
 import run.velixir.reelsai.service.AutomationState
@@ -70,7 +71,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        AutomationState.queue.value = Store.loadQueue(this)
+        AutomationState.queue.value = ReelQueue.recover(Store.loadQueue(this))
+        Store.saveQueue(this, AutomationState.queue.value)
         AutomationState.settings.value = Store.loadSettings(this)
         handleIntent(intent)
 

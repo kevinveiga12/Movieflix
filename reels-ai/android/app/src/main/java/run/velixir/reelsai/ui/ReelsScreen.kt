@@ -154,10 +154,8 @@ fun ReelsScreen(
                 onStartOverlay = onStartOverlay,
                 onStart = {
                     if (!accessibilityOn) onOpenAccessibility()
-                    else {
-                        if (!overlayOn) onStartOverlay()
-                        AutomationService.send(ctx, AutomationService.ACTION_START)
-                    }
+                    else if (!overlayOn) onOpenOverlay()
+                    else onStartOverlay()
                 },
                 onPause = { AutomationService.send(ctx, AutomationService.ACTION_PAUSE) },
                 onResume = { AutomationService.send(ctx, AutomationService.ACTION_RESUME) },
@@ -217,7 +215,9 @@ private fun HomeTab(
                     if (running) (if (paused) "RETOMAR" else "PAUSAR") else "INICIAR",
                     color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp,
                 )
-                Text(status, color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp,
+                Text(
+                    if (running) status else "Ativar menu flutuante",
+                    color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp,
                     textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 16.dp))
             }
@@ -337,17 +337,24 @@ private fun QueueTab(queue: List<ReelItem>, onPickVideos: () -> Unit, onSaveQueu
 
 private fun statusLabel(s: ReelStatus): String = when (s) {
     ReelStatus.QUEUED -> "Na fila"
+    ReelStatus.PREPARING -> "Preparando"
+    ReelStatus.SELECTED -> "Selecionado"
+    ReelStatus.EDITING -> "Editando"
+    ReelStatus.CAPTION_INSERTED -> "Legenda inserida"
+    ReelStatus.READY_TO_PUBLISH -> "Pronto para publicar"
     ReelStatus.PUBLISHING -> "Publicando"
     ReelStatus.PUBLISHED -> "Publicado"
     ReelStatus.PAUSED -> "Pausado"
     ReelStatus.ERROR -> "Erro"
     ReelStatus.SKIPPED -> "Ignorado"
+    ReelStatus.UNCERTAIN -> "Incerto"
 }
 
 private fun statusColor(s: ReelStatus): Color = when (s) {
     ReelStatus.PUBLISHED -> Color(0xFF22C55E)
-    ReelStatus.ERROR -> Red
-    ReelStatus.PUBLISHING -> Purple
+    ReelStatus.ERROR, ReelStatus.UNCERTAIN -> Red
+    ReelStatus.PUBLISHING, ReelStatus.READY_TO_PUBLISH -> Purple
+    ReelStatus.PAUSED -> Color(0xFFF59E0B)
     else -> Muted
 }
 
