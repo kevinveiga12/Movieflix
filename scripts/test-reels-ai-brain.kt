@@ -45,9 +45,38 @@ fun main() {
         assertEq(Stage.EDIT_NEXT, ScreenBrain.classify(s))
     }
 
-    check("classifica legenda") {
-        val s = snap(node("Legenda"), node("Avançar"))
+    check("classifica legenda com campo editavel") {
+        val s = snap(node("Legenda", editable = true), node("Avançar"))
         assertEq(Stage.CAPTION, ScreenBrain.classify(s))
+    }
+
+    check("tela de edicao com botao Legendas (ferramenta) nao vira tela de legenda") {
+        val s = snap(node("Legendas"), node("Cortar"), node("Avançar"))
+        assertEq(Stage.EDIT_NEXT, ScreenBrain.classify(s))
+    }
+
+    check("na edicao com ferramenta de legenda automatica so toca Avancar") {
+        val s = snap(node("Legendas automáticas"), node("Cortar"), node("Avançar"))
+        val a = ScreenBrain.decide(s, BrainContext())
+        assert(a is BrainAction.TapNode && a.node.text == "Avançar") { "veio $a" }
+    }
+
+    check("nunca toca em ferramenta de legenda automatica/voz") {
+        val s = snap(node("Legenda automática"), node("Voz"), node("Avançar"))
+        val a = ScreenBrain.decide(s, BrainContext())
+        assert(a is BrainAction.TapNode && a.node.text == "Avançar") { "veio $a" }
+    }
+
+    check("legenda vazia pausa e nao inventa legenda") {
+        val s = snap(node("Legenda", editable = true), node("Avançar"))
+        val a = ScreenBrain.decide(s, BrainContext(caption = "", captionTyped = false))
+        assert(a is BrainAction.Pause) { "veio $a" }
+    }
+
+    check("sem campo editavel na tela de legenda pausa em vez de clicar") {
+        val s = snap(node("Legenda"), node("Avançar"))
+        val a = ScreenBrain.decide(s, BrainContext(caption = "x", captionTyped = false))
+        assert(a is BrainAction.Pause) { "veio $a" }
     }
 
     check("classifica compartilhamento") {
