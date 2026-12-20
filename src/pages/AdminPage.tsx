@@ -635,6 +635,8 @@ function AppsTab({ token }: { token?: string }) {
 
       <SmartBotAiCard token={token} />
 
+      <VybeCard token={token} />
+
       <div className="panel">
         <div className="row-between">
           <div>
@@ -1124,6 +1126,115 @@ function SocialBotCard({ token }: { token?: string }) {
   )
 }
 
+
+/**
+ * CARD DO VYBE.
+ *
+ * Aplicativo independente de relacionamento e amizades. O MovieFlix é apenas o
+ * distribuidor do APK; o download passa por `/api/admin/apps/vybe/download`,
+ * que exige `requireAdmin` no servidor. O arquivo vive em `storage/apps/`, fora
+ * de `public/`, e não existe rota pública para ele.
+ */
+function VybeCard({ token }: { token?: string }) {
+  const [info, setInfo] = useState<SocialBotAppInfo | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!token) return
+    fetch('/api/admin/apps/vybe', {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(d.error ?? `Erro ${r.status}`)
+        setInfo(d as SocialBotAppInfo)
+      })
+      .catch((e) => setError((e as Error).message))
+  }, [token])
+
+  async function download() {
+    if (!token) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/admin/apps/vybe/download', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}))
+        throw new Error(d.error ?? `Erro ${res.status}`)
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `VYBE-${info?.version ?? '1.3.2'}.apk`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const size = info?.sizeBytes
+    ? `${(info.sizeBytes / 1048576).toFixed(1).replace('.', ',')} MB`
+    : null
+  const blocked = info ? !info.available : false
+
+  return (
+    <div
+      className="panel"
+      style={{
+        borderColor: 'var(--mf-purple)',
+        boxShadow: '0 0 0 1px var(--mf-purple), 0 10px 32px rgba(139,92,246,.25)',
+      }}
+    >
+      <div className="row-between">
+        <div>
+          <div className="panel-title">💜 VYBE</div>
+          <p className="panel-sub" style={{ marginBottom: 6 }}>
+            Aplicativo independente de relacionamento e amizades.
+          </p>
+          <p className="muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+            {info
+              ? `Versão ${info.version}${size ? ` · ${size}` : ''}${
+                  info.updatedAt
+                    ? ` · atualizado em ${new Date(info.updatedAt).toLocaleString('pt-BR')}`
+                    : ''
+                }`
+              : 'Carregando informações do arquivo…'}
+          </p>
+        </div>
+        <span className={`badge ${info?.available ? 'badge--outline' : 'badge--red'}`}>
+          {info ? (info.available ? 'Disponível' : 'Arquivo ausente') : '—'}
+        </span>
+      </div>
+
+      {error && (
+        <div className="alert alert--error" style={{ marginTop: 12 }}>
+          {error}
+        </div>
+      )}
+
+      <div className="inline" style={{ marginTop: 14 }}>
+        <button className="btn btn--primary" onClick={() => void download()} disabled={busy || blocked}>
+          <DownloadIcon size={17} /> {busy ? 'Preparando…' : 'BAIXAR APK ANDROID'}
+        </button>
+      </div>
+
+      <p className="muted" style={{ marginTop: 12, marginBottom: 0, fontSize: '0.78rem' }}>
+        Download restrito: o arquivo não tem endereço estático e cada download passa pela
+        verificação de administrador no servidor.
+      </p>
+    </div>
+  )
+}
 
 /**
  * CARD DO SMART BOT AI INSTAGRAM.

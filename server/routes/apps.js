@@ -600,4 +600,70 @@ router.get('/smartbot-ai/download', requireAdmin, (req, res, next) => {
   })
 })
 
+/* ──────────────────────────────────────────────────────────────────────────────
+ * VYBE — APK privado, só para administrador
+ *
+ * O VYBE é um aplicativo independente (relacionamento e amizades), montado em
+ * `/vybe`. O MovieFlix é apenas o distribuidor do APK: o arquivo vive em
+ * `storage/apps/vybe.apk` (fora de `public/`), a rota exige `requireAdmin` e o
+ * corpo do APK nunca é lido sem token válido. Nenhuma rota pública é criada.
+ * ────────────────────────────────────────────────────────────────────────────── */
+const VYBE_APK = path.join(PRIVATE_APPS_DIR, 'vybe.apk')
+
+function vybeVersion() {
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(PRIVATE_APPS_DIR, 'vybe-version.json'), 'utf8'))
+    return { version: m.version ?? '1.3.2', versionCode: Number(m.versionCode ?? 4) }
+  } catch {
+    return { version: '1.3.2', versionCode: 4 }
+  }
+}
+
+function vybeHistory() {
+  const historyFile = path.join(PRIVATE_APPS_DIR, 'vybe-history.json')
+  try {
+    const list = JSON.parse(fs.readFileSync(historyFile, 'utf8'))
+    if (Array.isArray(list) && list.length > 0) return list
+  } catch {
+    /* cai no fallback */
+  }
+  const v = vybeVersion()
+  const info = fileInfo(VYBE_APK)
+  return [{ version: v.version, versionCode: v.versionCode, publishedAt: info.updatedAt, sizeBytes: info.sizeBytes }]
+}
+
+/** GET /api/admin/apps/vybe — metadados (somente admin). */
+router.get('/vybe', requireAdmin, (_req, res) => {
+  const info = fileInfo(VYBE_APK)
+  const v = vybeVersion()
+  res.set('Cache-Control', 'no-store')
+  res.json({
+    name: 'VYBE',
+    description: 'Aplicativo independente de relacionamento e amizades.',
+    version: v.version,
+    versionCode: v.versionCode,
+    available: info.exists,
+    sizeBytes: info.sizeBytes,
+    updatedAt: info.updatedAt,
+    downloadUrl: '/api/admin/apps/vybe/download',
+    history: vybeHistory(),
+  })
+})
+
+/** GET /api/admin/apps/vybe/download — entrega o APK (somente admin). */
+router.get('/vybe/download', requireAdmin, (req, res, next) => {
+  if (!fs.existsSync(VYBE_APK)) {
+    return res.status(404).json({
+      error:
+        'APK do VYBE ainda não publicado no servidor (storage/apps/vybe.apk). ' +
+        'Gere o APK pelo workflow "Build VYBE APK" e ele será publicado aqui.',
+    })
+  }
+  console.log(`[MovieFlix] APK do VYBE baixado por ${req.user?.email ?? req.user?.id ?? 'admin'}`)
+  res.type('application/vnd.android.package-archive')
+  res.download(VYBE_APK, `VYBE-${vybeVersion().version}.apk`, (err) => {
+    if (err && !res.headersSent) next(err)
+  })
+})
+
 export { router as appsRouter, publicRouter as publicAppsRouter }
