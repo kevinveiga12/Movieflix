@@ -1,3 +1,4 @@
+import run.velixir.reelsai.brain.AiBrain
 import run.velixir.reelsai.brain.BrainAction
 import run.velixir.reelsai.brain.BrainContext
 import run.velixir.reelsai.brain.NodeInfo
@@ -189,6 +190,63 @@ fun main() {
     check("classifica edicao so com Avancar") {
         val s = snap(node("Avançar"))
         assertEq(Stage.EDIT_NEXT, ScreenBrain.classify(s))
+    }
+
+    check("IA: monta prompt com objetivo, legenda e elementos") {
+        val s = snap(node("Avan\u00e7ar", x = 900, y = 2200), node("Cortar"))
+        val msg = AiBrain.buildMessages(s, BrainContext(caption = "meu reel"), Stage.EDIT_NEXT)
+        assert(msg.contains("publicar um Reel")) { "sem objetivo" }
+        assert(msg.contains("meu reel")) { "sem legenda" }
+        assert(msg.contains("Avan\u00e7ar")) { "sem elementos" }
+        assert(msg.contains("EDIT_NEXT")) { "sem etapa" }
+    }
+
+    check("IA: extrai content da resposta Chat Completions") {
+        val resp = "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"{\\\"action\\\":\\\"tap\\\",\\\"i\\\":0,\\\"reason\\\":\\\"avancar\\\"}\"}}]}"
+        val c = AiBrain.extractContent(resp)
+        assert(c != null && c.contains("action")) { "content=$c" }
+    }
+
+    check("IA: decisao tap valida vira TapNode no elemento certo") {
+        val s = snap(node("Avan\u00e7ar", x = 900, y = 2200), node("Cortar"))
+        val resp = "{\"choices\":[{\"message\":{\"content\":\"{\\\"action\\\":\\\"tap\\\",\\\"i\\\":0,\\\"reason\\\":\\\"avancar\\\"}\"}}]}"
+        val a = AiBrain.parseDecision(resp, s, BrainContext())
+        assert(a is BrainAction.TapNode && a.node.text == "Avan\u00e7ar") { "veio $a" }
+    }
+
+    check("IA: nunca aceita tocar em ferramenta proibida") {
+        val s = snap(node("Legendas autom\u00e1ticas"), node("Avan\u00e7ar"))
+        val resp = "{\"choices\":[{\"message\":{\"content\":\"{\\\"action\\\":\\\"tap\\\",\\\"i\\\":0,\\\"reason\\\":\\\"x\\\"}\"}}]}"
+        val a = AiBrain.parseDecision(resp, s, BrainContext())
+        assert(a == null) { "deveria recusar, veio $a" }
+    }
+
+    check("IA: nunca aceita acao durante verificacao de seguranca") {
+        val s = snap(node("Confirme que \u00e9 voc\u00ea"), node("Continuar"))
+        val resp = "{\"choices\":[{\"message\":{\"content\":\"{\\\"action\\\":\\\"tap\\\",\\\"i\\\":1,\\\"reason\\\":\\\"x\\\"}\"}}]}"
+        val a = AiBrain.parseDecision(resp, s, BrainContext())
+        assert(a == null) { "deveria recusar, veio $a" }
+    }
+
+    check("IA: type usa a legenda salva, nunca texto inventado") {
+        val s = snap(node("Legenda", editable = true), node("Avan\u00e7ar"))
+        val resp = "{\"choices\":[{\"message\":{\"content\":\"{\\\"action\\\":\\\"type\\\",\\\"i\\\":0,\\\"text\\\":\\\"inventado\\\",\\\"reason\\\":\\\"legenda\\\"}\"}}]}"
+        val a = AiBrain.parseDecision(resp, s, BrainContext(caption = "minha legenda"))
+        assert(a is BrainAction.TypeText && a.text == "minha legenda") { "veio $a" }
+    }
+
+    check("IA: resposta invalida retorna null (fallback local)") {
+        val s = snap(node("Avan\u00e7ar"))
+        assert(AiBrain.parseDecision("nao e json", s, BrainContext()) == null)
+        assert(AiBrain.parseDecision("{\"choices\":[{\"message\":{\"content\":\"{\\\"action\\\":\\\"hack\\\"}\"}}]}", s, BrainContext()) == null)
+    }
+
+    check("IA: pause e done sao respeitados") {
+        val s = snap(node("Avan\u00e7ar"))
+        val p = AiBrain.parseDecision("{\"choices\":[{\"message\":{\"content\":\"{\\\"action\\\":\\\"pause\\\",\\\"reason\\\":\\\"tela estranha\\\"}\"}}]}", s, BrainContext())
+        assert(p is BrainAction.Pause) { "veio $p" }
+        val d = AiBrain.parseDecision("{\"choices\":[{\"message\":{\"content\":\"{\\\"action\\\":\\\"done\\\",\\\"reason\\\":\\\"ok\\\"}\"}}]}", s, BrainContext())
+        assert(d is BrainAction.Done) { "veio $d" }
     }
 
     println("\nResultado: $pass ok, $fail falhas")

@@ -96,6 +96,7 @@ fun ReelsScreen(
     LaunchedEffect(initialTab) {
         when (initialTab) {
             "queue" -> tab = 1
+            "history" -> tab = 2
             "settings" -> tab = 3
             "picker" -> onPickVideos()
         }
@@ -147,7 +148,7 @@ fun ReelsScreen(
 
         when (tab) {
             0 -> HomeTab(
-                ctx = ctx, queue = queue, running = running, paused = paused, status = status,
+                ctx = ctx, queue = queue, settings = settings, running = running, paused = paused, status = status,
                 accessibilityOn = accessibilityOn, overlayOn = overlayOn,
                 onOpenAccessibility = onOpenAccessibility, onOpenOverlay = onOpenOverlay,
                 onPickVideos = onPickVideos, onOpenInstagram = onOpenInstagram,
@@ -176,7 +177,7 @@ private fun isAccessibilityEnabled(ctx: Context): Boolean {
 
 @Composable
 private fun HomeTab(
-    ctx: Context, queue: List<ReelItem>, running: Boolean, paused: Boolean, status: String,
+    ctx: Context, queue: List<ReelItem>, settings: ReelSettings, running: Boolean, paused: Boolean, status: String,
     accessibilityOn: Boolean, overlayOn: Boolean,
     onOpenAccessibility: () -> Unit, onOpenOverlay: () -> Unit,
     onPickVideos: () -> Unit, onOpenInstagram: () -> Unit, onStartOverlay: () -> Unit,
@@ -231,7 +232,22 @@ private fun HomeTab(
             StatCard("Pendentes", st.pending.toString(), Modifier.weight(1f), Purple)
             StatCard("Erros", st.errors.toString(), Modifier.weight(1f), Red)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+        val captionOk = settings.defaultCaption.isNotBlank() || queue.any { it.caption.isNotBlank() }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(if (captionOk) Color(0xFF12301F) else Color(0xFF2A1220))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (captionOk) Color(0xFF22C55E) else Red))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (captionOk) "Legenda configurada" else "Legenda vazia \u2014 configure em Config",
+                color = Color.White, fontSize = 12.sp,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
 
         Button(
             onClick = onPickVideos,
@@ -385,11 +401,16 @@ private fun HistoryTab(ctx: Context) {
 
 @Composable
 private fun SettingsTab(settings: ReelSettings, onSave: (ReelSettings) -> Unit, log: List<String>) {
-    var interval by remember { mutableStateOf(settings.intervalSeconds.toString()) }
-    var speed by remember { mutableStateOf(settings.speed) }
-    var defaultCaption by remember { mutableStateOf(settings.defaultCaption) }
-    var pauseUnknown by remember { mutableStateOf(settings.pauseOnUnknown) }
-    var notifications by remember { mutableStateOf(settings.notifications) }
+    var interval by remember(settings) { mutableStateOf(settings.intervalSeconds.toString()) }
+    var speed by remember(settings) { mutableStateOf(settings.speed) }
+    var defaultCaption by remember(settings) { mutableStateOf(settings.defaultCaption) }
+    var pauseUnknown by remember(settings) { mutableStateOf(settings.pauseOnUnknown) }
+    var notifications by remember(settings) { mutableStateOf(settings.notifications) }
+    var aiEnabled by remember(settings) { mutableStateOf(settings.aiEnabled) }
+    var aiEndpoint by remember(settings) { mutableStateOf(settings.aiEndpoint) }
+    var aiModel by remember(settings) { mutableStateOf(settings.aiModel) }
+    var aiApiKey by remember(settings) { mutableStateOf(settings.aiApiKey) }
+    var savedMsg by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Configuracoes", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -434,6 +455,33 @@ private fun SettingsTab(settings: ReelSettings, onSave: (ReelSettings) -> Unit, 
         }
         Spacer(Modifier.height(12.dp))
 
+        Text("Cerebro de IA (opcional)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Spacer(Modifier.height(4.dp))
+        Text("Sem chave, o cerebro local por regras assume. A chave fica apenas neste aparelho.",
+            color = Muted, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Usar modelo de IA", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = aiEnabled, onCheckedChange = { aiEnabled = it })
+        }
+        OutlinedTextField(
+            value = aiEndpoint, onValueChange = { aiEndpoint = it },
+            label = { Text("Endpoint (Chat Completions)") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = aiModel, onValueChange = { aiModel = it },
+            label = { Text("Modelo") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = aiApiKey, onValueChange = { aiApiKey = it },
+            label = { Text("Chave da API") },
+            modifier = Modifier.fillMaxWidth(), singleLine = true,
+        )
+        Spacer(Modifier.height(12.dp))
+
         Button(
             onClick = {
                 onSave(
@@ -443,12 +491,22 @@ private fun SettingsTab(settings: ReelSettings, onSave: (ReelSettings) -> Unit, 
                         defaultCaption = defaultCaption,
                         pauseOnUnknown = pauseUnknown,
                         notifications = notifications,
+                        aiEnabled = aiEnabled,
+                        aiEndpoint = aiEndpoint.trim(),
+                        aiModel = aiModel.trim(),
+                        aiApiKey = aiApiKey.trim(),
                     ),
                 )
+                savedMsg = if (defaultCaption.isBlank()) "Salvo. Atencao: legenda padrao vazia."
+                else "Configuracoes salvas. Legenda padrao ativa."
             },
             modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Purple),
         ) { Text("Salvar configuracoes", fontWeight = FontWeight.Bold) }
+        if (savedMsg.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(savedMsg, color = Color(0xFF22C55E), fontSize = 12.sp)
+        }
 
         Spacer(Modifier.height(20.dp))
         Text("Diagnostico", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)

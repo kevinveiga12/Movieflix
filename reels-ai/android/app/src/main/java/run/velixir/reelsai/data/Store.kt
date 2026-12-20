@@ -57,7 +57,7 @@ object Store {
                     .put("lastAction", it.lastAction),
             )
         }
-        prefs(c).edit().putString(KEY_QUEUE, arr.toString()).apply()
+        prefs(c).edit().putString(KEY_QUEUE, arr.toString()).commit()
     }
 
     fun loadSettings(c: Context): ReelSettings {
@@ -71,6 +71,10 @@ object Store {
                 pauseOnUnknown = o.optBoolean("pauseOnUnknown", true),
                 notifications = o.optBoolean("notifications", true),
                 defaultCaption = o.optString("defaultCaption", ""),
+                aiEnabled = o.optBoolean("aiEnabled", false),
+                aiEndpoint = o.optString("aiEndpoint", "https://api.openai.com/v1/chat/completions"),
+                aiModel = o.optString("aiModel", "gpt-4o-mini"),
+                aiApiKey = o.optString("aiApiKey", ""),
             )
         } catch (_: Exception) {
             ReelSettings()
@@ -85,7 +89,11 @@ object Store {
             .put("pauseOnUnknown", s.pauseOnUnknown)
             .put("notifications", s.notifications)
             .put("defaultCaption", s.defaultCaption)
-        prefs(c).edit().putString(KEY_SETTINGS, o.toString()).apply()
+            .put("aiEnabled", s.aiEnabled)
+            .put("aiEndpoint", s.aiEndpoint)
+            .put("aiModel", s.aiModel)
+            .put("aiApiKey", s.aiApiKey)
+        prefs(c).edit().putString(KEY_SETTINGS, o.toString()).commit()
     }
 
     fun loadHistory(c: Context): List<ReelItem> {

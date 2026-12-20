@@ -17,6 +17,7 @@ echo "Compilando o cerebro e a fila..."
 "$KOTLINC" \
   "$SRC/data/Models.kt" \
   "$SRC/brain/ScreenBrain.kt" \
+  "$SRC/brain/AiBrain.kt" \
   "$ROOT/scripts/test-reels-ai-brain.kt" \
   -include-runtime -d "$OUT/brain-test.jar" 2>&1 | grep -v "^warning:" || true
 

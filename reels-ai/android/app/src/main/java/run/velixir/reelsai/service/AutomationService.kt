@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import run.velixir.reelsai.MainActivity
 import run.velixir.reelsai.R
+import run.velixir.reelsai.brain.AiClient
 import run.velixir.reelsai.brain.BrainAction
 import run.velixir.reelsai.brain.BrainContext
 import run.velixir.reelsai.brain.ScreenBrain
@@ -103,8 +104,8 @@ class AutomationService : Service() {
     }
 
     private suspend fun runQueue() {
-        val settings = AutomationState.settings.value
         while (AutomationState.running.value) {
+            val settings = AutomationState.settings.value
             val q = AutomationState.queue.value
             val idx = ReelQueue.nextIndex(q)
             if (idx < 0) {
@@ -119,7 +120,7 @@ class AutomationService : Service() {
             AutomationState.statusText.value = "Publicando ${idx + 1}/${q.size}: ${item.name}"
             updateNotification(AutomationState.statusText.value)
 
-            val result = publishOne(idx, item, settings.defaultCaption, settings.speed)
+            val result = publishOne(idx, item, settings.defaultCaption, settings.speed, settings)
             val now = System.currentTimeMillis()
             val cur = AutomationState.queue.value
             when (result) {
@@ -190,6 +191,7 @@ class AutomationService : Service() {
     /** Retorna null em sucesso, ou o resultado de falha/incerteza/pausa. */
     private suspend fun publishOne(
         index: Int, item: ReelItem, defaultCaption: String, speed: Int,
+        settings: run.velixir.reelsai.data.ReelSettings,
     ): PublishResult? {
         val svc = ReelsAccessibilityService.instance
             ?: return PublishResult.Failed("Servico de acessibilidade nao esta ativo")
@@ -236,7 +238,10 @@ class AutomationService : Service() {
                 stage = stage, caption = caption, captionTyped = captionTyped,
                 shareTapped = shareTapped, attempts = attempts,
             )
-            val action = ScreenBrain.decide(snap, ctx)
+            // Cerebro de IA (LLM) quando configurado; validado contra a tela.
+            // Sem chave, sem rede ou resposta invalida -> cerebro local (ScreenBrain).
+            val aiAction = if (settings.aiEnabled) AiClient.decide(snap, ctx, stage, settings) else null
+            val action = aiAction ?: ScreenBrain.decide(snap, ctx)
             steps++
 
             when (action) {

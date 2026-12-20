@@ -119,7 +119,9 @@ class MainActivity : ComponentActivity() {
                             Store.saveQueue(this, q)
                         },
                         onStartOverlay = {
-                            startForegroundService(Intent(this, run.velixir.reelsai.service.OverlayService::class.java))
+                            val i = Intent(this, run.velixir.reelsai.service.OverlayService::class.java)
+                                .setAction(run.velixir.reelsai.service.OverlayService.ACTION_SHOW)
+                            startForegroundService(i)
                         },
                         initialTab = pendingOpen,
                     )
@@ -133,6 +135,7 @@ class MainActivity : ComponentActivity() {
             i?.getBooleanExtra("open_picker", false) == true -> "picker"
             i?.getBooleanExtra("open_queue", false) == true -> "queue"
             i?.getBooleanExtra("open_settings", false) == true -> "settings"
+            i?.getBooleanExtra("open_history", false) == true -> "history"
             else -> null
         }
     }

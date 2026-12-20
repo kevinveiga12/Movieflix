@@ -52,6 +52,14 @@ data class ReelSettings(
     val notifications: Boolean = true,
     /** Legenda padrao aplicada a videos sem legenda. */
     val defaultCaption: String = "",
+    /** Cerebro de IA (LLM) habilitado. Sem chave/endpoint usa o cerebro local. */
+    val aiEnabled: Boolean = false,
+    /** Endpoint compativel com OpenAI Chat Completions. */
+    val aiEndpoint: String = "https://api.openai.com/v1/chat/completions",
+    /** Modelo de visao/linguagem. */
+    val aiModel: String = "gpt-4o-mini",
+    /** Chave da API (fica apenas no aparelho, nunca vai para o repositorio). */
+    val aiApiKey: String = "",
 )
 
 data class QueueStats(

@@ -111,7 +111,7 @@ object ScreenBrain {
         "Seu reel foi compartilhado", "Reel compartilhado", "Your reel has been shared",
         "Reel publicado", "Reel posted", "Publicado com sucesso", "Compartilhado com sucesso",
     )
-    private val SECURITY_LABELS = arrayOf(
+    val SECURITY_LABELS = arrayOf(
         "Confirme que é você", "Confirme que e voce", "Verificação de segurança", "Verificacao de seguranca",
         "Security check", "CAPTCHA", "Desafio de segurança", "Desafio de seguranca",
     )
