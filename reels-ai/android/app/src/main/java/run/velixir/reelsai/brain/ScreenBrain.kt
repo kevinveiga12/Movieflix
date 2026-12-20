@@ -53,7 +53,7 @@ data class ScreenSnapshot(
     fun isForbidden(node: NodeInfo): Boolean {
         val l = node.label
         if (l.isBlank()) return false
-        return FORBIDDEN_LABELS.any { l.contains(it, ignoreCase = true) }
+        return ScreenBrain.FORBIDDEN_LABELS.any { l.contains(it, ignoreCase = true) }
     }
 
     fun hasEditable(): Boolean = nodes.any { it.editable && !isForbidden(it) }
