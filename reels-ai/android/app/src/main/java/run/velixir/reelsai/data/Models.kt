@@ -187,6 +187,6 @@ object ReelQueue {
 
     private fun update(items: List<ReelItem>, index: Int, f: (ReelItem) -> ReelItem): List<ReelItem> {
         if (index !in items.indices) return items
-        return items.mapIndexed { i, item -> if (i == index) f(item) else it }
+        return items.mapIndexed { i, item -> if (i == index) f(item) else item }
     }
 }
