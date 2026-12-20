@@ -1,7 +1,9 @@
 package run.vybe.app
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebChromeClient
@@ -21,6 +23,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var splash: FrameLayout
     private lateinit var errorView: TextView
 
+    private val localEntry = "file:///android_asset/www/index.html"
+    private val apiBase = "https://movieflix.velixir.run/vybe/api"
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,16 +41,34 @@ class MainActivity : AppCompatActivity() {
                 cacheMode = WebSettings.LOAD_DEFAULT
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                allowFileAccess = true
+                allowContentAccess = true
                 userAgentString = "$userAgentString VYBE-Android/1.0.0"
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val url = request?.url?.toString() ?: return false
-                    return !url.startsWith(BuildConfig.APP_URL)
+                    if (url.startsWith("file:///android_asset/")) return false
+                    // Links externos abrem no navegador; o app permanece na interface local.
+                    return try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        true
+                    } catch (e: Exception) { true }
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
+                    // A interface é local (assets); as chamadas de API relativas são
+                    // redirecionadas para o backend do VYBE em produção.
+                    view?.evaluateJavascript(
+                        "(function(){var A='$apiBase';var f=window.fetch;" +
+                        "window.fetch=function(u,o){try{var s=String(u);" +
+                        "if(s.indexOf('file:///android_asset/www/api')===0){u=A+s.substring('file:///android_asset/www/api'.length);}" +
+                        "else if(s.indexOf('./api')===0){u=A+s.substring(5);}" +
+                        "else if(s.indexOf('api/')===0){u=A+'/'+s.substring(4);}" +
+                        "}catch(e){}return f.call(window,u,o);};})();",
+                        null
+                    )
                     splash.visibility = View.GONE
                     errorView.visibility = View.GONE
                 }
@@ -88,7 +111,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(splash, FrameLayout.LayoutParams(-1, -1))
 
         errorView = TextView(this).apply {
-            text = "Sem conexão com a internet.\nVerifique sua rede e reabra o VYBE."
+            text = "Não foi possível carregar a interface do VYBE."
             setTextColor(Color.parseColor("#F2F2F7"))
             textSize = 16f
             gravity = android.view.Gravity.CENTER
@@ -97,7 +120,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(errorView, FrameLayout.LayoutParams(-1, -1))
 
         setContentView(root)
-        webView.loadUrl(BuildConfig.APP_URL)
+        webView.loadUrl(localEntry)
     }
 
     override fun onBackPressed() {
