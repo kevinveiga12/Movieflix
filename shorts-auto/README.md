@@ -7,7 +7,7 @@ Aplicativo Android que publica varios videos da galeria no seu canal do YouTube
 
 - **Login**: OAuth 2.0 oficial do Google (PKCE, app instalado). A senha e digitada
   na pagina do Google; o app nunca a ve. Tokens ficam cifrados no Android Keystore.
-- **Selecao**: lista os videos do aparelho pelo MediaStore; selecao multipla.
+- **Selecao**: seletor nativo de videos do Android (ACTION_OPEN_DOCUMENT), selecao multipla sem limite de 20; a selecao e persistida.
 - **Fila**: publica em ordem, com pausa/continuar/cancelar, intervalo entre videos,
   retry so dos que falharam e nunca reposta um publicado. A fila e salva em disco.
 - **Segundo plano**: ForegroundService (dataSync) com notificacao de progresso.
@@ -22,8 +22,9 @@ Aplicativo Android que publica varios videos da galeria no seu canal do YouTube
 3. Em **Tela de consentimento OAuth**, configure como Externo e adicione seu e-mail
    como usuario de teste (ou publique o app).
 4. Em **Credenciais -> Criar credenciais -> ID do cliente OAuth**, escolha
-   **Android**, informe o package `run.velixir.shortauto` e o SHA-1 da chave de
-   assinatura do APK.
+   **Aplicativo para computador** (Desktop app). Nao precisa de SHA-1: o app
+   usa o fluxo oficial de app nativo com PKCE e redirect loopback
+   `http://127.0.0.1:<porta>/oauth2redirect`.
 5. Copie o Client ID e cole em **Configuracoes** no app (ou compile com
    `-PgoogleClientId=...`).
 

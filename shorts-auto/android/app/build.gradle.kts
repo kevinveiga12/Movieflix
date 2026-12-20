@@ -12,8 +12,8 @@ android {
         applicationId = "run.velixir.shortauto"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         /*
          * OAuth 2.0 do Google para app instalado (PKCE, sem client secret).
@@ -22,6 +22,11 @@ android {
          * cada pessoa usa o proprio projeto no Google Cloud. O valor pode ser
          * passado no build (-PgoogleClientId=...) ou digitado na tela de
          * Configuracoes do app, que tem prioridade.
+         *
+         * Tipo de credencial: "Aplicativo para computador" (Desktop app), com
+         * redirect loopback http://127.0.0.1:<porta>/oauth2redirect e PKCE.
+         * Esse e o fluxo oficial de app nativo do Google que funciona no
+         * Android sem exigir SHA-1 cadastrado.
          */
         val googleClientId = (project.findProperty("googleClientId") as String?) ?: ""
         buildConfigField("String", "GOOGLE_CLIENT_ID", "\"$googleClientId\"")

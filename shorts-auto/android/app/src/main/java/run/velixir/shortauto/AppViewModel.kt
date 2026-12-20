@@ -104,6 +104,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Adiciona videos escolhidos pelo seletor nativo do Android (sem limite). */
+    fun addPickedVideos(uris: List<android.net.Uri>) {
+        if (uris.isEmpty()) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val added = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    try {
+                        app.contentResolver.takePersistableUriPermission(
+                            uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    } catch (_: Exception) {}
+                    val name: String
+                    var size = 0L
+                    var duration = 0L
+                    try {
+                        app.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                                val si = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                                if (ni >= 0) name = c.getString(ni) ?: "video"
+                                else name = uri.lastPathSegment ?: "video"
+                                if (si >= 0) size = c.getLong(si)
+                            } else name = uri.lastPathSegment ?: "video"
+                        } ?: run { name = uri.lastPathSegment ?: "video" }
+                    } catch (_: Exception) {
+                        return@mapNotNull null
+                    }
+                    try {
+                        val mmr = android.media.MediaMetadataRetriever()
+                        mmr.setDataSource(app, uri)
+                        duration = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                            ?.toLongOrNull() ?: 0L
+                        mmr.release()
+                    } catch (_: Exception) {}
+                    VideoItem(uri = uri.toString(), displayName = name, sizeBytes = size, durationMs = duration)
+                }
+            }
+            if (added.isEmpty()) {
+                QueueEngine.postMessage("Nao foi possivel ler os videos selecionados.")
+                return@launch
+            }
+            val existing = _videos.value.associateBy { it.uri }
+            val merged = (added + _videos.value).distinctBy { it.uri }
+            _videos.value = merged
+            _selected.value = _selected.value + added.map { it.uri }
+            QueueEngine.postMessage("${added.size} video(s) adicionado(s) a selecao.")
+        }
+    }
+
     fun toggleSelect(uri: String) {
         val cur = _selected.value
         _selected.value = if (uri in cur) cur - uri else cur + uri

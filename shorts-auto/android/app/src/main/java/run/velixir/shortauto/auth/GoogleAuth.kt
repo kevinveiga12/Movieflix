@@ -65,16 +65,21 @@ object GoogleAuth {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 
-    fun authorizeUrl(clientId: String, state: String, codeChallenge: String): String {
+    fun authorizeUrl(
+        clientId: String,
+        state: String,
+        codeChallenge: String,
+        redirectUri: String,
+    ): String {
         if (clientId.isBlank()) {
             throw AuthException(
                 "Client ID do Google nao configurado. Abra Configuracoes e cole o Client ID " +
-                    "(tipo Android) do seu projeto no Google Cloud.",
+                    "(tipo Aplicativo para computador) do seu projeto no Google Cloud.",
             )
         }
         return Uri.parse(AUTH_ENDPOINT).buildUpon()
             .appendQueryParameter("client_id", clientId)
-            .appendQueryParameter("redirect_uri", BuildConfig.REDIRECT_URI)
+            .appendQueryParameter("redirect_uri", redirectUri)
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("scope", SCOPES.joinToString(" "))
             .appendQueryParameter("code_challenge", codeChallenge)
@@ -92,10 +97,11 @@ object GoogleAuth {
         clientId: String,
         code: String,
         codeVerifier: String,
+        redirectUri: String,
     ): GoogleSession = withContext(Dispatchers.IO) {
         val form = "code=${enc(code)}" +
             "&client_id=${enc(clientId)}" +
-            "&redirect_uri=${enc(BuildConfig.REDIRECT_URI)}" +
+            "&redirect_uri=${enc(redirectUri)}" +
             "&grant_type=authorization_code" +
             "&code_verifier=${enc(codeVerifier)}"
         val json = postForm(TOKEN_ENDPOINT, form)

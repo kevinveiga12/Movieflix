@@ -126,14 +126,44 @@ private fun HomeTab(
         if (granted) vm.loadGallery()
     }
 
-    fun requestGallery() {
-        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO
-        else Manifest.permission.READ_EXTERNAL_STORAGE
-        if (ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED) {
-            vm.loadGallery()
-        } else {
-            permissionLauncher.launch(perm)
+    // Seletor nativo de videos do Android (ACTION_OPEN_DOCUMENT, selecao multipla sem limite).
+    val pickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val data = result.data
+            val uris = ArrayList<android.net.Uri>()
+            val clip = data?.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i)?.uri?.let { uris.add(it) }
+                }
+            } else {
+                data?.data?.let { uris.add(it) }
+            }
+            vm.addPickedVideos(uris)
         }
+    }
+
+    fun openPicker() {
+        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true)
+            addFlags(
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        }
+        try {
+            pickerLauncher.launch(intent)
+        } catch (e: Exception) {
+            vm.onLoginError("Nao foi possivel abrir o seletor de videos: ${e.message}")
+        }
+    }
+
+    fun requestGallery() {
+        openPicker()
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -218,7 +248,7 @@ private fun HomeTab(
         // Galeria
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Videos da galeria", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { requestGallery() }) { Text(if (videos.isEmpty()) "Carregar" else "Atualizar") }
+            TextButton(onClick = { openPicker() }) { Text(if (videos.isEmpty()) "Carregar videos" else "Adicionar videos") }
         }
         if (videos.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -233,7 +263,7 @@ private fun HomeTab(
             }
         } else if (videos.isEmpty()) {
             Text(
-                "Toque em Carregar para listar os videos do celular.",
+                "Toque em Carregar videos para abrir o seletor do Android e escolher varios videos.",
                 color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp),
             )
         } else {
@@ -476,7 +506,7 @@ private fun SettingsTab(vm: AppViewModel) {
             colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
         )
         Spacer(Modifier.height(10.dp))
-        Text("Client ID OAuth do Google (tipo Android)", color = Muted, fontSize = 12.sp)
+        Text("Client ID OAuth do Google (tipo Aplicativo para computador)", color = Muted, fontSize = 12.sp)
         OutlinedTextField(
             value = clientId, onValueChange = { clientId = it.trim() },
             modifier = Modifier.fillMaxWidth(), singleLine = true,
