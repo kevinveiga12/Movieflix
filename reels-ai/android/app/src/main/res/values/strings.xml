@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Reels IA</string>
+    <string name="accessibility_label">Reels IA — automação de Reels</string>
+    <string name="accessibility_description">Permite ao Reels IA reconhecer a tela do Instagram e executar as ações de publicação que você autorizar.</string>
+</resources>

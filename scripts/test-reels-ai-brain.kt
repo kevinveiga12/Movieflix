@@ -1,0 +1,132 @@
+import run.velixir.reelsai.brain.BrainAction
+import run.velixir.reelsai.brain.BrainContext
+import run.velixir.reelsai.brain.NodeInfo
+import run.velixir.reelsai.brain.ScreenBrain
+import run.velixir.reelsai.brain.ScreenSnapshot
+import run.velixir.reelsai.brain.Stage
+import run.velixir.reelsai.data.ReelItem
+import run.velixir.reelsai.data.ReelQueue
+import run.velixir.reelsai.data.ReelStatus
+import run.velixir.reelsai.data.stats
+
+private var pass = 0
+private var fail = 0
+
+private fun check(name: String, fn: () -> Unit) {
+    try { fn(); println("  OK    $name"); pass++ }
+    catch (e: Throwable) { println("  FALHA $name — ${e.message}"); fail++ }
+}
+
+private fun assertEq(expected: Any?, actual: Any?, label: String = "") {
+    if (expected != actual) throw AssertionError("$label esperado=$expected obtido=$actual")
+}
+
+private fun node(text: String, clickable: Boolean = true, x: Int = 100, y: Int = 200) =
+    NodeInfo(text = text, clickable = clickable, left = x, top = y, right = x + 200, bottom = y + 80)
+
+private fun snap(vararg nodes: NodeInfo, pkg: String = ScreenBrain.IG_PACKAGE) =
+    ScreenSnapshot(packageName = pkg, nodes = nodes.toList())
+
+fun main() {
+    println("\n=== Cerebro e fila do Reels IA ===\n")
+
+    check("classifica tela inicial do Instagram") {
+        val s = snap(node("Criar"), node("Pesquisar"), node("Início"), node("Perfil"))
+        assertEq(Stage.OPEN_CREATE, ScreenBrain.classify(s))
+    }
+
+    check("classifica seletor de midia") {
+        val s = snap(node("Galeria"), node("Selecionar"), node("Recentes"))
+        assertEq(Stage.PICK_MEDIA, ScreenBrain.classify(s))
+    }
+
+    check("classifica edicao com Avancar") {
+        val s = snap(node("Cortar"), node("Capa"), node("Avançar"))
+        assertEq(Stage.EDIT_NEXT, ScreenBrain.classify(s))
+    }
+
+    check("classifica legenda") {
+        val s = snap(node("Legenda"), node("Avançar"))
+        assertEq(Stage.CAPTION, ScreenBrain.classify(s))
+    }
+
+    check("classifica compartilhamento") {
+        val s = snap(node("Legenda"), node("Capa"), node("Compartilhar"))
+        assertEq(Stage.SHARE, ScreenBrain.classify(s))
+    }
+
+    check("classifica confirmacao de publicado") {
+        val s = snap(node("Seu reel foi compartilhado"))
+        assertEq(Stage.VERIFY, ScreenBrain.classify(s))
+    }
+
+    check("tela desconhecida pausa em vez de clicar") {
+        val s = snap(node("Algo estranho"))
+        val a = ScreenBrain.decide(s, BrainContext(attempts = 3))
+        assert(a is BrainAction.Pause) { "esperava Pause, veio $a" }
+    }
+
+    check("verificacao de seguranca pausa e nunca contorna") {
+        val s = snap(node("Confirme que é você"), node("Continuar"))
+        val a = ScreenBrain.decide(s, BrainContext())
+        assert(a is BrainAction.Pause) { "esperava Pause, veio $a" }
+    }
+
+    check("decide tocar no botao Criar pelo proprio no") {
+        val s = snap(node("Criar", x = 900, y = 2200), node("Início"), node("Perfil"))
+        val a = ScreenBrain.decide(s, BrainContext())
+        assert(a is BrainAction.TapNode && a.node.text == "Criar") { "veio $a" }
+    }
+
+    check("decide digitar a legenda correta no campo") {
+        val s = snap(node("Legenda", clickable = false), node("Avançar"))
+        val a = ScreenBrain.decide(s, BrainContext(caption = "meu reel", captionTyped = false))
+        assert(a is BrainAction.TypeText && a.text == "meu reel") { "veio $a" }
+    }
+
+    check("depois de digitar, avanca") {
+        val s = snap(node("Legenda"), node("Avançar"))
+        val a = ScreenBrain.decide(s, BrainContext(caption = "meu reel", captionTyped = true))
+        assert(a is BrainAction.TapNode && a.node.text == "Avançar") { "veio $a" }
+    }
+
+    check("fila: publica na ordem e nunca reposta publicado") {
+        var q = listOf(
+            ReelItem("u1", "a.mp4"), ReelItem("u2", "b.mp4"), ReelItem("u3", "c.mp4"),
+        )
+        assertEq(0, ReelQueue.nextIndex(q))
+        q = ReelQueue.markPublishing(q, 0)
+        q = ReelQueue.markPublished(q, 0, 1000L)
+        assertEq(1, ReelQueue.nextIndex(q))
+        assertEq(1, q.stats().published)
+        assertEq(2, q.stats().pending)
+    }
+
+    check("fila: erro nao interrompe e retry so dos erros") {
+        var q = listOf(ReelItem("u1", "a.mp4"), ReelItem("u2", "b.mp4"))
+        q = ReelQueue.markError(q, 0, "falhou")
+        assertEq(1, ReelQueue.nextIndex(q))
+        q = ReelQueue.markPublished(q, 1, 1000L)
+        q = ReelQueue.retryErrors(q)
+        assertEq(ReelStatus.QUEUED, q[0].status)
+        assertEq(ReelStatus.PUBLISHED, q[1].status)
+    }
+
+    check("fila: reset nao reabre publicado") {
+        var q = listOf(ReelItem("u1", "a.mp4"), ReelItem("u2", "b.mp4"))
+        q = ReelQueue.markPublished(q, 0, 1000L)
+        q = ReelQueue.markError(q, 1, "x")
+        q = ReelQueue.resetQueue(q)
+        assertEq(ReelStatus.PUBLISHED, q[0].status)
+        assertEq(ReelStatus.QUEUED, q[1].status)
+    }
+
+    check("fila: legenda individual vence a padrao") {
+        val item = ReelItem("u1", "a.mp4", caption = "minha")
+        assertEq("minha", ReelQueue.captionFor(item, "padrao"))
+        assertEq("padrao", ReelQueue.captionFor(ReelItem("u2", "b.mp4"), "padrao"))
+    }
+
+    println("\nResultado: $pass ok, $fail falhas")
+    if (fail > 0) kotlin.system.exitProcess(1)
+}

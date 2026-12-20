@@ -1,0 +1,7 @@
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+-keep class run.velixir.reelsai.data.** { *; }
+-keep class run.velixir.reelsai.brain.** { *; }
+-keepattributes *Annotation*
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
