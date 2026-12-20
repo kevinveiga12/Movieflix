@@ -9,6 +9,7 @@ import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -16,6 +17,8 @@ import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -23,7 +26,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var splash: FrameLayout
     private lateinit var errorView: TextView
 
-    private val localEntry = "file:///android_asset/www/index.html"
+    // A interface é servida por uma origem https local (WebViewAssetLoader).
+    // Módulos ES (<script type="module">) NÃO carregam em file:// por causa da
+    // política de origem do WebView — era essa a causa da tela preta.
+    private val localHost = "appassets.androidplatform.net"
+    private val localEntry = "https://$localHost/assets/index.html"
     private val apiBase = "https://movieflix.velixir.run/vybe/api"
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -31,6 +38,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val root = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#0B0B12")) }
+
+        val assetLoader = WebViewAssetLoader.Builder()
+            .setDomain(localHost)
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#0B0B12"))
@@ -41,15 +53,25 @@ class MainActivity : AppCompatActivity() {
                 cacheMode = WebSettings.LOAD_DEFAULT
                 mediaPlaybackRequiresUserGesture = false
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                allowFileAccess = true
-                allowContentAccess = true
+                allowFileAccess = false
+                allowContentAccess = false
                 userAgentString = "$userAgentString VYBE-Android/1.0.0"
             }
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    val url = request?.url ?: return null
+                    if (url.host == localHost) {
+                        return assetLoader.shouldInterceptRequest(url)
+                    }
+                    return null
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val url = request?.url?.toString() ?: return false
-                    if (url.startsWith("file:///android_asset/")) return false
-                    // Links externos abrem no navegador; o app permanece na interface local.
+                    if (url.startsWith("https://$localHost/")) return false
                     return try {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         true
@@ -58,17 +80,6 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    // A interface é local (assets); as chamadas de API relativas são
-                    // redirecionadas para o backend do VYBE em produção.
-                    view?.evaluateJavascript(
-                        "(function(){var A='$apiBase';var f=window.fetch;" +
-                        "window.fetch=function(u,o){try{var s=String(u);" +
-                        "if(s.indexOf('file:///android_asset/www/api')===0){u=A+s.substring('file:///android_asset/www/api'.length);}" +
-                        "else if(s.indexOf('./api')===0){u=A+s.substring(5);}" +
-                        "else if(s.indexOf('api/')===0){u=A+'/'+s.substring(4);}" +
-                        "}catch(e){}return f.call(window,u,o);};})();",
-                        null
-                    )
                     splash.visibility = View.GONE
                     errorView.visibility = View.GONE
                 }
@@ -83,6 +94,16 @@ class MainActivity : AppCompatActivity() {
             }
             webChromeClient = WebChromeClient()
         }
+        // Redireciona as chamadas de API relativas (./api/...) para o backend do
+        // VYBE em produção, antes de qualquer script da página executar.
+        val apiRewrite = "(function(){var A='$apiBase';var f=window.fetch;" +
+            "window.fetch=function(u,o){try{var s=String(u);" +
+            "if(s.indexOf('https://$localHost/assets/api')===0){u=A+s.substring('https://$localHost/assets/api'.length);}" +
+            "else if(s.indexOf('./api')===0){u=A+s.substring(5);}" +
+            "else if(s.indexOf('api/')===0){u=A+'/'+s.substring(4);}" +
+            "}catch(e){}return f.call(window,u,o);};})();"
+        WebViewCompat.addDocumentStartJavaScript(webView, apiRewrite, setOf(localHost))
+
         root.addView(webView, FrameLayout.LayoutParams(-1, -1))
 
         // Splash screen
