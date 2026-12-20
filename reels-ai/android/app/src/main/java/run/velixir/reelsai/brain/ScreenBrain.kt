@@ -41,21 +41,30 @@ data class ScreenSnapshot(
     }
     fun find(vararg needles: String): NodeInfo? {
         for (n in needles) {
-            nodes.firstOrNull { it.label.contains(n, ignoreCase = true) && it.clickable }?.let { return it }
+            nodes.firstOrNull { it.label.contains(n, ignoreCase = true) && it.clickable && !isForbidden(it) }?.let { return it }
         }
         for (n in needles) {
-            nodes.firstOrNull { it.label.contains(n, ignoreCase = true) }?.let { return it }
+            nodes.firstOrNull { it.label.contains(n, ignoreCase = true) && !isForbidden(it) }?.let { return it }
         }
         return null
     }
+
+    /** No proibido: ferramentas de legenda automatica, voz, transcricao ou edicao. */
+    fun isForbidden(node: NodeInfo): Boolean {
+        val l = node.label
+        if (l.isBlank()) return false
+        return FORBIDDEN_LABELS.any { l.contains(it, ignoreCase = true) }
+    }
+
+    fun hasEditable(): Boolean = nodes.any { it.editable && !isForbidden(it) }
     fun findId(fragment: String): NodeInfo? =
         nodes.firstOrNull { it.viewId.contains(fragment, ignoreCase = true) }
 
     /** Campo editavel (texto ou hint de legenda). */
     fun findEditable(vararg needles: String): NodeInfo? {
-        nodes.firstOrNull { it.editable && (needles.isEmpty() || needles.any { n -> it.label.contains(n, ignoreCase = true) }) }?.let { return it }
-        nodes.firstOrNull { it.editable }?.let { return it }
-        return find(*needles)
+        nodes.firstOrNull { it.editable && !isForbidden(it) && (needles.isEmpty() || needles.any { n -> it.label.contains(n, ignoreCase = true) }) }?.let { return it }
+        nodes.firstOrNull { it.editable && !isForbidden(it) }?.let { return it }
+        return null
     }
 }
 
@@ -108,6 +117,15 @@ object ScreenBrain {
     )
     private val ALLOW_LABELS = arrayOf("Permitir", "Allow", "Permitir acesso", "While using the app", "Durante o uso do app")
     private val EDIT_LABELS = arrayOf("Cortar", "Trim", "Capa", "Cover", "Editar", "Edit", "Filtro", "Filter", "Áudio", "Audio")
+    /** Ferramentas que a automacao NUNCA deve tocar (legendas automaticas, voz, transcricao, edicao). */
+    val FORBIDDEN_LABELS = arrayOf(
+        "Legenda autom", "Legendas autom", "Auto caption", "Auto legend", "Captions",
+        "Transcrever", "Transcri", "Reconhecimento de fala", "Speech", "Voz", "Voice",
+        "Efeito de voz", "Efeitos de voz", "Texto para fala", "Text to speech",
+        "Cortar", "Trim", "Capa", "Cover", "Editar", "Edit", "Filtro", "Filter",
+        "\u00c1udio", "Audio", "Efeitos", "Effects", "Ferramentas", "Tools",
+    )
+
     private val PICK_LABELS = arrayOf("Galeria", "Gallery", "Selecionar", "Select", "Álbuns", "Albums", "Recentes", "Recent", "Vídeos", "Videos")
 
     /** Classifica a tela atual. */
@@ -121,12 +139,14 @@ object ScreenBrain {
         if (s.hasText(*SHARE_LABELS) && (s.hasText(*CAPTION_LABELS) || s.hasText(*EDIT_LABELS) || s.hasText("Capa", "Cover"))) {
             return Stage.SHARE
         }
-        // Tela de legenda: campo de legenda + Avancar
-        if (s.hasText(*CAPTION_LABELS) && s.hasText(*NEXT_LABELS)) return Stage.CAPTION
-        // Tela de edicao: Avancar + controles de edicao
+        // Tela de edicao: Avancar + controles de edicao (inclusive o botao "Legendas" ferramenta)
         if (s.hasText(*NEXT_LABELS) && s.hasText(*EDIT_LABELS)) return Stage.EDIT_NEXT
+        // Tela de legenda: campo editavel de legenda + Avancar (nao basta o botao "Legendas")
+        if (s.hasText(*NEXT_LABELS) && s.hasEditable() && s.hasText(*CAPTION_LABELS)) return Stage.CAPTION
+        // Tela de legenda com placeholder conhecido
+        if (s.hasText(*NEXT_LABELS) && s.hasText("Escreva uma legenda", "Adicionar legenda", "Adicione uma legenda", "Escreva uma legenda...")) return Stage.CAPTION
         // Tela de edicao sem rotulos de edicao (apenas Avancar)
-        if (s.hasText(*NEXT_LABELS) && !s.hasText(*CAPTION_LABELS)) return Stage.EDIT_NEXT
+        if (s.hasText(*NEXT_LABELS) && !s.hasEditable()) return Stage.EDIT_NEXT
         // Seletor de midia
         if (s.hasText(*PICK_LABELS)) return Stage.PICK_MEDIA
         // Tela inicial do Instagram
@@ -139,9 +159,21 @@ object ScreenBrain {
     /** Decide a proxima acao para a etapa informada. */
     fun decide(s: ScreenSnapshot, ctx: BrainContext): BrainAction {
         val stage = classify(s)
+        // Se a unica coisa parecida com "Legenda" for uma ferramenta proibida, pausar
+        if (stage == Stage.CAPTION && s.nodes.none { it.editable && !s.isForbidden(it) } && !ctx.captionTyped) {
+            return BrainAction.Pause("Campo de descricao nao encontrado \u2014 ferramenta de legenda automatica ignorada")
+        }
 
         // Dialogo de permissao do sistema: aceitar
         s.find(*ALLOW_LABELS)?.let { return BrainAction.TapNode(it, "permissao do sistema") }
+
+        // Nunca tocar em ferramentas de legenda automatica, voz, transcricao ou edicao
+        if (s.hasText(*FORBIDDEN_LABELS) && stage == Stage.EDIT_NEXT) {
+            // Na edicao, a unica acao permitida e o botao Avancar
+            val next = s.find(*NEXT_LABELS)
+                ?: return BrainAction.Pause("Botao Avancar nao encontrado na edicao")
+            return BrainAction.TapNode(next, "avancar edicao")
+        }
 
         // Verificacao de seguranca: nunca contornar — pausar
         if (s.hasText(*SECURITY_LABELS)) {
@@ -173,8 +205,11 @@ object ScreenBrain {
             }
             Stage.CAPTION -> {
                 if (!ctx.captionTyped) {
+                    if (ctx.caption.isBlank()) {
+                        return BrainAction.Pause("Legenda vazia \u2014 configure a legenda do video no Reels IA antes de publicar")
+                    }
                     val field = s.findEditable(*CAPTION_LABELS)
-                        ?: return BrainAction.Pause("Campo de legenda nao encontrado")
+                        ?: return BrainAction.Pause("Campo de descricao nao encontrado \u2014 nao vou tocar em ferramentas de legenda")
                     BrainAction.TypeText(field, ctx.caption)
                 } else {
                     val next = s.find(*NEXT_LABELS)

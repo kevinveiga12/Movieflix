@@ -194,6 +194,12 @@ class AutomationService : Service() {
         val svc = ReelsAccessibilityService.instance
             ?: return PublishResult.Failed("Servico de acessibilidade nao esta ativo")
         val caption = ReelQueue.captionFor(item, defaultCaption)
+        if (caption.isBlank()) {
+            return PublishResult.Paused(
+                "Legenda vazia \u2014 configure a legenda do video no Reels IA", item.stage.ifBlank { "LAUNCHED" },
+                item.captionTyped, item.shareTapped,
+            )
+        }
 
         // 1) Se o item ainda nao foi iniciado, abre o compositor do Instagram com o video.
         //    Se ja tem etapa salva (retomada), nao reenvia o video: continua da tela atual.

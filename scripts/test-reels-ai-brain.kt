@@ -21,8 +21,8 @@ private fun assertEq(expected: Any?, actual: Any?, label: String = "") {
     if (expected != actual) throw AssertionError("$label esperado=$expected obtido=$actual")
 }
 
-private fun node(text: String, clickable: Boolean = true, x: Int = 100, y: Int = 200) =
-    NodeInfo(text = text, clickable = clickable, left = x, top = y, right = x + 200, bottom = y + 80)
+private fun node(text: String, clickable: Boolean = true, x: Int = 100, y: Int = 200, editable: Boolean = false) =
+    NodeInfo(text = text, clickable = clickable, editable = editable, left = x, top = y, right = x + 200, bottom = y + 80)
 
 private fun snap(vararg nodes: NodeInfo, pkg: String = ScreenBrain.IG_PACKAGE) =
     ScreenSnapshot(packageName = pkg, nodes = nodes.toList())
