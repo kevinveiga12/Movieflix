@@ -263,6 +263,20 @@ app.use('/api/megaembed', megaembedRouter)
 // propósito: nada aqui compartilha estado com filmes, séries ou pagamentos.
 app.use('/api/live-tv', liveTvRouter)
 
+// ── VYBE (projeto independente, montado em /vybe) ────────────────────────────
+// O VYBE tem backend, banco SQLite, autenticação, rotas e frontend próprios.
+// Aqui ele é apenas MONTADO no mesmo processo Express, em um subcaminho
+// isolado — nenhuma rota, tabela ou variável do MovieFlix é compartilhada.
+// Vem ANTES do frontend estático e do fallback SPA para que /vybe/* seja
+// tratado pelo próprio VYBE e nunca caia no index.html do MovieFlix.
+try {
+  const { mountVybe } = await import('../vybe/server/src/mount.js')
+  mountVybe(app, '/vybe')
+  console.log('[MovieFlix] VYBE montado em /vybe')
+} catch (e) {
+  console.warn('[MovieFlix] VYBE não montado:', e?.message ?? e)
+}
+
 // Frontend estático (build do Vite)
 const dist = path.join(__dirname, '..', 'dist')
 

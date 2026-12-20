@@ -149,4 +149,35 @@ if (process.env.SKIP_EMBED_VERIFY === '1') {
   gzipCatalog()
 }
 
+/**
+ * 5. Frontend do VYBE (projeto independente, servido em /vybe).
+ *
+ * O VYBE tem o próprio Vite e o próprio package.json. O build dele é feito
+ * aqui para que o deploy do MovieFlix já leve o `vybe/web/dist` pronto — o
+ * servidor do VYBE serve esse diretório em /vybe. Se o build do VYBE falhar,
+ * o MovieFlix NÃO é derrubado: o aviso é registrado e o site segue no ar.
+ */
+function buildVybeWeb() {
+  const dir = path.join(process.cwd(), 'vybe', 'web')
+  if (!fs.existsSync(path.join(dir, 'package.json'))) {
+    console.log('[build] vybe/web ausente — nada a compilar')
+    return
+  }
+  if (!fs.existsSync(path.join(dir, 'node_modules'))) {
+    console.log('[build] vybe/web: instalando dependências')
+    const i = spawnSync('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, stdio: 'inherit', env })
+    if (i.status !== 0) {
+      console.warn('[build] vybe/web: falha ao instalar — VYBE ficará sem frontend novo')
+      return
+    }
+  }
+  console.log('[build] vybe/web: vite build')
+  const b = spawnSync('npm', ['run', 'build'], { cwd: dir, stdio: 'inherit', env })
+  if (b.status !== 0) {
+    console.warn('[build] vybe/web: build falhou — VYBE ficará sem frontend novo')
+  }
+}
+
+buildVybeWeb()
+
 console.log('\n[build] concluído')
