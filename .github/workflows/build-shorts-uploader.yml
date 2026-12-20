@@ -1,0 +1,131 @@
+name: Build MovieFlix Shorts Uploader
+
+# Compila o APK do MovieFlix Shorts Uploader (login normal do Google +
+# publicacao automatica pelo YouTube Studio) e publica em storage/apps.
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'shorts-uploader/**'
+      - 'scripts/test-shorts-uploader-queue.*'
+      - '.github/workflows/build-shorts-uploader.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK pre-instalado
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0" "platform-tools" 2>&1 | tail -5
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Testes da fila de publicacao (JVM)
+        run: |
+          curl -sL -o /tmp/kotlin.zip \
+            https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip
+          unzip -q -o /tmp/kotlin.zip -d /opt/kotlinc
+          KOTLINC=/opt/kotlinc/kotlinc/bin/kotlinc bash scripts/test-shorts-uploader-queue.sh
+
+      - name: Preparar chave de assinatura
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > movieflix-release.keystore
+          else
+            cp tv/android/movieflix-release.keystore movieflix-release.keystore
+          fi
+
+      - name: Build APK
+        working-directory: shorts-uploader/android
+        env:
+          MF_KEYSTORE: ${{ github.workspace }}/movieflix-release.keystore
+          MF_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'movieflix2026' }}
+          MF_KEY_ALIAS: movieflix
+          MF_KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'movieflix2026' }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Coletar APK
+        run: |
+          mkdir -p out
+          find shorts-uploader/android/app/build/outputs/apk -name '*.apk' \
+            -exec cp {} out/shorts-uploader.apk \;
+          ls -lh out/
+
+      - name: Verificar APK
+        run: |
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          "$BT"/aapt dump badging out/shorts-uploader.apk | head -3
+          "$BT"/apksigner verify --print-certs out/shorts-uploader.apk | head -5
+
+      - name: Publicar APK no repositorio
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          mkdir -p storage/apps
+          cp out/shorts-uploader.apk storage/apps/shorts-uploader.apk
+
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)"
+          BADGING="$("$BT"/aapt dump badging storage/apps/shorts-uploader.apk | head -1)"
+          VNAME="$(printf '%s' "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
+          VCODE="$(printf '%s' "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")"
+          SHA="$(sha256sum storage/apps/shorts-uploader.apk | cut -d' ' -f1)"
+          echo "Shorts Uploader: version=$VNAME code=$VCODE sha=$SHA"
+
+          python3 - "$VNAME" "$VCODE" "$SHA" <<'PY'
+          import json, sys, datetime, os
+          version, code, sha = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+          size = os.path.getsize('storage/apps/shorts-uploader.apk')
+          json.dump({'version': version, 'versionCode': code, 'sha256': sha, 'publishedAt': now},
+                    open('storage/apps/shorts-uploader-version.json', 'w'), ensure_ascii=False, indent=2)
+          hist_path = 'storage/apps/shorts-uploader-history.json'
+          try:
+              hist = json.load(open(hist_path))
+              if not isinstance(hist, list): hist = []
+          except Exception:
+              hist = []
+          hist = [h for h in hist if int(h.get('versionCode', -1)) != code]
+          hist.insert(0, {'version': version, 'versionCode': code, 'publishedAt': now, 'sizeBytes': size})
+          json.dump(hist[:20], open(hist_path, 'w'), ensure_ascii=False, indent=2)
+          PY
+
+          git config user.name "MovieFlix Build"
+          git config user.email "build@movieflix.local"
+          git add storage/apps/shorts-uploader.apk storage/apps/shorts-uploader-version.json storage/apps/shorts-uploader-history.json
+          if git diff --cached --quiet; then
+            echo "APK sem mudanca — nada a commitar"
+          else
+            git commit -m "chore(apk): publica o MovieFlix Shorts Uploader $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: shorts-uploader-apk
+          path: out/shorts-uploader.apk
+          if-no-files-found: error
