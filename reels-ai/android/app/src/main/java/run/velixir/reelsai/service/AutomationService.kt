@@ -265,7 +265,10 @@ class AutomationService : Service() {
             when (action) {
                 is BrainAction.TapNode -> {
                     svc.tapNode(action.node)
-                    val isShare = stage == Stage.SHARE && action.reason.contains("publicar")
+                    val lbl = action.node.label.lowercase()
+                    val isShare = stage == Stage.SHARE && (
+                        lbl.contains("compartilhar") || lbl.contains("share") || lbl.contains("publicar")
+                        ) && !lbl.contains("perfil")
                     if (isShare) {
                         shareTapped = true
                         saveProgress(index, ReelStatus.PUBLISHING, stage.name, captionTyped, true, action.reason)
@@ -308,14 +311,25 @@ class AutomationService : Service() {
                     }
                     delay(if (speed == 2) 1200L else 2000L)
                 }
-                is BrainAction.Swipe -> delay(600)
+                is BrainAction.Swipe -> {
+                    svc.swipe(
+                        action.fromX.toFloat(), action.fromY.toFloat(),
+                        action.toX.toFloat(), action.toY.toFloat(),
+                    )
+                    delay(if (speed == 2) 500L else 900L)
+                }
                 is BrainAction.Wait -> {
+                    // Envio/processamento em andamento: aguardar sem contar como tentativa
+                    if (stage == Stage.UPLOAD) {
+                        delay(action.ms)
+                        continue
+                    }
                     attempts++
                     // Se ja tocamos em Compartilhar e a tela nao confirma, nao repetir:
                     // apos algumas tentativas, marcar como incerto.
                     if (shareTapped && attempts >= 6) {
                         return PublishResult.Uncertain(
-                            "Publicacao nao confirmada apos tocar em Compartilhar — verifique manualmente",
+                            "Publicacao nao confirmada apos tocar em Compartilhar \u2014 verifique manualmente",
                         )
                     }
                     delay(action.ms)

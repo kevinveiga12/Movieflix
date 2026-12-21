@@ -89,6 +89,7 @@ enum class Stage {
     EDIT_NEXT,
     CAPTION,
     SHARE,
+    UPLOAD,
     VERIFY,
     UNKNOWN,
 }
@@ -114,11 +115,15 @@ object ScreenBrain {
     private val CREATE_LABELS = arrayOf("Criar", "Create", "Novo post", "New post", "+")
     private val REEL_LABELS = arrayOf("Reel", "Reels", "Vídeo", "Video")
     private val NEXT_LABELS = arrayOf("Avançar", "Avancar", "Next", "Próximo", "Proximo")
-    private val CAPTION_LABELS = arrayOf("Legenda", "Caption", "Escreva uma legenda", "Adicionar legenda", "Escreva uma legenda...")
+    private val CAPTION_LABELS = arrayOf("Legenda", "Caption", "Escreva uma legenda", "Adicionar legenda", "Escreva uma legenda...", "Escreva uma legenda e adicione hashtags")
     private val SHARE_LABELS = arrayOf("Compartilhar", "Share", "Publicar", "Post")
     private val DONE_LABELS = arrayOf(
         "Seu reel foi compartilhado", "Reel compartilhado", "Your reel has been shared",
         "Reel publicado", "Reel posted", "Publicado com sucesso", "Compartilhado com sucesso",
+    )
+    private val UPLOAD_LABELS = arrayOf(
+        "Compartilhando", "Enviando", "Publicando", "Uploading", "Sharing", "Posting",
+        "Preparando o reel", "Processando",
     )
     val SECURITY_LABELS = arrayOf(
         "Confirme que é você", "Confirme que e voce", "Verificação de segurança", "Verificacao de seguranca",
@@ -133,10 +138,15 @@ object ScreenBrain {
         "Efeito de voz", "Efeitos de voz", "Texto para fala", "Text to speech",
         "Cortar", "Trim", "Capa", "Cover", "Editar", "Edit", "Filtro", "Filter",
         "\u00c1udio", "Audio", "Efeitos", "Effects", "Ferramentas", "Tools",
+        // Nunca tocar: nao sao o objetivo do fluxo de publicacao
+        "Compartilhar perfil", "Salvar rascunho", "Rascunhos", "Selecionar m\u00faltiplo", "Selecionar multiplo",
+        "Modelos", "Edits", "Destaques", "S\u00e9rie", "Serie", "An\u00fancio", "Anuncio", "Canal",
+        "Marcar pessoas", "Adicionar localiza\u00e7\u00e3o", "Adicionar localizacao", "Enquete", "Comando",
+        "Hashtags", "Editar capa",
     )
 
-    private val PICK_LABELS = arrayOf("Galeria", "Gallery", "Selecionar", "Select", "Álbuns", "Albums", "Recentes", "Recent", "Vídeos", "Videos")
-    private val REEL_OPTION_LABELS = arrayOf("Post", "Publicação", "Story", "Stories", "Ao vivo", "Live", "Publicar")
+    private val PICK_LABELS = arrayOf("Galeria", "Gallery", "Selecionar", "Select", "\u00c1lbuns", "Albums", "Recentes", "Recent", "V\u00eddeos", "Videos", "Novo reel", "New reel")
+    private val REEL_OPTION_LABELS = arrayOf("Post", "Publica\u00e7\u00e3o", "Story", "Stories", "Ao vivo", "Live", "Publicar", "Edits", "Destaques", "S\u00e9rie", "Serie", "An\u00fancio", "Anuncio", "Canal")
 
     /** Classifica a tela atual. */
     fun classify(s: ScreenSnapshot): Stage {
@@ -145,8 +155,18 @@ object ScreenBrain {
         }
         if (s.hasText(*DONE_LABELS)) return Stage.VERIFY
         if (s.hasText(*SECURITY_LABELS)) return Stage.UNKNOWN
-        // Tela final de publicacao: botao Compartilhar/Publicar presente
-        if (s.hasText(*SHARE_LABELS) && (s.hasText(*CAPTION_LABELS) || s.hasText(*EDIT_LABELS) || s.hasText("Capa", "Cover"))) {
+        // Envio/processamento em andamento (sincronia apos Compartilhar)
+        if (s.hasText(*UPLOAD_LABELS) && !s.hasText("Escreva uma legenda")) return Stage.UPLOAD
+        // Seletor de midia "Novo reel": abas Edits/Rascunhos/Modelos, Recentes, grade de videos
+        if (s.hasText("Novo reel", "New reel", "Recentes", "Rascunhos", "Modelos") && !s.hasText("Compartilhar", "Share")) {
+            return Stage.PICK_MEDIA
+        }
+        // Bottom sheet "Criar": Reel, Edits, Post, Story, Destaques, Serie, Live, Anuncio, Canal
+        if (s.hasText("Reel", "Reels") && s.hasText(*REEL_OPTION_LABELS) && !s.hasText("Novo reel", "New reel")) {
+            return Stage.REEL_OPTION
+        }
+        // Tela final de publicacao: botao Compartilhar/Publicar + campo de legenda
+        if (s.hasText(*SHARE_LABELS) && (s.hasEditable() || s.hasText(*CAPTION_LABELS))) {
             return Stage.SHARE
         }
         // Tela de edicao: Avancar + controles de edicao (inclusive o botao "Legendas" ferramenta)
@@ -192,6 +212,11 @@ object ScreenBrain {
             return BrainAction.Pause("Verificacao de seguranca do Instagram detectada — resolva manualmente e retome")
         }
 
+        // Ja tocamos em Compartilhar: se voltou ao perfil/feed, a publicacao foi concluida
+        if (ctx.shareTapped && stage == Stage.OPEN_CREATE) {
+            return BrainAction.Done("retornou ao perfil/feed apos Compartilhar")
+        }
+
         if (stage == Stage.UNKNOWN) {
             if (ctx.attempts >= 3) {
                 return BrainAction.Pause("Tela nao reconhecida — abra o Instagram no seu perfil e retome")
@@ -224,7 +249,14 @@ object ScreenBrain {
                             it.label.contains(base, ignoreCase = true) && !s.isForbidden(it)
                         } else null
                         if (match != null) BrainAction.TapNode(match, "selecionar video da fila")
-                        else BrainAction.Wait(1000, "aguardando selecao do video na galeria")
+                        else if (ctx.attempts in 1..4) {
+                            // Rola a grade de Recentes para procurar o video da fila
+                            BrainAction.Swipe(
+                                s.width / 2, (s.height * 0.75).toInt(),
+                                s.width / 2, (s.height * 0.30).toInt(),
+                                "rolar Recentes procurando o video da fila",
+                            )
+                        } else BrainAction.Wait(1000, "aguardando selecao do video na galeria")
                     }
                 }
             }
@@ -252,10 +284,20 @@ object ScreenBrain {
                     // Ja tocamos em Compartilhar: nao repetir; aguardar confirmacao
                     return BrainAction.Wait(1500, "aguardando confirmacao da publicacao")
                 }
+                // Tela final: primeiro inserir a legenda salva no campo de descricao
+                if (!ctx.captionTyped) {
+                    if (ctx.caption.isBlank()) {
+                        return BrainAction.Pause("Legenda vazia \u2014 configure a legenda do video no Reels IA antes de publicar")
+                    }
+                    val field = s.findEditable(*CAPTION_LABELS)
+                        ?: return BrainAction.Pause("Campo de descricao nao encontrado \u2014 nao vou tocar em ferramentas de legenda")
+                    return BrainAction.TypeText(field, ctx.caption)
+                }
                 val share = s.find(*SHARE_LABELS)
                     ?: return BrainAction.Pause("Botao Compartilhar nao encontrado")
                 BrainAction.TapNode(share, "publicar reel")
             }
+            Stage.UPLOAD -> BrainAction.Wait(1500, "aguardando envio/processamento do reel")
             Stage.VERIFY -> BrainAction.Done("publicacao confirmada na tela")
             Stage.UNKNOWN -> BrainAction.Wait(1000, "tela desconhecida")
         }

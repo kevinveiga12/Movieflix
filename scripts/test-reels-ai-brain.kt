@@ -295,6 +295,72 @@ fun main() {
         assert(msg.contains("5/10")) { "sem posicao" }
     }
 
+    check("fluxo detalhado: bottom sheet Criar com todas as opcoes vira REEL_OPTION e toca Reel") {
+        val s = snap(
+            node("Reel"), node("Edits"), node("Post"), node("Story"), node("Destaques"),
+            node("S\u00e9rie"), node("Live"), node("An\u00fancio"), node("Canal"),
+        )
+        assertEq(Stage.REEL_OPTION, ScreenBrain.classify(s))
+        val a = ScreenBrain.decide(s, BrainContext())
+        assert(a is BrainAction.TapNode && a.node.text == "Reel") { "veio $a" }
+    }
+
+    check("fluxo detalhado: seletor Novo reel com abas vira PICK_MEDIA e nao toca Rascunhos/Modelos") {
+        val s = snap(
+            node("Novo reel"), node("Edits"), node("Rascunhos"), node("Modelos"),
+            node("Recentes"), node("reel_05.mp4"), node("0:59"),
+        )
+        assertEq(Stage.PICK_MEDIA, ScreenBrain.classify(s))
+        val a = ScreenBrain.decide(s, BrainContext(videoName = "reel_05.mp4"))
+        assert(a is BrainAction.TapNode && a.node.text == "reel_05.mp4") { "veio $a" }
+    }
+
+    check("fluxo detalhado: seletor sem o video rola Recentes (Swipe)") {
+        val s = snap(node("Novo reel"), node("Recentes"), node("outro.mp4"))
+        val a = ScreenBrain.decide(s, BrainContext(videoName = "reel_05.mp4", attempts = 1))
+        assert(a is BrainAction.Swipe) { "veio $a" }
+    }
+
+    check("fluxo detalhado: tela final Novo reel com legenda e Compartilhar vira SHARE") {
+        val s = snap(
+            node("Novo reel"), node("Editar capa"), node("Escreva uma legenda e adicione hashtags...", editable = true),
+            node("Hashtags"), node("Enquete"), node("Comando"), node("Salvar rascunho"), node("Compartilhar"),
+        )
+        assertEq(Stage.SHARE, ScreenBrain.classify(s))
+        val a = ScreenBrain.decide(s, BrainContext(caption = "minha legenda", captionTyped = false))
+        assert(a is BrainAction.TypeText && a.text == "minha legenda") { "veio $a" }
+        val b = ScreenBrain.decide(s, BrainContext(caption = "minha legenda", captionTyped = true))
+        assert(b is BrainAction.TapNode && b.node.text == "Compartilhar") { "veio $b" }
+    }
+
+    check("fluxo detalhado: nunca toca Salvar rascunho nem Compartilhar perfil") {
+        val s = snap(node("Salvar rascunho"), node("Compartilhar perfil"), node("Compartilhar"))
+        val a = ScreenBrain.decide(s, BrainContext(caption = "x", captionTyped = true))
+        assert(a is BrainAction.TapNode && a.node.text == "Compartilhar") { "veio $a" }
+    }
+
+    check("fluxo detalhado: tela de envio vira UPLOAD e espera sem clicar") {
+        val s = snap(node("Compartilhando..."), node("Enviando"))
+        assertEq(Stage.UPLOAD, ScreenBrain.classify(s))
+        val a = ScreenBrain.decide(s, BrainContext(shareTapped = true))
+        assert(a is BrainAction.Wait) { "veio $a" }
+    }
+
+    check("fluxo detalhado: apos Compartilhar, voltar ao perfil confirma Done") {
+        val s = snap(node("Criar"), node("Pesquisar"), node("In\u00edcio"), node("Perfil"))
+        val a = ScreenBrain.decide(s, BrainContext(shareTapped = true))
+        assert(a is BrainAction.Done) { "veio $a" }
+    }
+
+    check("fluxo detalhado: prompt do ChatGPT descreve bottom sheet Criar e tela final") {
+        val s = snap(node("Reel"), node("Post"))
+        val msg = AiBrain.buildMessages(s, BrainContext(caption = "x"), Stage.REEL_OPTION)
+        assert(msg.contains("Bottom sheet 'Criar'")) { "sem bottom sheet" }
+        assert(msg.contains("Novo reel")) { "sem seletor" }
+        assert(msg.contains("Escreva uma legenda e adicione hashtags")) { "sem tela final" }
+        assert(msg.contains("Salvar rascunho")) { "sem aviso rascunho" }
+    }
+
     println("\nResultado: $pass ok, $fail falhas")
     if (fail > 0) kotlin.system.exitProcess(1)
 }

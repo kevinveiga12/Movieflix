@@ -119,6 +119,15 @@ class ReelsAccessibilityService : AccessibilityService() {
         return dispatchGesture(gesture, null, null)
     }
 
+    /** Desliza o dedo de (x1,y1) ate (x2,y2) — usado para rolar a grade de videos. */
+    fun swipe(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
+        val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 350))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
+
     /** Escreve texto num campo editavel. */
     fun typeText(node: NodeInfo, text: String): Boolean {
         val root = rootInActiveWindow ?: return false

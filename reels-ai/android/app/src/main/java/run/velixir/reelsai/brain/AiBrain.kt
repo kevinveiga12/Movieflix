@@ -39,13 +39,13 @@ object AiBrain {
         }.joinToString(",")
         val caption = ctx.caption.replace("\"", "'").replace("\n", " ").take(300)
         val user = buildString {
-            append("OBJETIVO: publicar um Reel no Instagram Android.\n")
-            append("FLUXO_REAL: 1) Perfil do Instagram -> botao Criar novo (+) -> escolher Reel. ")
-            append("2) Camera de Reels -> abrir Galeria -> selecionar o video atual da fila -> confirmar. ")
-            append("3) Previa/Edicao -> tocar Avancar (nao usar edicao, audio, texto, figurinhas, efeitos). ")
-            append("4) Compartilhamento -> tocar no campo de descricao e digitar a LEGENDA salva -> Avancar/Compartilhar. ")
-            append("5) Publicacao -> tocar Compartilhar UMA vez -> aguardar -> confirmar sucesso. ")
-            append("6) Proximo video: voltar a Criar novo -> Reel.\n")
+            append("OBJETIVO: publicar um Reel no Instagram Android (perfil movieflixplaybr).\n")
+            append("FLUXO_REAL: 1) Tela inicial do perfil -> tocar no botao + (canto superior esquerdo). ")
+            append("2) Bottom sheet 'Criar' (Reel, Edits, Post, Story, Destaques, Serie, Live, Anuncio, Canal) -> tocar em Reel (NAO e postagem direta). ")
+            append("3) Seletor de midia 'Novo reel' (abas Edits, Rascunhos, Modelos; Recentes; grade de videos com duracoes) -> selecionar o video alvo da fila pelo nome; rolar Recentes se necessario; NAO tocar em Rascunhos, Modelos, Edits ou Selecionar multiplo. ")
+            append("4) Previa/Edicao (Audio, Texto, Voz, Legendas, Figurinhas; Editar video) -> tocar apenas no botao roxo Avancar ->. ")
+            append("5) Tela final 'Novo reel' (Previa/Editar capa, campo 'Escreva uma legenda e adicione hashtags...', Hashtags/Enquete/Comando, marcar pessoas/produtos/localizacao, Salvar rascunho, botao roxo Compartilhar) -> focar o campo de legenda, digitar a LEGENDA salva e tocar em Compartilhar UMA vez. ")
+            append("6) Aguardar o envio/processamento sair da tela final (nao clicar duas vezes); confirmar retorno ao perfil/feed ou mensagem de sucesso; so entao o proximo video comeca do Passo 1.\n")
             append("ETAPA_ATUAL: ${stage.name}\n")
             append("VIDEO_ATUAL: \"${ctx.videoName.replace("\"", "'").take(120)}\" (${ctx.queuePosition}/${ctx.queueTotal})\n")
             append("LEGENDA: \"$caption\"\n")
@@ -65,7 +65,10 @@ object AiBrain {
             }
             append("Responda SOMENTE com JSON: {\"action\":\"tap|type|wait|pause|done|back|open_app\",\"i\":<indice>,\"text\":\"...\",\"ms\":<numero>,\"reason\":\"...\"}.\n")
             append("Use back para voltar uma tela e open_app para abrir o Instagram (com.instagram.android) se estiver em outro app. ")
-            append("Se estiver no perfil e aparecer 'Compartilhar perfil', NAO toque: o objetivo e publicar um Reel.\n")
+            append("Se estiver no perfil e aparecer 'Compartilhar perfil', NAO toque: o objetivo e publicar um Reel. ")
+            append("Se COMPARTILHAR_JA_TOCADO=true e a tela voltou ao perfil/feed ou mostra sucesso, responda done. ")
+            append("Se a tela mostrar envio/processamento (Compartilhando/Enviando/Publicando), responda wait. ")
+            append("Nunca toque em Salvar rascunho, Rascunhos, Modelos, Edits, Selecionar multiplo, Marcar pessoas, Adicionar localizacao, Enquete, Comando ou Hashtags.\n")
             append("Regras: nunca use ferramentas de legenda automatica, voz, transcricao, edicao, filtros ou audio; ")
             append("nunca contorne CAPTCHA/verificacao de seguranca (responda pause); ")
             append("nao toque em Compartilhar duas vezes; se a legenda estiver vazia, responda pause.")
@@ -79,9 +82,7 @@ object AiBrain {
             "[{\"type\":\"text\",\"text\":\"${escape(user)}\"}," +
                 "{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/jpeg;base64,${escape(imageBase64)}\"}}]"
         }
-        return "{\"model\":\"__MODEL__\",\"temperature\":0,\"messages\":[" +
-            "{\"role\":\"system\",\"content\":\"${escape(system)}\"}," +
-            "{\"role\":\"user\",\"content\":$userContent}]}"
+        return "{\"model\":\"__MODEL__\",\"temperature\":0,\"messages\":[{\"role\":\"system\",\"content\":\"${escape(system)}\"},{\"role\":\"user\",\"content\":$userContent}]}"
     }
 
     private fun escape(v: String): String = v
